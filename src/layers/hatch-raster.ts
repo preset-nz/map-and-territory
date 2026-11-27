@@ -14,7 +14,7 @@
 import { parseAxialKey } from '@/layers/hex-utils';
 import type { HatchKernel, KernelParams } from '@/lib/hatch-kernel';
 import { toPoint } from '@/lib/hex/layout';
-import { type Rgb, shiftLightness } from '@/lib/oklab';
+import { inkShift, type Rgb, shiftLightness } from '@/lib/oklab';
 
 /** How one terrain hatches, as Rust's `HatchStyle` carries it. Spacing is a fraction of the hex size. */
 export interface RasterStyle {
@@ -174,7 +174,7 @@ function collectHexes(input: RasterInput): Hex[] {
     const css = cell.color ?? input.fills[id] ?? '#808080';
     let ink = inks.get(css);
     if (!ink) {
-      ink = shiftLightness(css, input.inkShade);
+      ink = shiftLightness(css, inkShift(css, input.inkShade));
       inks.set(css, ink);
     }
     const c = toPoint(parseAxialKey(key), layout);
@@ -287,7 +287,7 @@ export function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, inpu
     let rgb = byMark.get(mark);
     if (!rgb) {
       const dL = markOffset(mark, input.shadeSeed ?? 0) * variation * MAX_MARK_SHADE;
-      rgb = shiftLightness(h.css, input.inkShade + dL);
+      rgb = shiftLightness(h.css, inkShift(h.css, input.inkShade) + dL);
       byMark.set(mark, rgb);
     }
     return rgb;

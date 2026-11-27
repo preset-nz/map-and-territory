@@ -24,6 +24,31 @@ export function parseHex(css: string): Rgb | null {
  * The colour with its OKLab lightness moved by `dL` (clamped to 0..1), as rounded 0..255
  * channels. A colour that doesn't parse comes back black, shifted: a bad fill never throws.
  */
+/** A colour's OKLab lightness, 0..1. */
+export function lightness(colour: string | Rgb): number {
+  const rgb = typeof colour === 'string' ? (parseHex(colour) ?? [0, 0, 0]) : colour;
+  const [r, g, b] = rgb.map((c) => srgbToLinear(c / 255));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+}
+
+/** How near black or white an ink may land before it turns the other way. */
+const INK_ROOM = 0.1;
+
+/**
+ * The lightness shift that gives a hex's ink: `shade` as asked, unless that would run the ink
+ * within INK_ROOM of black (or white), where it can't be told from the hex, in which case the
+ * same amount the other way. Darker ink on black hills turns lighter, so the marks still show.
+ */
+export function inkShift(colour: string | Rgb, shade: number): number {
+  const L = lightness(colour);
+  if (shade < 0 && L + shade < INK_ROOM) return -shade;
+  if (shade > 0 && L + shade > 1 - INK_ROOM) return -shade;
+  return shade;
+}
+
 export function shiftLightness(colour: string | Rgb, dL: number): Rgb {
   const rgb = typeof colour === 'string' ? (parseHex(colour) ?? [0, 0, 0]) : colour;
   const [r, g, b] = rgb.map((c) => srgbToLinear(c / 255));
