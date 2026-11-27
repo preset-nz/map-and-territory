@@ -138,6 +138,23 @@
     "page": "freeform"
   },
   {
+    "caption": "A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. On the right it is hidden, and the colour is in the marks.",
+    "crop": {
+      "h": 0.75,
+      "w": 0.6,
+      "x": 0.0,
+      "y": 0.0
+    },
+    "image": "hatch-looks",
+    "maps": ["Behind", "In the marks"],
+    "page": "hatch",
+    "thumb": {
+      "w": 0.4,
+      "x": 0.3,
+      "y": 0.2
+    }
+  },
+  {
     "caption": "Three layers with Stroke pattern Solid, Dashed and Dotted, Stroke width 3; the Dotted one also at Roughness 1.",
     "image": "outline-patterns",
     "map": "Patterns",

@@ -4,6 +4,7 @@ node: hatch
 group: layer
 category: painting
 summary: "Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or crosses by terrain."
+thumbnail: img/hatch-thumb.webp
 ---
 
 # Hatch
@@ -27,4 +28,20 @@ References: `source`.
 
 ## Using it
 
-Select the freeform layer you have painted terrain on and choose Layer ▸ Add Hatch Layer. The new layer sits just above it and follows it. The item is off unless a freeform layer is selected. Drawing the marks comes in a later release; for now the layer holds its place and its values.
+Select the Freeform layer you have painted terrain on and choose Layer ▸ Add Hatch Layer. The new layer sits just above it and follows it: every painted hex is hatched, including hexes you paint later. The item is off unless a Freeform layer is selected.
+
+Each terrain gets marks by its base type. Water takes horizontal lines, plains short dashes, forest dots, hills diagonal lines and mountains crosses. Terrains that share a base type turn their lines a few degrees apart, so they tell apart. The marks run on across hex edges and stop whole at the edge of an area.
+
+Where the colour goes depends on the Freeform layer. While it shows, its colour stays behind the marks and the marks are a shade of it, set by Ink shade. Hide it and only the marks are drawn, in the terrain's colour, with the paper or the layer below showing between them.
+
+To hatch fewer hexes, select the Hatch layer and use the Erase tool to take hexes out. The Paint tool puts them back. A hex taken out stays out if the Freeform layer is painted there later.
+
+Layer ▸ Disconnect Hatch Layer copies the Freeform layer's hexes into the Hatch layer and ends the link. After that, painting, hiding or deleting the Freeform layer leaves the marks as they were.
+
+## Examples
+
+<!-- examples:begin — `just examples` rewrites this block; write outside it -->
+![A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. On the right it is hidden, and the colour is in the marks.](img/hatch-looks.webp)
+
+*A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. On the right it is hidden, and the colour is in the marks.*
+<!-- examples:end -->

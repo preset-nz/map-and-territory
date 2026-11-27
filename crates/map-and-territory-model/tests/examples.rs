@@ -498,6 +498,30 @@ fn freeform_page(d: &mut Doc, tmp: &Path) -> Vec<Example> {
     ]
 }
 
+/// The hatch page: a hatch layer over the terrain, with the terrain shown and hidden.
+fn hatch_page(d: &mut Doc, _: &Path) -> Vec<Example> {
+    for (name, source_shown) in [("Behind", true), ("In the marks", false)] {
+        let m = map(d, name);
+        let t = terrain(d, &m, every_terrain);
+        run(d, "hatch.add", json!({ "at": t }));
+        if !source_shown {
+            set(d, &t, "visible", json!(false));
+        }
+    }
+
+    vec![Example {
+        maps: &["Behind", "In the marks"],
+        crop: Some([0.0, 0.0, 0.6, 0.75]),
+        thumb: Some([0.3, 0.2, 0.4]),
+        ..ex(
+            "hatch",
+            "",
+            "hatch-looks",
+            "A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. On the right it is hidden, and the colour is in the marks.",
+        )
+    }]
+}
+
 /// A horizontal run of hex edges along the top of row `r`, `hexes` hexes long, centred on the
 /// paper: the corners from the upper left of its first hex to the upper right of its last.
 fn row_path(r: i64, hexes: i64) -> Json {
@@ -704,6 +728,7 @@ const PAGES: &[Page] = &[
     ("paper", paper_page),
     ("hex-noise", hex_noise_page),
     ("freeform", freeform_page),
+    ("hatch", hatch_page),
     ("outline", outline_page),
     ("image", image_page),
     ("locations", locations_page),
