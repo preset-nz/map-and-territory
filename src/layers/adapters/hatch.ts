@@ -18,6 +18,9 @@ import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { fnv1a } from '@/lib/fnv';
 import { getHatchKernel } from '@/lib/hatch-kernel';
 
+/** Variation's default, as Rust's kind gives it (`kinds.rs`). */
+const DEFAULT_VARIATION = 0.35;
+
 /** The patterns the kernel draws. */
 export type HatchPattern = 'lines' | 'dashes' | 'stipple' | 'crosses';
 
@@ -44,6 +47,8 @@ export interface HatchState {
   inkShade?: number;
   /** How close the marks sit; 1 is the terrain's own spacing. */
   density?: number;
+  /** How much each mark's shade differs, 0 to 1; 0 is every mark the same. */
+  variation?: number;
   /** The source layer's painted hexes (`frame.ts` gathers them). Empty when it has none or is gone. */
   cells?: Record<string, FreeformCell>;
   /** The map's palette's styles: terrain id to style, from the projection. */
@@ -104,6 +109,9 @@ function inputOf(state: HatchState, env: RenderEnv): RasterInput {
     scale: cappedScale(env.size, env.deviceScale / env.zoom),
     inkShade: state.inkShade ?? -0.2,
     density: state.density ?? 1,
+    variation: state.variation ?? DEFAULT_VARIATION,
+    // the shade's seed is the layer's id, so it holds across save and load
+    shadeSeed: Number.parseInt(fnv1a([state.seed ?? '']), 16),
   };
 }
 
@@ -116,6 +124,7 @@ const paramsKey = (state: HatchState, i: RasterInput) =>
     i.scale,
     i.inkShade,
     i.density,
+    i.variation,
     fnv1a([JSON.stringify(i.styles)]),
     fnv1a([JSON.stringify(i.fills)]),
   ].join('|') + (state.seed ?? '');
@@ -164,21 +173,29 @@ export const HatchAdapter: LayerAdapter<HatchState> = {
     const cells = FreeformAdapter.getInvalidationKey({ cells: state.cells ?? {}, opacity: 1 });
     const styles = fnv1a([JSON.stringify(state.styles ?? {})]);
     const fills = fnv1a([JSON.stringify(state.fills ?? {})]);
-    return `hatch:${state.inkShade ?? -0.2}|${state.density ?? 1}|${styles}|${fills}|${cells}`;
+    return `hatch:${state.inkShade ?? -0.2}|${state.density ?? 1}|${state.variation ?? DEFAULT_VARIATION}|${styles}|${fills}|${cells}`;
   },
   serialize(state) {
-    return { inkShade: state.inkShade ?? -0.2, density: state.density ?? 1 };
+    return {
+      inkShade: state.inkShade ?? -0.2,
+      density: state.density ?? 1,
+      variation: state.variation ?? DEFAULT_VARIATION,
+    };
   },
   deserialize(raw) {
     const base = (raw ?? {}) as Partial<HatchState>;
-    return { inkShade: base.inkShade ?? -0.2, density: base.density ?? 1 };
+    return {
+      inkShade: base.inkShade ?? -0.2,
+      density: base.density ?? 1,
+      variation: base.variation ?? DEFAULT_VARIATION,
+    };
   },
 };
 
 export const HatchType = {
   id: 'hatch',
   title: 'Hatch',
-  defaultState: { inkShade: -0.2, density: 1 },
+  defaultState: { inkShade: -0.2, density: 1, variation: DEFAULT_VARIATION },
   adapter: HatchAdapter,
   policy: { canDelete: true, canDuplicate: true },
 } as const;

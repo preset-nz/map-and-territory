@@ -53,6 +53,24 @@ export interface RasterInput {
   inkShade: number;
   /** Divides the spacing; tone is untouched. */
   density: number;
+  /** 0..1: how far each mark's shade strays from the ink (0 or absent: every mark the same). */
+  variation?: number;
+  /** Seeds the per-mark shade (from the layer's id); the kernel's geometry seed is the style's own. */
+  shadeSeed?: number;
+}
+
+/** The most a mark's lightness strays at Variation 1, in OKLab L (about 0.12 of the range). */
+export const MAX_MARK_SHADE = 0.12;
+
+/** A mark's shade offset in [-1, 1]: a hash of its id and the layer's seed, and nothing else. */
+export function markOffset(mark: number, seed: number): number {
+  let h = (mark ^ Math.imul(seed | 0, 0x9e3779b1)) >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return ((h >>> 0) / 0xffffffff) * 2 - 1;
 }
 
 export interface Raster {
@@ -100,6 +118,8 @@ interface Hex {
   cx: number;
   cy: number;
   style: string;
+  /** The colour before the ink shade. */
+  css: string;
   ink: Rgb;
 }
 
@@ -155,7 +175,7 @@ function collectHexes(input: RasterInput): Hex[] {
       inks.set(css, ink);
     }
     const c = toPoint(parseAxialKey(key), layout);
-    out.push({ key, cx: c.x * input.scale, cy: c.y * input.scale, style: id, ink });
+    out.push({ key, cx: c.x * input.scale, cy: c.y * input.scale, style: id, css, ink });
   }
   return out;
 }
@@ -190,9 +210,14 @@ function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: Rast
     else byStyle.set(h.style, [h]);
   }
 
+  const variation = Math.min(1, Math.max(0, input.variation ?? 0));
+  const marked = variation > 0;
   const cov = new Float32Array(area.w * area.h);
+  const markOf = new Uint32Array(marked ? area.w * area.h : 0);
   const reach = new Map<string, number>();
-  for (const [id, list] of byStyle) {
+  // style order is fixed, so a pixel two styles ink equally takes the same mark whatever order
+  // the cells came in (a dirty update and a rebuild list them differently)
+  for (const [id, list] of [...byStyle].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     const style = input.styles[id];
     const params = kernelParams(style, input);
     const margin = kernel.toneMargin(params, scale);
@@ -218,29 +243,53 @@ function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: Rast
         }
       }
     }
-    const result = kernel.run(tone, crop.w, crop.h, params, {
-      origin: [crop.x / scale, crop.y / scale],
-      scale,
-    });
+    const frame = { origin: [crop.x / scale, crop.y / scale] as [number, number], scale };
+    const { coverage: result, marks } = kernel.runMarked(
+      tone,
+      crop.w,
+      crop.h,
+      params,
+      frame,
+      marked,
+    );
     const r = intersect(crop, area);
     if (!r) continue;
     for (let y = r.y; y < r.y + r.h; y++) {
       for (let x = r.x; x < r.x + r.w; x++) {
         const c = result[(y - crop.y) * crop.w + (x - crop.x)];
         const i = (y - area.y) * area.w + (x - area.x);
-        if (c > cov[i]) cov[i] = c;
+        if (c > cov[i]) {
+          cov[i] = c;
+          if (marks) markOf[i] = marks[(y - crop.y) * crop.w + (x - crop.x)];
+        }
       }
     }
   }
 
   // ink: the nearest painted hex centre within the style's reach, in key order for ties
   const dist = new Float32Array(area.w * area.h).fill(Number.POSITIVE_INFINITY);
-  const ink = new Uint8Array(area.w * area.h * 3);
+  const win = new Int32Array(area.w * area.h).fill(-1);
+  const shades = new Map<string, Map<number, Rgb>>();
+  const inkAt = (h: Hex, mark: number): Rgb => {
+    if (!marked || mark === 0) return h.ink;
+    let byMark = shades.get(h.css);
+    if (!byMark) {
+      byMark = new Map();
+      shades.set(h.css, byMark);
+    }
+    let rgb = byMark.get(mark);
+    if (!rgb) {
+      const dL = markOffset(mark, input.shadeSeed ?? 0) * variation * MAX_MARK_SHADE;
+      rgb = shiftLightness(h.css, input.inkShade + dL);
+      byMark.set(mark, rgb);
+    }
+    return rgb;
+  };
   const near = hexes
     .map((h) => ({ h, r: reach.get(h.style) ?? 1 }))
     .filter(({ h, r }) => intersect(hexRect(h, radius + r), area))
     .sort((a, b) => (a.h.key < b.h.key ? -1 : a.h.key > b.h.key ? 1 : 0));
-  for (const { h, r } of near) {
+  for (const [n, { h, r }] of near.entries()) {
     const box = intersect(hexRect(h, radius + r), area);
     if (!box) continue;
     for (let y = box.y; y < box.y + box.h; y++) {
@@ -252,9 +301,7 @@ function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: Rast
         const d = dx * dx + dy * dy;
         if (d < dist[i]) {
           dist[i] = d;
-          ink[i * 3] = h.ink[0];
-          ink[i * 3 + 1] = h.ink[1];
-          ink[i * 3 + 2] = h.ink[2];
+          win[i] = n;
         }
       }
     }
@@ -265,10 +312,11 @@ function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: Rast
       const i = y * area.w + x;
       const o = ((area.y + y) * raster.w + area.x + x) * 4;
       const c = cov[i];
-      if (c > 0 && dist[i] < Number.POSITIVE_INFINITY) {
-        raster.rgba[o] = ink[i * 3];
-        raster.rgba[o + 1] = ink[i * 3 + 1];
-        raster.rgba[o + 2] = ink[i * 3 + 2];
+      if (c > 0 && win[i] >= 0) {
+        const rgb = inkAt(near[win[i]].h, marked ? markOf[i] : 0);
+        raster.rgba[o] = rgb[0];
+        raster.rgba[o + 1] = rgb[1];
+        raster.rgba[o + 2] = rgb[2];
         raster.rgba[o + 3] = Math.round(Math.min(1, c) * 255);
       } else {
         raster.rgba[o] = raster.rgba[o + 1] = raster.rgba[o + 2] = raster.rgba[o + 3] = 0;
@@ -319,7 +367,7 @@ export function updateRaster(
   for (const k of changed) {
     const c = toPoint(parseAxialKey(k), layout);
     const r = hexRect(
-      { key: k, cx: c.x * input.scale, cy: c.y * input.scale, style: '', ink: [0, 0, 0] },
+      { key: k, cx: c.x * input.scale, cy: c.y * input.scale, style: '', css: '', ink: [0, 0, 0] },
       radius,
     );
     box = box ? union(box, r) : r;

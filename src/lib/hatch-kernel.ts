@@ -64,6 +64,18 @@ export interface HatchKernel {
     params: KernelParams,
     frame: KernelFrame,
   ): Float32Array;
+  /**
+   * `run` that also returns the mark id of every pixel (u32, never 0 where a mark inks) when
+   * `withMarks`; `marks` is null otherwise and the kernel is not asked for them.
+   */
+  runMarked(
+    tone: Float32Array,
+    w: number,
+    h: number,
+    params: KernelParams,
+    frame: KernelFrame,
+    withMarks: boolean,
+  ): { coverage: Float32Array; marks: Uint32Array | null };
   /** Raster pixels of tone a crop needs around the pixels it wants exact, at `scale`. */
   toneMargin(params: KernelParams, scale: number): number;
 }
@@ -92,6 +104,7 @@ export async function loadHatchKernel(bytes: BufferSource): Promise<HatchKernel>
   const toneBuf = new Scratch(ex);
   const outBuf = new Scratch(ex);
   const paramBuf = new Scratch(ex);
+  const markBuf = new Scratch(ex);
 
   // memory.buffer is read afresh each time: an alloc or a call can grow it
   const putParams = (p: KernelParams, f: KernelFrame): number => {
@@ -100,21 +113,33 @@ export async function loadHatchKernel(bytes: BufferSource): Promise<HatchKernel>
     return ptr;
   };
 
+  const runMarked = (
+    tone: Float32Array,
+    w: number,
+    h: number,
+    params: KernelParams,
+    frame: KernelFrame,
+    withMarks: boolean,
+  ) => {
+    if (tone.length !== w * h) throw new Error('hatch tone is not w * h');
+    const n = w * h;
+    // allocate all first: an alloc can grow memory, so views are made after
+    const tp = toneBuf.get(n * 4);
+    const op = outBuf.get(n * 8);
+    const mp = withMarks ? markBuf.get(n * 4) : 0;
+    const pp = putParams(params, frame);
+    new Float32Array(ex.memory.buffer, tp, n).set(tone);
+    const f64 = ex.hatch(tp, w, h, pp, op, mp) === 1;
+    const coverage = new Float32Array(n);
+    if (f64) coverage.set(new Float64Array(ex.memory.buffer, op, n));
+    else coverage.set(new Float32Array(ex.memory.buffer, op, n));
+    const marks = withMarks ? new Uint32Array(ex.memory.buffer, mp, n).slice() : null;
+    return { coverage, marks };
+  };
+
   return {
-    run(tone, w, h, params, frame) {
-      if (tone.length !== w * h) throw new Error('hatch tone is not w * h');
-      const n = w * h;
-      // allocate all three first: an alloc can grow memory, so views are made after
-      const tp = toneBuf.get(n * 4);
-      const op = outBuf.get(n * 8);
-      const pp = putParams(params, frame);
-      new Float32Array(ex.memory.buffer, tp, n).set(tone);
-      const f64 = ex.hatch(tp, w, h, pp, op, 0) === 1;
-      const out = new Float32Array(n);
-      if (f64) out.set(new Float64Array(ex.memory.buffer, op, n));
-      else out.set(new Float32Array(ex.memory.buffer, op, n));
-      return out;
-    },
+    run: (tone, w, h, params, frame) => runMarked(tone, w, h, params, frame, false).coverage,
+    runMarked,
     toneMargin(params, scale) {
       return ex.tone_margin(putParams(params, { origin: [0, 0], scale }), scale);
     },

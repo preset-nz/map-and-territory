@@ -199,7 +199,7 @@ const CASES: Record<string, Case> = {
   },
   hatch: {
     base: { inkShade: -0.2, density: 1 },
-    changes: [{ inkShade: 0.1 }, { density: 2 }],
+    changes: [{ inkShade: 0.1 }, { density: 2 }, { variation: 0.6 }],
   },
   locations: {
     base: {

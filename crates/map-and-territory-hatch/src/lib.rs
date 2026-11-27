@@ -189,6 +189,46 @@ mod tests {
     }
 
     #[test]
+    fn the_marks_buffer_equals_the_crates_own_and_is_optional() {
+        let (w, h) = (70, 50);
+        let tone = vec![0.6f32; w * h];
+        for pattern in [0.0, 1.0, 2.0, 3.0] {
+            let p = params(pattern, 6.0, [0.0, 0.0, 1.5]);
+            let (spec, frame) = {
+                let (hh, f) = parse(&p);
+                (hh.resolve_at(f.scale), f)
+            };
+            let mut want_cov = vec![0f32; w * h];
+            let mut want = vec![0u32; w * h];
+            h::hatch(
+                &tone,
+                w,
+                h,
+                &spec,
+                &frame,
+                Coverage::F32(&mut want_cov),
+                Some(&mut want),
+            );
+            unsafe {
+                let tp = alloc(tone.len() * 4) as *mut f32;
+                std::slice::from_raw_parts_mut(tp, tone.len()).copy_from_slice(&tone);
+                let pp = alloc(PARAMS * 8) as *mut f64;
+                std::slice::from_raw_parts_mut(pp, PARAMS).copy_from_slice(&p);
+                let op = alloc(w * h * 8);
+                let mp = alloc(w * h * 4) as *mut u32;
+                hatch(tp, w, h, pp, op, mp);
+                let got = std::slice::from_raw_parts(mp, w * h);
+                assert_eq!(got, &want[..], "pattern {pattern}");
+                assert!(want.iter().any(|&m| m != 0), "pattern {pattern} inks");
+                free(tp as *mut u8, tone.len() * 4);
+                free(pp as *mut u8, PARAMS * 8);
+                free(op, w * h * 8);
+                free(mp as *mut u8, w * h * 4);
+            }
+        }
+    }
+
+    #[test]
     fn crosses_with_two_layers_come_back_as_f64() {
         let mut p = params(2.0, 8.0, [0.0, 0.0, 1.0]);
         p[1] = 2.0;

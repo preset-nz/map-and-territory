@@ -157,6 +157,7 @@ fn values_default_and_stay_in_range() {
     let h = d.tree().at("/maps/map/hatch").unwrap();
     assert_eq!(h.value("inkShade"), Some(Value::Float(-0.2)));
     assert_eq!(h.value("density"), Some(Value::Float(1.0)));
+    assert_eq!(h.value("variation"), Some(Value::Float(0.35)));
     let set = |d: &mut Doc, key: &str, v: f64| {
         run(
             d,
@@ -166,6 +167,10 @@ fn values_default_and_stay_in_range() {
     };
     assert!(set(&mut d, "density", 8.0).is_err());
     assert!(set(&mut d, "inkShade", 0.9).is_err());
+    assert!(set(&mut d, "variation", 1.5).is_err());
+    assert!(set(&mut d, "variation", -0.1).is_err());
+    set(&mut d, "variation", 0.0).unwrap();
+    set(&mut d, "variation", 1.0).unwrap();
     set(&mut d, "density", 2.0).unwrap();
 }
 

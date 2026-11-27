@@ -7,6 +7,7 @@ import {
   cappedScale,
   hexContains,
   MAX_PIXELS,
+  markOffset,
   type Raster,
   type RasterCell,
   type RasterInput,
@@ -141,6 +142,48 @@ describe('the hatch raster', () => {
     expectGolden('hatch-shown', composite(r, inp, true), r.w, r.h);
   });
 
+  it('matches the golden at the default Variation (every mark its own shade)', () => {
+    const inp = input(AREA, { variation: 0.35, shadeSeed: 1234 });
+    const r = buildRaster(kernel, inp);
+    expectGolden('hatch-varied-hidden', composite(r, inp, false), r.w, r.h);
+    const flat = buildRaster(kernel, input(AREA));
+    expect(Buffer.from(r.rgba).equals(Buffer.from(flat.rgba))).toBe(false);
+  });
+
+  it('gives Variation 0 exactly the raster without one', () => {
+    const none = buildRaster(kernel, input(AREA));
+    const zero = buildRaster(kernel, input(AREA, { variation: 0, shadeSeed: 99 }));
+    expect(Buffer.from(zero.rgba).equals(Buffer.from(none.rgba))).toBe(true);
+  });
+
+  it('shades the same twice for one seed, differently for another, within the reach', () => {
+    const at = (seed: number, variation = 0.35) =>
+      buildRaster(kernel, input(AREA, { variation, shadeSeed: seed }));
+    const a = at(7);
+    expect(Buffer.from(at(7).rgba).equals(Buffer.from(a.rgba))).toBe(true);
+    expect(Buffer.from(at(8).rgba).equals(Buffer.from(a.rgba))).toBe(false);
+    // coverage is the seed's no business: only the colour moves
+    const b = at(8);
+    for (let i = 3; i < a.rgba.length; i += 4) expect(a.rgba[i]).toBe(b.rgba[i]);
+    // a mark strays by at most Variation * MAX_MARK_SHADE in L: more variation, wider spread
+    const spread = (r: Raster) => {
+      const seen = new Set<number>();
+      for (let i = 0; i < r.rgba.length; i += 4) if (r.rgba[i + 3] > 0) seen.add(r.rgba[i + 1]);
+      return seen.size;
+    };
+    expect(spread(at(7, 1))).toBeGreaterThan(spread(at(7, 0)));
+    expect(spread(at(7, 0.35))).toBeGreaterThan(spread(at(7, 0)));
+  });
+
+  it('maps a mark and a seed to an offset in -1..1, the same each time', () => {
+    for (let m = 1; m < 500; m++) {
+      const o = markOffset(m, 5);
+      expect(o).toBeGreaterThanOrEqual(-1);
+      expect(o).toBeLessThanOrEqual(1);
+      expect(markOffset(m, 5)).toBe(o);
+    }
+  });
+
   it('leaves a cell whose terrain has no style bare', () => {
     const r = buildRaster(kernel, input({ '0,0': { terrainId: 'swamp' }, '1,0': {} }));
     expect(r.rgba.every((v) => v === 0)).toBe(true);
@@ -220,11 +263,23 @@ describe('the dirty update', () => {
   const ids = Object.keys(STYLES);
   const colours = [undefined, undefined, '#a04040', '#2f6f4f'];
 
-  for (const orientation of ['pointy', 'flat'] as const) {
-    it(`dirty_update_equals_full_rebuild over random paint and erase (${orientation})`, () => {
+  for (const [orientation, variation] of [
+    ['pointy', 0],
+    ['flat', 0],
+    ['pointy', 0.35],
+    ['flat', 1],
+  ] as const) {
+    it(`dirty_update_equals_full_rebuild over random paint and erase (${orientation}, variation ${variation})`, () => {
       const rnd = mulberry32(orientation === 'pointy' ? 35 : 53);
       const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)];
-      const base = { orientation, paper: { w: 300, h: 220 }, scale: 1.5, hexSize: 20 };
+      const base = {
+        orientation,
+        paper: { w: 300, h: 220 },
+        scale: 1.5,
+        hexSize: 20,
+        variation,
+        shadeSeed: 4242,
+      };
       let cells: Record<string, RasterCell> = {};
       for (let i = 0; i < 14; i++) {
         cells[`${Math.floor(rnd() * 8) - 4},${Math.floor(rnd() * 6) - 3}`] = {

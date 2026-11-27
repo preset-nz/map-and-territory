@@ -39,6 +39,31 @@ describe('the hatch kernel', () => {
     expect(Math.max(...none)).toBe(0);
   });
 
+  it('returns mark ids only when asked: none where nothing inks, never 0 where something does', () => {
+    const [w, h] = [80, 60];
+    const frame = { origin: [0, 0] as [number, number], scale: 1 };
+    const tone = new Float32Array(w * h).fill(0.6);
+    expect(kernel.runMarked(tone, w, h, base, frame, false).marks).toBeNull();
+    for (const pattern of ['lines', 'dashes', 'crosses', 'stipple'] as const) {
+      const p = { ...base, pattern, spacing: 8 };
+      const a = kernel.runMarked(tone, w, h, p, frame, true);
+      expect(a.marks).not.toBeNull();
+      const marks = a.marks as Uint32Array;
+      let inked = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (a.coverage[i] > 0) {
+          inked++;
+          expect(marks[i], pattern).not.toBe(0);
+        }
+      }
+      expect(inked, pattern).toBeGreaterThan(0);
+      // asking for marks does not change the coverage
+      expect(
+        Buffer.from(kernel.run(tone, w, h, p, frame).buffer).equals(Buffer.from(a.coverage.buffer)),
+      ).toBe(true);
+    }
+  });
+
   it('draws every pattern, crosses with two layers in f64 included', () => {
     const [w, h] = [80, 60];
     const tone = new Float32Array(w * h).fill(0.6);

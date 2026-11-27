@@ -19,6 +19,7 @@ Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or 
 | Blend | Normal (`normal`), Multiply (`multiply`), Screen (`screen`), Overlay (`overlay`), Darken (`darken`), Lighten (`lighten`) | Normal (`normal`) | How the layer mixes with the layers beneath it. |
 | Ink shade | -0.5 to 0.5 | -0.2 | How far the ink moves from the hex colour: negative is darker, positive lighter. |
 | Density | 0.25 to 4 | 1 | How close the marks sit; 1 is the terrain's own spacing, 2 is twice as many. |
+| Variation | 0 to 1 | 0.35 | How much each line, cross or dot differs in shade from the next, as if inked one by one: 0 is every mark the same. |
 
 References: `source`.
 <!-- generated:end -->
