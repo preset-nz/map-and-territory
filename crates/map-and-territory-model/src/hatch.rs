@@ -158,8 +158,22 @@ pub fn style_for(id: &str, base: &str) -> HatchStyle {
 }
 
 /// Every palette's styles: palette node id, then terrain id. The five base types are keys too,
-/// with no offset, for cells that carry a base type.
+/// with no offset, for cells that carry a base type. The key `""` holds the base types alone,
+/// for a map that follows no palette node (the code fallback).
 pub fn styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>> {
+    let mut all = palette_styles(tree);
+    all.insert(String::new(), base_styles());
+    all
+}
+
+fn base_styles() -> BTreeMap<String, HatchStyle> {
+    BASE_TYPES
+        .iter()
+        .map(|b| ((*b).to_string(), base_style(b)))
+        .collect()
+}
+
+fn palette_styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>> {
     tree.nodes()
         .into_iter()
         .filter(|n| n.type_name() == "palette")
@@ -170,10 +184,7 @@ pub fn styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>> {
                 }
                 _ => Vec::new(),
             };
-            let mut table: BTreeMap<String, HatchStyle> = BASE_TYPES
-                .iter()
-                .map(|b| ((*b).to_string(), base_style(b)))
-                .collect();
+            let mut table = base_styles();
             for t in terrains {
                 let style = style_for(&t.id, &t.base_type);
                 table.insert(t.id, style);

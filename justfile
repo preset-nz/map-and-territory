@@ -17,9 +17,17 @@ install:
     pnpm install
     pnpm exec lefthook install
 
+# The hatch kernel as wasm for the render worker (src/render/wasm/hatch.wasm, gitignored).
+# rust-toolchain.toml carries the wasm32 target, so a clean checkout with rustup has it.
+[group('build')]
+wasm:
+    cargo build -p map-and-territory-hatch --target wasm32-unknown-unknown --release
+    mkdir -p src/render/wasm
+    cp target/wasm32-unknown-unknown/release/map_and_territory_hatch.wasm src/render/wasm/hatch.wasm
+
 # Run the app in its Tauri window. There is no browser-only mode (family rule).
 [group('dev')]
-run:
+run: wasm
     pnpm tauri dev
 
 # Node pages (docs/nodes/) from the words the kinds carry. Rewrites each page's generated
@@ -37,7 +45,7 @@ docs:
 # dependency. Needs a logged-in session, as `smoke` does; quit `just run` first. Shares
 # `smoke`'s target dir.
 [group('docs')]
-examples:
+examples: wasm
     #!/usr/bin/env bash
     set -euo pipefail
     command -v cwebp >/dev/null || { echo "cwebp is missing: brew install webp" >&2; exit 1; }
@@ -66,12 +74,12 @@ docs-check:
 # logged-in session, so it isn't part of `check`. Quit `just run` first. Its own target
 # dir, so it doesn't rebuild over the dev binary.
 [group('quality')]
-smoke *args:
+smoke *args: wasm
     CARGO_TARGET_DIR="{{justfile_directory()}}/target/smoke" pnpm tauri build --debug --bundles app
     app-smoke run --app "target/smoke/debug/bundle/macos/Map & Territory.app" {{args}} tests/window
 
 [group('quality')]
-check:
+check: wasm
     ./node_modules/.bin/tsc --noEmit
     ./node_modules/.bin/biome check .
     ./node_modules/.bin/depcruise src
@@ -79,6 +87,7 @@ check:
     ./node_modules/.bin/vitest run
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p map-and-territory-hatch --target wasm32-unknown-unknown -- -D warnings
     cargo test --workspace
     just docs-check
     just licences
@@ -90,7 +99,7 @@ fmt:
     cargo fmt --all
 
 [group('quality')]
-test:
+test: wasm
     ./node_modules/.bin/vitest run
 
 # Licence check against the committed lock. Reads files only, no network.
@@ -106,7 +115,7 @@ licences:
     preset-compliance licences check
 
 [group('build')]
-build:
+build: wasm
     #!/usr/bin/env bash
     set -euo pipefail
     pnpm tauri build

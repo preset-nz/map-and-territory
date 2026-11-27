@@ -250,6 +250,15 @@ fn style_table_covers_every_terrain() {
 }
 
 #[test]
+fn a_map_with_no_palette_node_hatches_by_base_type() {
+    let d = doc();
+    let table = &styles(d.tree())[""];
+    for b in BASE_TYPES {
+        assert_eq!(table[*b], base_style(b), "{b}");
+    }
+}
+
+#[test]
 fn same_base_different_angle() {
     // two ids of one base type that hash to different offsets
     let angles: Vec<f64> = ["a", "b", "c", "d", "e"]

@@ -1,0 +1,337 @@
+// The hatch layer's raster (epic 35 story 3b), pure and canvas-free so jsdom can test it: the
+// hexes painted on the source layer in, a premultiplication-free RGBA buffer out (ink colour,
+// alpha = coverage). The adapter puts it on a canvas.
+//
+// How it is built. Each style (one terrain's look, from Rust's `hatch::styles`) gets a tone
+// raster: the style's `tone` inside its hexes, 0 outside, tested at pixel centres. The kernel
+// hatches it with a frame that places the crop in the global raster, so marks stay put whatever
+// the crop; cell patterns (stipple, crosses) then draw whole marks that overhang a hex edge.
+// Colour is a parallel buffer: each pixel takes the ink of the nearest painted hex centre within
+// the mark reach, so an overhanging mark gets its own hex's colour, the same whichever order
+// the cells came in. A single function (`renderRect`) draws a rectangle of it from scratch; a
+// full build is a rectangle of the whole raster and a dirty update one around the changed hexes.
+
+import { parseAxialKey } from '@/layers/hex-utils';
+import type { HatchKernel, KernelParams } from '@/lib/hatch-kernel';
+import { toPoint } from '@/lib/hex/layout';
+import { type Rgb, shiftLightness } from '@/lib/oklab';
+
+/** How one terrain hatches, as Rust's `HatchStyle` carries it. Spacing is a fraction of the hex size. */
+export interface RasterStyle {
+  pattern: 'lines' | 'dashes' | 'stipple' | 'crosses';
+  layers: number;
+  angle: number;
+  spacing: number;
+  weight: number;
+  pen: number;
+  crossSize: number;
+  crossAspect: number;
+  jitter: number;
+  seed: number;
+  tone: number;
+}
+
+export interface RasterCell {
+  terrainId?: string;
+  color?: string;
+}
+
+export interface RasterInput {
+  cells: Record<string, RasterCell>;
+  /** Terrain id to style (the table of the map's palette). A cell whose terrain has none is skipped. */
+  styles: Record<string, RasterStyle>;
+  /** Terrain id to CSS fill; a cell's own `color` wins. */
+  fills: Record<string, string>;
+  /** Centre-to-corner radius, paper px. */
+  hexSize: number;
+  orientation: 'pointy' | 'flat';
+  /** The paper in paper px. The hex grid is centred on it, as the freeform layer draws it. */
+  paper: { w: number; h: number };
+  /** Raster px per paper px. */
+  scale: number;
+  /** How far the ink moves from the hex colour in OKLab lightness; negative is darker. */
+  inkShade: number;
+  /** Divides the spacing; tone is untouched. */
+  density: number;
+}
+
+export interface Raster {
+  w: number;
+  h: number;
+  scale: number;
+  /** Non-premultiplied RGBA, row-major. */
+  rgba: Uint8ClampedArray;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The most pixels a raster may have: 4096 x 4096. */
+export const MAX_PIXELS = 4096 * 4096;
+
+/** `scale`, lowered when the paper at that scale would pass `MAX_PIXELS`. */
+export function cappedScale(paper: { w: number; h: number }, scale: number): number {
+  const px = paper.w * scale * (paper.h * scale);
+  return px <= MAX_PIXELS ? scale : scale * Math.sqrt(MAX_PIXELS / px);
+}
+
+const SQRT3 = Math.sqrt(3);
+
+/** Whether the point is inside the hex centred on (cx, cy) of corner radius `size`. */
+export function hexContains(
+  orientation: 'pointy' | 'flat',
+  size: number,
+  dx: number,
+  dy: number,
+): boolean {
+  // pointy: corners at (0, +-s) and (+-(sqrt3/2)s, +-s/2); flat is the same turned on its side
+  const [u, v] =
+    orientation === 'pointy' ? [Math.abs(dx), Math.abs(dy)] : [Math.abs(dy), Math.abs(dx)];
+  return u <= (SQRT3 / 2) * size && v <= size - u / SQRT3;
+}
+
+/** One painted hex: where it is in raster px, its style and its ink. */
+interface Hex {
+  key: string;
+  cx: number;
+  cy: number;
+  style: string;
+  ink: Rgb;
+}
+
+const intersect = (a: Rect, b: Rect): Rect | null => {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const x1 = Math.min(a.x + a.w, b.x + b.w);
+  const y1 = Math.min(a.y + a.h, b.y + b.h);
+  return x1 > x && y1 > y ? { x, y, w: x1 - x, h: y1 - y } : null;
+};
+
+const grow = (r: Rect, by: number): Rect => ({
+  x: r.x - by,
+  y: r.y - by,
+  w: r.w + 2 * by,
+  h: r.h + 2 * by,
+});
+
+const hexRect = (h: Hex, radius: number): Rect => {
+  const x = Math.floor(h.cx - radius);
+  const y = Math.floor(h.cy - radius);
+  return { x, y, w: Math.ceil(h.cx + radius) - x + 1, h: Math.ceil(h.cy + radius) - y + 1 };
+};
+
+/** The kernel's params for a style: spacing in paper px, Density dividing it. */
+function kernelParams(s: RasterStyle, input: RasterInput): KernelParams {
+  return {
+    pattern: s.pattern,
+    layers: s.layers,
+    spacing: Math.max(0.01, (s.spacing * input.hexSize) / Math.max(0.05, input.density)),
+    angle: s.angle,
+    weight: s.weight,
+    pen: s.pen,
+    crossSize: s.crossSize,
+    crossAspect: s.crossAspect,
+    jitter: s.jitter,
+    seed: s.seed,
+  };
+}
+
+function collectHexes(input: RasterInput): Hex[] {
+  const origin = { x: input.paper.w / 2, y: input.paper.h / 2 };
+  const layout = { size: input.hexSize, orientation: input.orientation, origin } as const;
+  const inks = new Map<string, Rgb>();
+  const out: Hex[] = [];
+  for (const [key, cell] of Object.entries(input.cells)) {
+    const id = cell.terrainId;
+    if (id === undefined || !input.styles[id]) continue;
+    const css = cell.color ?? input.fills[id] ?? '#808080';
+    let ink = inks.get(css);
+    if (!ink) {
+      ink = shiftLightness(css, input.inkShade);
+      inks.set(css, ink);
+    }
+    const c = toPoint(parseAxialKey(key), layout);
+    out.push({ key, cx: c.x * input.scale, cy: c.y * input.scale, style: id, ink });
+  }
+  return out;
+}
+
+/** The terrain ids and colours of two cell sets differ at these keys. */
+function changedKeys(prev: Record<string, RasterCell>, next: Record<string, RasterCell>): string[] {
+  const out: string[] = [];
+  for (const k of Object.keys(next)) {
+    const a = prev[k];
+    const b = next[k];
+    if (!a || a.terrainId !== b.terrainId || a.color !== b.color) out.push(k);
+  }
+  for (const k of Object.keys(prev)) if (!(k in next)) out.push(k);
+  return out;
+}
+
+/**
+ * Draws `rect` of `raster` again from the cells, replacing what was there. Pixels outside the
+ * rect are not touched and not read.
+ */
+function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: RasterInput) {
+  const whole: Rect = { x: 0, y: 0, w: raster.w, h: raster.h };
+  const area = intersect(rect, whole);
+  if (!area) return;
+  const { scale } = input;
+  const hexes = collectHexes(input);
+  const radius = input.hexSize * scale;
+  const byStyle = new Map<string, Hex[]>();
+  for (const h of hexes) {
+    const list = byStyle.get(h.style);
+    if (list) list.push(h);
+    else byStyle.set(h.style, [h]);
+  }
+
+  const cov = new Float32Array(area.w * area.h);
+  const reach = new Map<string, number>();
+  for (const [id, list] of byStyle) {
+    const style = input.styles[id];
+    const params = kernelParams(style, input);
+    const margin = kernel.toneMargin(params, scale);
+    reach.set(id, Math.max(margin, 1));
+    let box: Rect | null = null;
+    for (const h of list) {
+      const r = hexRect(h, radius);
+      box = box ? union(box, r) : r;
+    }
+    if (!box) continue;
+    const crop = intersect(intersect(grow(box, margin), grow(area, margin)) ?? whole, whole);
+    if (!crop || !intersect(grow(box, margin), grow(area, margin))) continue;
+    const tone = new Float32Array(crop.w * crop.h);
+    for (const h of list) {
+      const r = intersect(hexRect(h, radius), crop);
+      if (!r) continue;
+      for (let y = r.y; y < r.y + r.h; y++) {
+        const row = (y - crop.y) * crop.w - crop.x;
+        for (let x = r.x; x < r.x + r.w; x++) {
+          if (hexContains(input.orientation, radius, x + 0.5 - h.cx, y + 0.5 - h.cy)) {
+            tone[row + x] = style.tone;
+          }
+        }
+      }
+    }
+    const result = kernel.run(tone, crop.w, crop.h, params, {
+      origin: [crop.x / scale, crop.y / scale],
+      scale,
+    });
+    const r = intersect(crop, area);
+    if (!r) continue;
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        const c = result[(y - crop.y) * crop.w + (x - crop.x)];
+        const i = (y - area.y) * area.w + (x - area.x);
+        if (c > cov[i]) cov[i] = c;
+      }
+    }
+  }
+
+  // ink: the nearest painted hex centre within the style's reach, in key order for ties
+  const dist = new Float32Array(area.w * area.h).fill(Number.POSITIVE_INFINITY);
+  const ink = new Uint8Array(area.w * area.h * 3);
+  const near = hexes
+    .map((h) => ({ h, r: reach.get(h.style) ?? 1 }))
+    .filter(({ h, r }) => intersect(hexRect(h, radius + r), area))
+    .sort((a, b) => (a.h.key < b.h.key ? -1 : a.h.key > b.h.key ? 1 : 0));
+  for (const { h, r } of near) {
+    const box = intersect(hexRect(h, radius + r), area);
+    if (!box) continue;
+    for (let y = box.y; y < box.y + box.h; y++) {
+      for (let x = box.x; x < box.x + box.w; x++) {
+        const dx = x + 0.5 - h.cx;
+        const dy = y + 0.5 - h.cy;
+        if (!hexContains(input.orientation, radius + r, dx, dy)) continue;
+        const i = (y - area.y) * area.w + (x - area.x);
+        const d = dx * dx + dy * dy;
+        if (d < dist[i]) {
+          dist[i] = d;
+          ink[i * 3] = h.ink[0];
+          ink[i * 3 + 1] = h.ink[1];
+          ink[i * 3 + 2] = h.ink[2];
+        }
+      }
+    }
+  }
+
+  for (let y = 0; y < area.h; y++) {
+    for (let x = 0; x < area.w; x++) {
+      const i = y * area.w + x;
+      const o = ((area.y + y) * raster.w + area.x + x) * 4;
+      const c = cov[i];
+      if (c > 0 && dist[i] < Number.POSITIVE_INFINITY) {
+        raster.rgba[o] = ink[i * 3];
+        raster.rgba[o + 1] = ink[i * 3 + 1];
+        raster.rgba[o + 2] = ink[i * 3 + 2];
+        raster.rgba[o + 3] = Math.round(Math.min(1, c) * 255);
+      } else {
+        raster.rgba[o] = raster.rgba[o + 1] = raster.rgba[o + 2] = raster.rgba[o + 3] = 0;
+      }
+    }
+  }
+}
+
+function union(a: Rect, b: Rect): Rect {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y,
+  };
+}
+
+/** The raster for `input`, all of it. */
+export function buildRaster(kernel: HatchKernel, input: RasterInput): Raster {
+  const w = Math.max(1, Math.ceil(input.paper.w * input.scale));
+  const h = Math.max(1, Math.ceil(input.paper.h * input.scale));
+  const raster: Raster = { w, h, scale: input.scale, rgba: new Uint8ClampedArray(w * h * 4) };
+  renderRect(kernel, raster, { x: 0, y: 0, w, h }, input);
+  return raster;
+}
+
+/**
+ * Brings `raster` (built for `prevCells` and otherwise the same input) up to `input.cells`,
+ * redrawing only a box round the hexes that changed: their own box plus `3 * maxSpacingPx +
+ * toneMargin`, which covers what a changed tone moves (the kernel reads tone up to `toneMargin`
+ * away) and the colour reach. Every style that touches the box is hatched again there, and the
+ * box is replaced, not blended. Returns the box, or null when no hex changed.
+ */
+export function updateRaster(
+  kernel: HatchKernel,
+  raster: Raster,
+  prevCells: Record<string, RasterCell>,
+  input: RasterInput,
+): Rect | null {
+  const changed = changedKeys(prevCells, input.cells);
+  if (changed.length === 0) return null;
+  const origin = { x: input.paper.w / 2, y: input.paper.h / 2 };
+  const layout = { size: input.hexSize, orientation: input.orientation, origin } as const;
+  const radius = input.hexSize * input.scale + 1;
+  let box: Rect | null = null;
+  for (const k of changed) {
+    const c = toPoint(parseAxialKey(k), layout);
+    const r = hexRect(
+      { key: k, cx: c.x * input.scale, cy: c.y * input.scale, style: '', ink: [0, 0, 0] },
+      radius,
+    );
+    box = box ? union(box, r) : r;
+  }
+  if (!box) return null;
+  let margin = 0;
+  for (const style of Object.values(input.styles)) {
+    const p = kernelParams(style, input);
+    margin = Math.max(margin, 3 * p.spacing * input.scale + kernel.toneMargin(p, input.scale));
+  }
+  const dirty = intersect(grow(box, Math.ceil(margin)), { x: 0, y: 0, w: raster.w, h: raster.h });
+  if (!dirty) return null;
+  renderRect(kernel, raster, dirty, input);
+  return dirty;
+}

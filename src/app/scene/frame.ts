@@ -2,7 +2,7 @@
 // Pure, so it is tested without a window. Object model: guidance
 // projects/map-and-territory/design/object-model.md, "The mirror and the SceneFrame".
 
-import type { HatchStyles } from '@/layers/adapters/hatch';
+import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
@@ -58,6 +58,9 @@ export interface FrameSchema {
 
 export const CAMPAIGN_PATH = '/campaign/campaign';
 export const MAPS_PATH = '/maps';
+
+/** A hatch layer's cells when its source is gone: one object, so the state stays put. */
+const NO_CELLS: Record<string, Voxel> = {};
 
 const IDENTITY_CAMERA = { x: 0, y: 0, zoom: 1 };
 const DEFAULT_PAPER: PaperSpec = { aspect: '16:10', color: '#ffffff' };
@@ -254,6 +257,52 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     const texture = row.refs?.texture?.file;
     const state = { ...stateOf(row), cells, ...(texture ? { texture } : {}) };
     freeform.set(row, { chunks, state });
+    return state;
+  };
+
+  /**
+   * A hatch layer's adapter state (epic 35 story 3b): its values plus what it hatches. `cells`
+   * are the source layer's own (the same object while that layer's state is kept, so an unrelated
+   * edit leaves this state alone); `styles` are the projection's table for the map's palette,
+   * Rust's and never re-derived here; `fills` are the palette's colours by terrain id, for the
+   * ink, with the five base types as keys too for cells that carry one (until epic 26's
+   * resolver). A source that is gone or isn't a freeform layer hatches nothing.
+   */
+  const hatches = new WeakMap<
+    FrameRow,
+    { cells: object; styles: string; fills: string; state: Record<string, unknown> }
+  >();
+  const stylesText = new WeakMap<object, string>();
+  const hatchState = (
+    rows: RowSource,
+    row: FrameRow,
+    map: FrameRow,
+    palette: MapPalette,
+    table: HatchStyles | undefined,
+  ): Record<string, unknown> => {
+    const sourceId = row.refs?.source?.node;
+    const source = sourceId ? rows.node(sourceId) : undefined;
+    const cells =
+      source?.type === 'freeform'
+        ? (freeformState(rows, source).cells as Record<string, Voxel>)
+        : NO_CELLS;
+    const styles: Record<string, HatchStyle> | undefined =
+      table?.[mapTheme(rows, map.id)?.id ?? ''];
+    let stylesKey = '';
+    if (styles) {
+      stylesKey = stylesText.get(styles) ?? JSON.stringify(styles);
+      stylesText.set(styles, stylesKey);
+    }
+    const fills: Record<string, string> = {};
+    for (const t of mapTerrains(rows, map.id)) fills[t.id] = t.fill;
+    for (const [base, t] of Object.entries(palette.terrain)) fills[base] ??= t.fill;
+    const fillsKey = JSON.stringify(fills);
+    const known = hatches.get(row);
+    if (known && known.cells === cells && known.styles === stylesKey && known.fills === fillsKey) {
+      return known.state;
+    }
+    const state = { ...stateOf(row), cells, styles: styles ?? {}, fills, seed: row.id };
+    hatches.set(row, { cells, styles: stylesKey, fills: fillsKey, state });
     return state;
   };
 
@@ -462,7 +511,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                 ? noiseState(rows, map, row)
                 : row.type === 'image'
                   ? imageState(row)
-                  : stateOf(row);
+                  : row.type === 'hatch'
+                    ? hatchState(rows, row, map, palette, derived.hatch)
+                    : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean
           const paths = state.paths as { id: string; closed: boolean }[];

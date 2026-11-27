@@ -1,11 +1,14 @@
 /// <reference lib="webworker" />
 
 import { registerBuiltinLayers } from '@/layers/builtin';
+import { loadHatchKernel, setHatchKernel } from '@/lib/hatch-kernel';
 import { Canvas2DBackend } from '@/render/backends/canvas2d';
 import { createDeltaDecoder } from '@/render/delta';
 import { renderExportPng } from '@/render/export';
 import { loadFaces } from '@/render/faces';
 import type { RenderMessage, SceneFrame } from '@/render/types';
+// the hatch kernel (crates/map-and-territory-hatch), built by `just wasm`
+import hatchWasmUrl from './wasm/hatch.wasm?url';
 
 let backend: Canvas2DBackend | null = null;
 let canvasRef: OffscreenCanvas | null = null;
@@ -51,7 +54,22 @@ function startFaces() {
     });
 }
 
-function handleInit(msg: Extract<RenderMessage, { type: 'init' }>) {
+/**
+ * The hatch kernel, before the page may send frames (it queues them until `inited`). Fetched
+ * and compiled by hand: the MIME type under the Tauri protocol is unverified, so no streaming
+ * compile. A kernel that fails to load leaves hatch layers drawing nothing; the rest still draws.
+ */
+async function loadKernel() {
+  try {
+    const res = await fetch(hatchWasmUrl);
+    if (!res.ok) throw new Error(`${res.status} for ${hatchWasmUrl}`);
+    setHatchKernel(await loadHatchKernel(await res.arrayBuffer()));
+  } catch (e) {
+    console.error('[render] the hatch kernel did not load; hatch layers draw nothing', e);
+  }
+}
+
+async function handleInit(msg: Extract<RenderMessage, { type: 'init' }>) {
   registerBuiltinLayers();
   backend = new Canvas2DBackend();
   canvasRef = msg.canvas;
@@ -63,6 +81,7 @@ function handleInit(msg: Extract<RenderMessage, { type: 'init' }>) {
   }
 
   backend.init(msg.canvas, msg.pixelRatio);
+  await loadKernel();
   // Acknowledge initialization to the main thread
   post({ type: 'inited' });
   startFaces();
@@ -167,7 +186,7 @@ self.onmessage = (ev: MessageEvent<RenderMessage>) => {
   const msg = ev.data;
   switch (msg.type) {
     case 'init':
-      handleInit(msg);
+      void handleInit(msg);
       break;
     case 'resize':
       handleResize(msg);

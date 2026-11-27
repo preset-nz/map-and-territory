@@ -1759,6 +1759,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "map-and-territory-hatch"
+version = "0.1.0"
+dependencies = [
+ "preset-modifiers",
+]
+
+[[package]]
 name = "map-and-territory-model"
 version = "0.1.0"
 dependencies = [
@@ -2401,6 +2408,10 @@ dependencies = [
  "tauri-plugin-window-state",
  "toml 0.9.12+spec-1.1.0",
 ]
+
+[[package]]
+name = "preset-modifiers"
+version = "0.1.0"
 
 [[package]]
 name = "proc-macro-crate"

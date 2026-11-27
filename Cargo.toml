@@ -3,5 +3,5 @@
 # depends on Tauri.
 [workspace]
 resolver = "2"
-members = ["crates/map-and-territory-model", "src-tauri"]
+members = ["crates/map-and-territory-model", "crates/map-and-territory-hatch", "src-tauri"]
 

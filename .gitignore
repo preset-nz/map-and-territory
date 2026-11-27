@@ -23,6 +23,9 @@ build/
 dist/
 /dist-friends-build/
 
+# The hatch kernel as wasm, built by `just wasm`
+/src/render/wasm/hatch.wasm
+
 # Testing and coverage
 coverage/
 .nyc_output

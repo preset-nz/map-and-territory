@@ -1,0 +1,15 @@
+[package]
+name = "map-and-territory-hatch"
+version = "0.1.0"
+description = "Map & Territory's hatch kernel as wasm32 for the render worker: preset-modifiers over a shared buffer"
+authors = ["preset.nz"]
+license = "MIT"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# No rayon: one thread per render worker. The path is until preset-modifiers is published.
+[dependencies]
+preset-modifiers = { path = "../../../../packages/modifiers", default-features = false }

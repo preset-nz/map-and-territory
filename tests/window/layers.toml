@@ -128,7 +128,11 @@ steps = [
 
 [[test]]
 name = "the one-of-everything campaign opens"
-covers = "every kind on one map (crates/map-and-territory-model/tests/one_of_everything.rs)"
+covers = "every kind on one map (crates/map-and-territory-model/tests/one_of_everything.rs); epic 35 story 3b draws its hatch layer"
+# By eye, in the batched window check (no pixel step yet): the hatch layer sits above the terrain
+# bands, each band hatched in its own pattern with whole marks across the hex edges, at 1x, in
+# an ink a little darker than the band; hiding the terrain layer leaves the hatch over the paper;
+# File > Export > Map as PNG draws the same marks.
 steps = [
   { open = "fixtures/one-of-everything.campaign" },
   { window_title = "one-of-everything.campaign" },

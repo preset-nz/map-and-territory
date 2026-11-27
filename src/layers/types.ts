@@ -21,6 +21,8 @@ export interface RenderEnv {
   palette?: MapPalette;
   /** Decoded images by the path a layer refers to; the host loads them (epic 18). */
   textures?: ReadonlyMap<string, ImageBitmap>;
+  /** Set by the export path: an adapter that keeps a cache for the screen must not use it. */
+  exporting?: true;
 }
 
 export interface LayerAdapter<State = unknown> {

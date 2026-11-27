@@ -3,3 +3,5 @@
 [toolchain]
 channel = "stable"
 components = ["clippy", "rustfmt"]
+# the hatch kernel (crates/map-and-territory-hatch) builds for the render worker
+targets = ["wasm32-unknown-unknown"]

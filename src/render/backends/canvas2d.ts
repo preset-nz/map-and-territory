@@ -190,6 +190,7 @@ export class Canvas2DBackend implements RenderBackend {
       palette: frame.palette,
       textures: this.textures,
       grid: gridEnv(frame),
+      exporting: true,
     };
     // a scratch of its own, so the screen's is not grown to print size; dropped with the call
     let scratch: OffscreenCanvas | null = null;

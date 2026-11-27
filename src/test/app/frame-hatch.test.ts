@@ -1,0 +1,158 @@
+// Epic 35 story 3b: what the frame gives a hatch layer: its source's cells, the projection's
+// style table for the map's palette, the fills for the ink. The rules are Rust's; the frame looks
+// them up and keeps the state object while none of them moved.
+import {
+  createFrameBuilder,
+  type FrameRow,
+  type FrameSchema,
+  type RowSource,
+} from '@/app/scene/frame';
+import type { HatchStyles } from '@/layers/adapters/hatch';
+import { layerKey } from '@/render/keys';
+
+const schema: FrameSchema = {
+  types: [
+    { name: 'paper', values: [{ key: 'color', kind: 'colour' }] },
+    { name: 'palette', values: [{ key: 'gridLine', kind: 'colour' }] },
+  ],
+};
+
+type Rows = Record<string, FrameRow & { path: string }>;
+
+const style = (pattern: string) => ({
+  pattern,
+  layers: 1,
+  angle: 0,
+  spacing: 0.2,
+  weight: 1,
+  pen: 1,
+  crossSize: 1,
+  crossAspect: 1,
+  jitter: 0,
+  seed: 1,
+  tone: 0.3,
+});
+
+const table = (): HatchStyles =>
+  ({ pal: { bog: style('stipple'), water: style('lines') } }) as unknown as HatchStyles;
+
+function doc(): Rows {
+  return {
+    campaign: { id: 'campaign', type: 'campaign', path: '/campaign/campaign' },
+    maps: { id: 'maps', type: 'category', path: '/maps', orders: { maps: ['m'] } },
+    pal: {
+      id: 'pal',
+      type: 'palette',
+      path: '/palettes/pal',
+      values: {
+        terrains: [
+          { id: 'bog', name: 'Bog', baseType: 'forest', colour: [0.2, 0.4, 0.2, 1] },
+          { id: 'water', name: 'Water', baseType: 'water', colour: [0.2, 0.3, 0.8, 1] },
+        ],
+      },
+    },
+    m: {
+      id: 'm',
+      type: 'map',
+      path: '/maps/map',
+      values: { name: 'The Sallow Fen' },
+      refs: { palette: { node: 'pal' } },
+      orders: { layers: ['p', 'f', 'h'] },
+    },
+    p: { id: 'p', type: 'paper', path: '/maps/map/paper', values: { color: [1, 1, 1, 1] } },
+    f: {
+      id: 'f',
+      type: 'freeform',
+      path: '/maps/map/freeform',
+      values: { visible: true, opacity: 1 },
+      orders: { chunks: ['c'] },
+    },
+    c: {
+      id: 'c',
+      type: 'chunk',
+      path: '/maps/map/freeform/0_0',
+      values: { voxels: { palette: [{ terrainId: 'bog' }], cells: '1 1 0*254' } },
+    },
+    h: {
+      id: 'h',
+      type: 'hatch',
+      path: '/maps/map/hatch',
+      values: { visible: true, inkShade: -0.2, density: 1 },
+      refs: { source: { node: 'f' } },
+    },
+  };
+}
+
+const source = (rows: Rows, hatch: HatchStyles = table()): RowSource => {
+  const byPath = new Map(Object.values(rows).map((r) => [r.path, r]));
+  return { node: (id) => rows[id], nodeAt: (p) => byPath.get(p), projection: { hatch } };
+};
+
+const SIZE = { w: 800, h: 600 };
+const hatchOf = (frame: ReturnType<ReturnType<typeof createFrameBuilder>['build']>) =>
+  frame.layers.find((l) => l.type === 'hatch')?.state as Record<string, unknown>;
+
+describe('a hatch layer in the frame', () => {
+  it("carries its source layer's cells, the palette's styles and the fills", () => {
+    const state = hatchOf(createFrameBuilder(schema).build(source(doc()), 'm', SIZE, 1));
+    expect(Object.keys(state.cells as object).sort()).toEqual(['0,0', '1,0']);
+    expect((state.cells as Record<string, { terrainId: string }>)['0,0'].terrainId).toBe('bog');
+    expect(Object.keys(state.styles as object)).toEqual(['bog', 'water']);
+    const fills = state.fills as Record<string, string>;
+    expect(fills.bog).toMatch(/^#/);
+    // the five base types are keys too, for cells that carry one
+    for (const base of ['water', 'plains', 'forest', 'hills', 'mountains']) {
+      expect(fills[base]).toBeDefined();
+    }
+    expect(state.seed).toBe('h');
+    expect(state.inkShade).toBe(-0.2);
+  });
+
+  it('has no cells when its source is gone, and keeps one state for it', () => {
+    const rows = doc();
+    delete rows.f;
+    rows.m.orders = { layers: ['p', 'h'] };
+    const b = createFrameBuilder(schema);
+    const a = hatchOf(b.build(source(rows), 'm', SIZE, 1));
+    expect(a.cells).toEqual({});
+    expect(hatchOf(b.build(source(rows), 'm', SIZE, 1))).toBe(a);
+  });
+
+  it('keeps its state object across an unrelated row change and a new projection object', () => {
+    const rows = doc();
+    const b = createFrameBuilder(schema);
+    const first = hatchOf(b.build(source(rows), 'm', SIZE, 1));
+    const renamed = { ...rows, m: { ...rows.m, values: { name: 'Other' } } };
+    const second = hatchOf(b.build(source(renamed, table()), 'm', SIZE, 1));
+    expect(second).toBe(first);
+  });
+
+  it('changes its key on a source paint, not on a source opacity change', () => {
+    const rows = doc();
+    const b = createFrameBuilder(schema);
+    const key = (r: Rows) => layerKey('hatch', hatchOf(b.build(source(r), 'm', SIZE, 1)));
+    const before = key(rows);
+    const faded = { ...rows, f: { ...rows.f, values: { visible: true, opacity: 0.4 } } };
+    expect(key(faded)).toBe(before);
+    const hidden = { ...rows, f: { ...rows.f, values: { visible: false, opacity: 1 } } };
+    expect(key(hidden)).toBe(before);
+    const painted = {
+      ...rows,
+      c: {
+        ...rows.c,
+        values: { voxels: { palette: [{ terrainId: 'water' }], cells: '1 1 0*254' } },
+      },
+    };
+    expect(key(painted)).not.toBe(before);
+  });
+
+  it('changes its key when the style table changes', () => {
+    const rows = doc();
+    const b = createFrameBuilder(schema);
+    const a = layerKey('hatch', hatchOf(b.build(source(rows), 'm', SIZE, 1)));
+    const t = table();
+    t.pal.bog.angle = 15;
+    const c = layerKey('hatch', hatchOf(b.build(source(rows, t), 'm', SIZE, 1)));
+    expect(c).not.toBe(a);
+  });
+});

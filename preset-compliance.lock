@@ -6,11 +6,15 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "ef3cad10644b3a2eacc62c328fdfc9cd5b7de627c1b73bce8a68702baf8446ab"
+sha256 = "bf04c3bae390e8ba099889b920ad2a41d5e61272366faa4a66a185098ef69d04"
 
 [[inputs]]
 path = "Cargo.toml"
-sha256 = "fcd276a5c0a5021c19a28856dc8b030506bef2c9ae93c866fa8efe696e3b0490"
+sha256 = "130adf517a308a148949acf0ac560cff0e91548ad0a8d6ca88d713edcfa8740d"
+
+[[inputs]]
+path = "crates/map-and-territory-hatch/Cargo.toml"
+sha256 = "ddf76aeb7f68aeae2074b32ea75b4d8640fe2df7327dc5cc47ffd17b65d731a2"
 
 [[inputs]]
 path = "crates/map-and-territory-model/Cargo.toml"
@@ -1943,6 +1947,14 @@ ecosystem = "cargo"
 name = "preset-docs"
 version = "0.1.1"
 source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "preset-modifiers"
+version = "0.1.0"
+source = "path"
 declared = "MIT"
 scope = "shipped"
 
