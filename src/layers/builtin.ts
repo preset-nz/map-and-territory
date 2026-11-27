@@ -1,5 +1,6 @@
 import { CompassType } from '@/layers/adapters/compass';
 import { FreeformType } from '@/layers/adapters/freeform-hex';
+import { HatchType } from '@/layers/adapters/hatch';
 import { HexNoiseType } from '@/layers/adapters/hex-noise';
 import { HexgridType } from '@/layers/adapters/hexgrid';
 import { ImageType } from '@/layers/adapters/image';
@@ -22,6 +23,7 @@ export const BUILTIN_LAYER_TYPES = [
   OutlineType,
   ImageType,
   LocationsType,
+  HatchType,
   TitleType,
   CompassType,
 ] as unknown as LayerType[];

@@ -44,7 +44,7 @@ fn map_of<'a>(d: &'a Doc, at: &str) -> Option<rhizome_core::Node<'a>> {
 
 /// `node.add`, in one place so `enabled` and `run` agree.
 ///
-/// A `map` under `/maps`, or a layer kind (`hex-noise`, `freeform`, `outline`, `image`) or a
+/// A `map` under `/maps`, or a layer kind (any of `LAYER_KINDS`, `hatch` too) or a
 /// furniture kind (`title`, `compass`) under a map. `paper` and `hexgrid` are refused on
 /// their own (a map brings them). The built-in's `preset` argument isn't taken, because no layer
 /// kind has presets.
@@ -147,7 +147,7 @@ fn add_map(tx: &mut Edit<'_>, parent: &str, name: Option<String>) -> rhizome_cor
 }
 
 /// A layer of `kind` in a map's `layers`: just below the hexgrid, or just above `above`.
-fn add_layer(
+pub(crate) fn add_layer(
     tx: &mut Edit<'_>,
     map: &str,
     kind: &LayerKind,

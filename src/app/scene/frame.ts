@@ -2,6 +2,7 @@
 // Pure, so it is tested without a window. Object model: guidance
 // projects/map-and-territory/design/object-model.md, "The mirror and the SceneFrame".
 
+import type { HatchStyles } from '@/layers/adapters/hatch';
 import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
@@ -41,6 +42,8 @@ export interface RowSource {
 interface FrameProjection {
   numbers?: Record<string, number>;
   aspects?: Record<string, string>;
+  /** How each terrain hatches: palette node id, then terrain id (Rust's `hatch::styles`). */
+  hatch?: HatchStyles;
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {

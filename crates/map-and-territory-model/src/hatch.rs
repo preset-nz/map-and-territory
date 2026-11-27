@@ -1,0 +1,184 @@
+//! The hatch layer (epic 35): a layer that reads a freeform layer on the same map and hatches
+//! every hex painted on it. This file is the kind's rule: the `source` check, `hatch.add` and
+//! the style each terrain hatches in. It draws nothing; the adapter does (story 3b).
+//!
+//! The style table is keyed by palette node id, then terrain id, because the cascade from a
+//! map to its palette is the webview's (`palette.rs`). Each palette's table also holds the five
+//! base types as keys: a painted cell still carries a base type until epic 26.
+
+use std::collections::BTreeMap;
+
+use rhizome_core::{Node, Ref, Tree};
+use rhizome_pom::{payload, Commands, Document, Outcome};
+use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
+
+use super::commands::add_layer;
+use super::kinds::{BASE_TYPES, HATCH};
+use super::palette::TerrainState;
+use super::MapAndTerritory;
+
+type Doc = Document<MapAndTerritory>;
+
+/// The reference key to the freeform layer this one hatches.
+pub const SOURCE: &str = "source";
+
+/// A hatch layer's source is a freeform layer on the same map. Unresolved (deleted, or not
+/// set) is fine: the layer stays and draws nothing.
+pub fn check(n: &Node<'_>) -> Result<(), String> {
+    let Some(source) = n.resolve(SOURCE) else {
+        return Ok(());
+    };
+    if source.type_name() != "freeform" {
+        return Err("a hatch layer hatches a freeform layer".into());
+    }
+    match (source.parent(), n.parent()) {
+        (Some(a), Some(b)) if a.id() == b.id() => Ok(()),
+        _ => Err("a hatch layer and its source are on the same map".into()),
+    }
+}
+
+#[derive(Deserialize)]
+struct AtArgs {
+    at: String,
+}
+
+fn is_freeform(d: &Doc, at: &str) -> bool {
+    d.tree().at(at).is_some_and(|n| n.type_name() == "freeform")
+}
+
+/// `hatch.add { at }`: a hatch layer straight above the freeform layer at `at`, with it as
+/// the source, in one edit.
+pub fn declare(c: &mut Commands<MapAndTerritory>) {
+    c.add(
+        "hatch.add",
+        |_| "Add Hatch Layer".into(),
+        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| is_freeform(d, &a.at)),
+        |d: &mut Doc, p: &Json| {
+            let a: AtArgs = payload(p)?;
+            let source = d
+                .tree()
+                .at(a.at.as_str())
+                .filter(|n| n.type_name() == "freeform")
+                .ok_or_else(|| {
+                    rhizome_pom::Error::Payload(format!("{} isn't a freeform layer", a.at))
+                })?;
+            let map = source
+                .parent()
+                .map(|m| m.path().to_string())
+                .ok_or_else(|| rhizome_pom::Error::Payload("a layer has a map".into()))?;
+            let source_id = source.id();
+            Ok(Outcome::from(
+                d.edit("Add Hatch Layer", |tx| {
+                    let layer = add_layer(tx, &map, &HATCH, None, Some(a.at.clone()))?;
+                    tx.set_ref(layer, SOURCE, Ref::here(source_id))
+                })?
+                .1,
+            ))
+        },
+    );
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pattern {
+    Lines,
+    Dashes,
+    Stipple,
+    Crosses,
+}
+
+/// How one terrain hatches. Spacing is a fraction of the hex size; the angle is in degrees.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HatchStyle {
+    pub pattern: Pattern,
+    pub layers: u32,
+    pub angle: f64,
+    pub spacing: f64,
+    pub weight: f64,
+    pub pen: f64,
+    pub cross_size: f64,
+    pub cross_aspect: f64,
+    pub jitter: f64,
+    pub seed: u64,
+    pub tone: f64,
+}
+
+/// The notebook post's table (epic 35 story 3a), the starting look of each base type. Anything
+/// not named is 1 (weight, pen, cross size and aspect) or 0 (jitter).
+pub fn base_style(base: &str) -> HatchStyle {
+    let style = |pattern, layers, angle, spacing, tone, jitter, seed, pen| HatchStyle {
+        pattern,
+        layers,
+        angle,
+        spacing,
+        weight: 1.0,
+        pen,
+        cross_size: 1.0,
+        cross_aspect: 1.0,
+        jitter,
+        seed,
+        tone,
+    };
+    match base {
+        "water" => style(Pattern::Lines, 1, 0.0, 0.17, 0.22, 0.35, 31, 0.7),
+        "plains" => style(Pattern::Dashes, 1, 0.0, 0.2, 0.12, 0.5, 22, 1.0),
+        "forest" => style(Pattern::Stipple, 1, 0.0, 0.15, 0.40, 0.0, 21, 1.0),
+        "hills" => style(Pattern::Lines, 1, 45.0, 0.17, 0.34, 0.25, 23, 1.0),
+        "mountains" => style(Pattern::Crosses, 2, 45.0, 0.28, 0.58, 0.0, 24, 1.0),
+        // a base type this table doesn't know hatches as plains, so nothing is left bare
+        _ => base_style("plains"),
+    }
+}
+
+/// FNV-1a, 64-bit. In this crate and not `DefaultHasher`, which isn't stable across Rust
+/// versions: a terrain's look must not change when the toolchain does.
+pub(crate) fn fnv1a64(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in s.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// A terrain's style: its base type's, with the angle turned by -15 to +15 degrees in steps of
+/// 5 from a hash of its id, so two terrains of one base type tell apart. Stipple has no angle,
+/// so its seed moves instead.
+pub fn style_for(id: &str, base: &str) -> HatchStyle {
+    let mut s = base_style(base);
+    let h = fnv1a64(id);
+    if s.pattern == Pattern::Stipple {
+        s.seed += h % 7;
+    } else {
+        s.angle += ((h % 7) as f64 - 3.0) * 5.0;
+    }
+    s
+}
+
+/// Every palette's styles: palette node id, then terrain id. The five base types are keys too,
+/// with no offset, for cells that carry a base type.
+pub fn styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>> {
+    tree.nodes()
+        .into_iter()
+        .filter(|n| n.type_name() == "palette")
+        .map(|p| {
+            let terrains: Vec<TerrainState> = match p.value("terrains") {
+                Some(rhizome_core::Value::Shaped(j)) => {
+                    serde_json::from_value(j).unwrap_or_default()
+                }
+                _ => Vec::new(),
+            };
+            let mut table: BTreeMap<String, HatchStyle> = BASE_TYPES
+                .iter()
+                .map(|b| ((*b).to_string(), base_style(b)))
+                .collect();
+            for t in terrains {
+                let style = style_for(&t.id, &t.base_type);
+                table.insert(t.id, style);
+            }
+            (p.id().to_string(), table)
+        })
+        .collect()
+}

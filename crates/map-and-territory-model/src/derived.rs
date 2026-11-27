@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use rhizome_core::Tree;
 use serde::Serialize;
 
+use super::hatch::{self, HatchStyle};
 use super::{locations, print};
 
 /// The campaign's derived values, by node id.
@@ -20,11 +21,16 @@ pub struct Derived {
     pub numbers: BTreeMap<String, u32>,
     /// Each map's drawn shape, `square` or `W:H` with its orientation applied.
     pub aspects: BTreeMap<String, String>,
+    /// How each terrain hatches: palette node id, then terrain id (and the five base types).
+    pub hatch: BTreeMap<String, BTreeMap<String, HatchStyle>>,
 }
 
 impl Derived {
     pub fn of(tree: &Tree) -> Self {
-        let mut out = Self::default();
+        let mut out = Self {
+            hatch: hatch::styles(tree),
+            ..Self::default()
+        };
         for map in tree.nodes().into_iter().filter(|n| n.type_name() == "map") {
             out.aspects.insert(
                 map.id().to_string(),

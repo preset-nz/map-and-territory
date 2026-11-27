@@ -1,0 +1,325 @@
+//! The hatch kind: `hatch.add`, its source reference and the style table, through commands by id.
+
+use rhizome_core::{IdSource, Value};
+use rhizome_pom::{Document, MemoryStore};
+use serde_json::{json, Value as Json};
+
+use super::hatch::{base_style, style_for, styles, Pattern};
+use super::kinds::BASE_TYPES;
+use super::palette::{catalogue, PaletteState};
+use super::MapAndTerritory;
+
+type Doc = Document<MapAndTerritory>;
+
+const MAP: &str = "/maps/map";
+
+fn run(d: &mut Doc, id: &str, p: Json) -> rhizome_pom::Result<rhizome_pom::Outcome> {
+    d.run(id, &p)
+}
+
+fn add(d: &mut Doc, t: &str) -> String {
+    run(d, "node.add", json!({ "parent": MAP, "type": t })).unwrap();
+    format!("{MAP}/{t}")
+}
+
+/// A map with a hex noise layer, a freeform layer (`/maps/map/freeform`) and nothing else.
+fn doc() -> Doc {
+    let mut d = Document::new_with_ids(MemoryStore::default(), IdSource::sequential()).unwrap();
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps", "type": "map" }),
+    )
+    .unwrap();
+    add(&mut d, "hex-noise");
+    add(&mut d, "freeform");
+    d
+}
+
+fn layer_types(d: &Doc) -> Vec<String> {
+    d.tree()
+        .at(MAP)
+        .unwrap()
+        .order("layers")
+        .iter()
+        .map(|n| n.type_name().to_string())
+        .collect()
+}
+
+fn enabled(d: &Doc, at: &str) -> bool {
+    d.commands(&json!({ "at": at }))
+        .into_iter()
+        .find(|(id, _, _)| id == "hatch.add")
+        .unwrap()
+        .2
+}
+
+#[test]
+fn add_puts_hatch_above_freeform_with_source() {
+    let mut d = doc();
+    let before = layer_types(&d);
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    assert_eq!(
+        layer_types(&d),
+        ["paper", "hex-noise", "freeform", "hatch", "hexgrid"]
+    );
+    let hatch = d.tree().at("/maps/map/hatch").unwrap();
+    assert_eq!(hatch.value("name"), Some(Value::Text("Hatch 01".into())));
+    assert_eq!(
+        hatch.resolve("source").unwrap().path().to_string(),
+        "/maps/map/freeform"
+    );
+    assert_eq!(d.tree().undo_label(), Some("Add Hatch Layer"));
+    d.undo().unwrap();
+    assert!(d.tree().at("/maps/map/hatch").is_none());
+    assert_eq!(layer_types(&d), before);
+}
+
+#[test]
+fn add_lands_just_above_a_freeform_that_has_layers_over_it() {
+    let mut d = doc();
+    add(&mut d, "outline");
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    assert_eq!(
+        layer_types(&d),
+        [
+            "paper",
+            "hex-noise",
+            "freeform",
+            "hatch",
+            "outline",
+            "hexgrid"
+        ]
+    );
+}
+
+#[test]
+fn add_refused_unless_freeform() {
+    let mut d = doc();
+    for at in [
+        "/maps/map/hex-noise",
+        "/maps/map/hexgrid",
+        "/maps/map/nothing",
+    ] {
+        assert!(
+            run(&mut d, "hatch.add", json!({ "at": at })).is_err(),
+            "{at}"
+        );
+    }
+    assert_eq!(layer_types(&d).len(), 4);
+}
+
+#[test]
+fn enabled_tracks_selection() {
+    let d = doc();
+    assert!(enabled(&d, "/maps/map/freeform"));
+    assert!(!enabled(&d, "/maps/map/hex-noise"));
+    assert!(!enabled(&d, "/maps/map/hexgrid"));
+    assert!(!enabled(&d, MAP));
+    assert!(!enabled(&d, "/maps/map/nothing"));
+    assert!(
+        !d.commands(&json!({}))
+            .into_iter()
+            .find(|(id, _, _)| id == "hatch.add")
+            .unwrap()
+            .2
+    );
+}
+
+#[test]
+fn node_add_hatch_has_no_source() {
+    let mut d = doc();
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": MAP, "type": "hatch" }),
+    )
+    .unwrap();
+    let hatch = d.tree().at("/maps/map/hatch").unwrap();
+    assert!(hatch.resolve("source").is_none());
+    assert_eq!(d.tree().undo_label(), Some("Add Hatch Layer"));
+}
+
+#[test]
+fn delete_source_keeps_layer() {
+    let mut d = doc();
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    run(&mut d, "edit.delete", json!({ "at": "/maps/map/freeform" })).unwrap();
+    let hatch = d.tree().at("/maps/map/hatch").unwrap();
+    assert!(hatch.resolve("source").is_none());
+    assert_eq!(layer_types(&d), ["paper", "hex-noise", "hatch", "hexgrid"]);
+}
+
+#[test]
+fn values_default_and_stay_in_range() {
+    let mut d = doc();
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    let h = d.tree().at("/maps/map/hatch").unwrap();
+    assert_eq!(h.value("inkShade"), Some(Value::Float(-0.2)));
+    assert_eq!(h.value("density"), Some(Value::Float(1.0)));
+    let set = |d: &mut Doc, key: &str, v: f64| {
+        run(
+            d,
+            "value.set",
+            json!({ "at": "/maps/map/hatch", "key": key, "value": v }),
+        )
+    };
+    assert!(set(&mut d, "density", 8.0).is_err());
+    assert!(set(&mut d, "inkShade", 0.9).is_err());
+    set(&mut d, "density", 2.0).unwrap();
+}
+
+#[test]
+fn the_source_must_be_a_freeform_on_the_same_map() {
+    let mut d = doc();
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps", "type": "map" }),
+    )
+    .unwrap();
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps/map-2", "type": "freeform" }),
+    )
+    .unwrap();
+    let other = d.tree().at("/maps/map-2/freeform").unwrap().id();
+    let noise = d.tree().at("/maps/map/hex-noise").unwrap().id();
+    let hatch = d.tree().at("/maps/map/hatch").unwrap().id();
+    for target in [other, noise] {
+        let result = d.edit("Point", |tx| {
+            tx.set_ref(hatch, "source", rhizome_core::Ref::here(target))
+        });
+        assert!(result.is_err());
+    }
+}
+
+/// Probe (story 3a): does a copy of a map remap the here-references inside it?
+#[test]
+fn duplicate_map_keeps_source_inside_copy() {
+    let mut d = doc();
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    run(&mut d, "edit.duplicate", json!({ "at": MAP })).unwrap();
+    let copy = d.tree().at("/maps/map-2").unwrap();
+    let hatch = copy
+        .children()
+        .find(|c| c.type_name() == "hatch")
+        .expect("the copy has its hatch layer");
+    let source = hatch.resolve("source").expect("the copy's source resolves");
+    assert_eq!(source.parent().unwrap().id(), copy.id());
+    // and the original still points at its own
+    let original = d.tree().at("/maps/map/hatch").unwrap();
+    assert_eq!(
+        original.resolve("source").unwrap().path().to_string(),
+        "/maps/map/freeform"
+    );
+}
+
+#[test]
+fn duplicating_the_hatch_layer_alone_keeps_its_source() {
+    let mut d = doc();
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    run(&mut d, "edit.duplicate", json!({ "at": "/maps/map/hatch" })).unwrap();
+    let copy = d.tree().at("/maps/map/hatch-2").unwrap();
+    assert_eq!(
+        copy.resolve("source").unwrap().path().to_string(),
+        "/maps/map/freeform"
+    );
+}
+
+fn all_palettes() -> Vec<(&'static str, PaletteState)> {
+    catalogue()
+}
+
+#[test]
+fn style_table_covers_every_terrain() {
+    let mut d = doc();
+    for (name, p) in all_palettes() {
+        run(&mut d, "palette.use", json!({ "at": MAP, "preset": name })).unwrap();
+        let id = d.tree().at(MAP).unwrap().resolve("palette").unwrap().id();
+        let table = &styles(d.tree())[&id.to_string()];
+        for t in &p.terrains {
+            assert!(table.contains_key(&t.id), "{name}: {}", t.id);
+        }
+        for b in BASE_TYPES {
+            assert!(table.contains_key(*b), "{name}: {b}");
+        }
+    }
+}
+
+#[test]
+fn same_base_different_angle() {
+    // two ids of one base type that hash to different offsets
+    let angles: Vec<f64> = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(|id| style_for(id, "hills").angle)
+        .collect();
+    assert!(angles.windows(2).any(|w| w[0] != w[1]));
+    for a in angles {
+        assert!((30.0..=60.0).contains(&a), "{a}");
+    }
+}
+
+#[test]
+fn style_is_deterministic() {
+    assert_eq!(
+        style_for("bone-fields", "plains"),
+        style_for("bone-fields", "plains")
+    );
+    // pinned: FNV-1a of this id, so a change of hash shows up here
+    assert_eq!(
+        style_for("bone-fields", "hills").angle,
+        45.0 + ((fnv("bone-fields") % 7) as f64 - 3.0) * 5.0
+    );
+    assert_eq!(fnv("a"), 0xaf63_dc4c_8601_ec8c);
+}
+
+fn fnv(s: &str) -> u64 {
+    super::hatch::fnv1a64(s)
+}
+
+#[test]
+fn stipple_varies_its_seed_not_its_angle() {
+    let seeds: Vec<u64> = ["a", "b", "c", "d", "e", "f", "g"]
+        .iter()
+        .map(|id| style_for(id, "forest").seed)
+        .collect();
+    assert!(seeds.iter().any(|s| *s != 21));
+    assert!(seeds.iter().all(|s| (21..28).contains(s)));
+    assert_eq!(style_for("a", "forest").angle, 0.0);
+}
+
+#[test]
+fn base_type_keys_have_zero_offset() {
+    let d = doc();
+    let table = styles(d.tree());
+    let one = table.values().next().expect("a palette");
+    for b in BASE_TYPES {
+        assert_eq!(one[*b], base_style(b), "{b}");
+    }
+    assert_eq!(base_style("water").pattern, Pattern::Lines);
+    assert_eq!(base_style("mountains").layers, 2);
+}
+
+#[test]
+fn derived_hatch_json_shape() {
+    let d = doc();
+    let mirrored = serde_json::to_value(super::Derived::of(d.tree())).unwrap();
+    let (_, palette) = mirrored["hatch"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .next()
+        .unwrap();
+    assert_eq!(
+        palette["water"],
+        json!({
+            "pattern": "lines", "layers": 1, "angle": 0.0, "spacing": 0.17, "weight": 1.0,
+            "pen": 0.7, "crossSize": 1.0, "crossAspect": 1.0, "jitter": 0.35, "seed": 31,
+            "tone": 0.22
+        })
+    );
+    assert_eq!(palette["mountains"]["pattern"], "crosses");
+}

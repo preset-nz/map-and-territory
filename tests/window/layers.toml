@@ -42,6 +42,22 @@ steps = [
 ]
 
 [[test]]
+name = "a hatch layer needs a freeform layer selected"
+covers = "epic 35 story 3a"
+steps = [
+  { expect = "Layer > Add Hatch Layer", enabled = false },
+  { menu = "Map > New Map" },
+  # a map is selected, not a layer
+  { expect = "Layer > Add Hatch Layer", enabled = false },
+  { menu = "Layer > Add Hex Noise Layer" },
+  { expect = "Layer > Add Hatch Layer", enabled = false },
+  { menu = "Layer > Add Freeform Layer" },
+  { expect = "Layer > Add Hatch Layer", enabled = true },
+  { menu = "Layer > Add Hatch Layer" },
+  { expect = "Edit > #1", title = "Undo Add Hatch Layer" },
+]
+
+[[test]]
 name = "a layer moves between the anchors, not past them"
 covers = "painting 3.3-3.4"
 steps = [

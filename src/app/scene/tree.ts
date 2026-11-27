@@ -38,6 +38,7 @@ const TITLES: Record<string, string> = {
   'hex-noise': 'Hex Noise',
   freeform: 'Freeform',
   outline: 'Outline',
+  hatch: 'Hatch',
   page: 'Page',
   title: 'Title',
   compass: 'Compass',

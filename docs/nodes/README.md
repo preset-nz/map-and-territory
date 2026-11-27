@@ -64,4 +64,5 @@ title: Map & Territory nodes
 | | Node | What it does |
 |---|---|---|
 | ![Freeform](img/freeform-thumb.webp) | [Freeform](freeform.md) | Hexes you paint by hand, each filled with a terrain from the setting. |
+|  | [Hatch](hatch.md) | Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or crosses by terrain. |
 | ![Image](img/image-thumb.webp) | [Image](image.md) | A picture from a file laid over the map, for stains, paper grain or a scanned drawing. |

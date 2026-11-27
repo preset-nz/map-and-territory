@@ -30,7 +30,7 @@ pub fn rgba(hex: &str) -> [f64; 4] {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TerrainState {
+pub(crate) struct TerrainState {
     pub id: String,
     pub base_type: String,
     pub traits: Vec<String>,

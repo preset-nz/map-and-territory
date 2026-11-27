@@ -29,7 +29,7 @@ pub const NEW_MAP: &str = "map-new";
 /// Commands the webview runs: they need its selection, so Rust forwards them untouched
 /// (`on_command` returns false for them).
 #[cfg(test)]
-const WEBVIEW: [&str; 30] = [
+const WEBVIEW: [&str; 31] = [
     "file.export-map-png",
     "file.export-pdf",
     "file.export-campaign-pdf",
@@ -39,6 +39,7 @@ const WEBVIEW: [&str; 30] = [
     "layer.add-outline",
     "layer.add-image",
     "layer.add-locations",
+    "layer.add-hatch",
     "layer.add-title",
     "layer.add-compass",
     "edit.move-earlier",
@@ -141,6 +142,7 @@ pub fn commands() -> Vec<Command> {
         layer("layer.add-outline", "Add Outline Layer", 0),
         layer("layer.add-image", "Add Image Layer", 0),
         layer("layer.add-locations", "Add Locations Layer", 0),
+        layer("layer.add-hatch", "Add Hatch Layer", 0),
         // The furniture kinds (epics 23 and 24): added on top of the grid, in the map's
         // `furniture`. No chord, like the layer Add items.
         layer("layer.add-title", "Add Title", 0),

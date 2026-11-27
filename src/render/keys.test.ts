@@ -197,6 +197,10 @@ const CASES: Record<string, Case> = {
       { blend: 'multiply' },
     ],
   },
+  hatch: {
+    base: { inkShade: -0.2, density: 1 },
+    changes: [{ inkShade: 0.1 }, { density: 2 }],
+  },
   locations: {
     base: {
       locations: [place],

@@ -104,6 +104,9 @@ fn build(d: &mut Doc) {
         json!({ "at": terrain, "cells": cells }),
     );
 
+    // hatch over it: follows the terrain layer, so every painted hex hatches (epic 35)
+    run(d, "hatch.add", json!({ "at": terrain }));
+
     // an open line along the top of the bands and a closed ring round one hex
     let lines = layer(d, &m, "outline", "Lines");
     let top = *ROWS.start();
@@ -202,9 +205,7 @@ fn build_layouts(d: &mut Doc) {
     build(d);
     set(d, "/campaign/campaign", "name", json!("Every Layout"));
     let m = newest(d, "/maps", "maps");
-    let places = d.tree().at(m.as_str()).unwrap().order("layers")[4]
-        .path()
-        .to_string();
+    let places = locations_layer(d, &m);
     for (i, (name, line)) in PLACES.iter().enumerate() {
         // two rows of five, four columns apart, so no name runs into the next
         let i = i as i64;
@@ -287,6 +288,19 @@ fn build_shapes(d: &mut Doc) {
     }
 }
 
+/// A map's locations layer, by kind and not by place in the order.
+fn locations_layer(d: &Doc, map: &str) -> String {
+    d.tree()
+        .at(map)
+        .unwrap()
+        .order("layers")
+        .iter()
+        .find(|n| n.type_name() == "locations")
+        .expect("the map has a locations layer")
+        .path()
+        .to_string()
+}
+
 fn fixture() -> PathBuf {
     common::fixture("one-of-everything")
 }
@@ -325,6 +339,7 @@ fn it_holds_one_of_each_kind() {
             "paper",
             "hex-noise",
             "freeform",
+            "hatch",
             "outline",
             "locations",
             "hexgrid"
@@ -363,9 +378,23 @@ fn every_layout_holds_the_same_map_once_per_layout_and_shape() {
     assert_eq!(layouts, want);
     // every copy keeps the twelve places
     for m in &maps {
-        let places = &m.order("layers")[4];
-        assert_eq!(places.type_name(), "locations");
+        let places = m
+            .order("layers")
+            .into_iter()
+            .find(|n| n.type_name() == "locations")
+            .expect("the copy has its locations layer");
         assert_eq!(places.order("locations").len(), 12);
+        // the hatch layer still follows the terrain layer in the copy
+        let hatch = m
+            .order("layers")
+            .into_iter()
+            .find(|n| n.type_name() == "hatch")
+            .expect("the copy has its hatch layer");
+        assert_eq!(hatch.resolve("source").unwrap().type_name(), "freeform");
+        assert_eq!(
+            hatch.resolve("source").unwrap().parent().unwrap().id(),
+            m.id()
+        );
     }
 }
 

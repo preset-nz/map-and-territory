@@ -34,12 +34,12 @@
       "orders": {
         "maps": [
           "00000000000000000000000009",
-          "00000000000000000000000012",
-          "0000000000000000000000001V",
-          "0000000000000000000000002M",
-          "0000000000000000000000003D",
-          "00000000000000000000000046",
-          "0000000000000000000000004Z"
+          "00000000000000000000000013",
+          "0000000000000000000000001X",
+          "0000000000000000000000002Q",
+          "0000000000000000000000003H",
+          "0000000000000000000000004B",
+          "00000000000000000000000055"
         ]
       }
     },
@@ -53,8 +53,8 @@
       },
       "orders": {
         "furniture": [
-          "0000000000000000000000000P",
-          "0000000000000000000000000Q"
+          "0000000000000000000000000Q",
+          "0000000000000000000000000R"
         ],
         "layers": [
           "0000000000000000000000000A",
@@ -62,13 +62,14 @@
           "0000000000000000000000000D",
           "0000000000000000000000000J",
           "0000000000000000000000000K",
+          "0000000000000000000000000M",
           "0000000000000000000000000B"
         ]
       }
     },
     {
       "path": "/maps/map/compass",
-      "id": "0000000000000000000000000Q",
+      "id": "0000000000000000000000000R",
       "type": "compass",
       "values": {
         "labels": "cardinal",
@@ -183,6 +184,20 @@
       }
     },
     {
+      "path": "/maps/map/hatch",
+      "id": "0000000000000000000000000J",
+      "type": "hatch",
+      "values": {
+        "name": "Hatch 01"
+      },
+      "refs": {
+        "source": {
+          "node": "0000000000000000000000000D",
+          "path": "/maps/map/freeform"
+        }
+      }
+    },
+    {
       "path": "/maps/map/hex-noise",
       "id": "0000000000000000000000000C",
       "type": "hex-noise",
@@ -198,16 +213,15 @@
     },
     {
       "path": "/maps/map/locations",
-      "id": "0000000000000000000000000K",
+      "id": "0000000000000000000000000M",
       "type": "locations",
       "values": {
         "name": "Locations"
       },
       "orders": {
         "locations": [
-          "0000000000000000000000000M",
           "0000000000000000000000000N",
-          "0000000000000000000000000R",
+          "0000000000000000000000000P",
           "0000000000000000000000000S",
           "0000000000000000000000000T",
           "0000000000000000000000000V",
@@ -216,13 +230,14 @@
           "0000000000000000000000000Y",
           "0000000000000000000000000Z",
           "00000000000000000000000010",
-          "00000000000000000000000011"
+          "00000000000000000000000011",
+          "00000000000000000000000012"
         ]
       }
     },
     {
       "path": "/maps/map/locations/location",
-      "id": "0000000000000000000000000M",
+      "id": "0000000000000000000000000N",
       "type": "location",
       "values": {
         "hexes": [
@@ -236,7 +251,7 @@
     },
     {
       "path": "/maps/map/locations/location-10",
-      "id": "0000000000000000000000000Z",
+      "id": "00000000000000000000000010",
       "type": "location",
       "values": {
         "description": "The fare is a coin and a secret.",
@@ -251,7 +266,7 @@
     },
     {
       "path": "/maps/map/locations/location-11",
-      "id": "00000000000000000000000010",
+      "id": "00000000000000000000000011",
       "type": "location",
       "values": {
         "description": "Deep, cold and full of eels as long as a man.",
@@ -266,7 +281,7 @@
     },
     {
       "path": "/maps/map/locations/location-12",
-      "id": "00000000000000000000000011",
+      "id": "00000000000000000000000012",
       "type": "location",
       "values": {
         "description": "Count them twice: the number is never the same.",
@@ -281,7 +296,7 @@
     },
     {
       "path": "/maps/map/locations/location-2",
-      "id": "0000000000000000000000000N",
+      "id": "0000000000000000000000000P",
       "type": "location",
       "values": {
         "hexes": [
@@ -296,7 +311,7 @@
     },
     {
       "path": "/maps/map/locations/location-3",
-      "id": "0000000000000000000000000R",
+      "id": "0000000000000000000000000S",
       "type": "location",
       "values": {
         "description": "Held by the Vane since the flood, three towers and a drowned gate.",
@@ -311,7 +326,7 @@
     },
     {
       "path": "/maps/map/locations/location-4",
-      "id": "0000000000000000000000000S",
+      "id": "0000000000000000000000000T",
       "type": "location",
       "values": {
         "description": "Its water tastes of salt; the village will not drink from it.",
@@ -326,7 +341,7 @@
     },
     {
       "path": "/maps/map/locations/location-5",
-      "id": "0000000000000000000000000T",
+      "id": "0000000000000000000000000V",
       "type": "location",
       "values": {
         "description": "Knee-deep in summer, a swim in spring. A rope still hangs.",
@@ -341,7 +356,7 @@
     },
     {
       "path": "/maps/map/locations/location-6",
-      "id": "0000000000000000000000000V",
+      "id": "0000000000000000000000000W",
       "type": "location",
       "values": {
         "description": "The wheel turns with no stream under it.",
@@ -356,7 +371,7 @@
     },
     {
       "path": "/maps/map/locations/location-7",
-      "id": "0000000000000000000000000W",
+      "id": "0000000000000000000000000X",
       "type": "location",
       "values": {
         "description": "A beacon stands ready; nobody remembers who lights it.",
@@ -371,7 +386,7 @@
     },
     {
       "path": "/maps/map/locations/location-8",
-      "id": "0000000000000000000000000X",
+      "id": "0000000000000000000000000Y",
       "type": "location",
       "values": {
         "description": "Warm beds, thin walls, a landlord who sells to both sides.",
@@ -386,7 +401,7 @@
     },
     {
       "path": "/maps/map/locations/location-9",
-      "id": "0000000000000000000000000Y",
+      "id": "0000000000000000000000000Z",
       "type": "location",
       "values": {
         "description": "Seven mounds, one opened, one that hums at night.",
@@ -401,7 +416,7 @@
     },
     {
       "path": "/maps/map/outline",
-      "id": "0000000000000000000000000J",
+      "id": "0000000000000000000000000K",
       "type": "outline",
       "values": {
         "name": "Lines",
@@ -656,7 +671,7 @@
     },
     {
       "path": "/maps/map/title",
-      "id": "0000000000000000000000000P",
+      "id": "0000000000000000000000000Q",
       "type": "title",
       "values": {
         "name": "Title 01"
@@ -664,7 +679,7 @@
     },
     {
       "path": "/maps/map-2",
-      "id": "00000000000000000000000012",
+      "id": "00000000000000000000000013",
       "type": "map",
       "values": {
         "layout": "map-top-2col",
@@ -672,22 +687,23 @@
       },
       "orders": {
         "furniture": [
-          "0000000000000000000000001T",
-          "00000000000000000000000013"
+          "0000000000000000000000001W",
+          "00000000000000000000000014"
         ],
         "layers": [
-          "0000000000000000000000001S",
-          "00000000000000000000000019",
-          "00000000000000000000000014",
-          "0000000000000000000000001R",
+          "0000000000000000000000001V",
           "0000000000000000000000001B",
-          "0000000000000000000000001A"
+          "00000000000000000000000015",
+          "0000000000000000000000001A",
+          "0000000000000000000000001T",
+          "0000000000000000000000001D",
+          "0000000000000000000000001C"
         ]
       }
     },
     {
       "path": "/maps/map-2/compass",
-      "id": "00000000000000000000000013",
+      "id": "00000000000000000000000014",
       "type": "compass",
       "values": {
         "labels": "cardinal",
@@ -697,23 +713,23 @@
     },
     {
       "path": "/maps/map-2/freeform",
-      "id": "00000000000000000000000014",
+      "id": "00000000000000000000000015",
       "type": "freeform",
       "values": {
         "name": "Terrain"
       },
       "orders": {
         "chunks": [
-          "00000000000000000000000015",
           "00000000000000000000000016",
           "00000000000000000000000017",
-          "00000000000000000000000018"
+          "00000000000000000000000018",
+          "00000000000000000000000019"
         ]
       }
     },
     {
       "path": "/maps/map-2/freeform/-1_-1",
-      "id": "00000000000000000000000015",
+      "id": "00000000000000000000000016",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -734,7 +750,7 @@
     },
     {
       "path": "/maps/map-2/freeform/-1_0",
-      "id": "00000000000000000000000016",
+      "id": "00000000000000000000000017",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -758,7 +774,7 @@
     },
     {
       "path": "/maps/map-2/freeform/0_-1",
-      "id": "00000000000000000000000017",
+      "id": "00000000000000000000000018",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -782,7 +798,7 @@
     },
     {
       "path": "/maps/map-2/freeform/0_0",
-      "id": "00000000000000000000000018",
+      "id": "00000000000000000000000019",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -802,8 +818,22 @@
       }
     },
     {
+      "path": "/maps/map-2/hatch",
+      "id": "0000000000000000000000001A",
+      "type": "hatch",
+      "values": {
+        "name": "Hatch 01"
+      },
+      "refs": {
+        "source": {
+          "node": "00000000000000000000000015",
+          "path": "/maps/map-2/freeform"
+        }
+      }
+    },
+    {
       "path": "/maps/map-2/hex-noise",
-      "id": "00000000000000000000000019",
+      "id": "0000000000000000000000001B",
       "type": "hex-noise",
       "values": {
         "name": "Noise",
@@ -812,36 +842,36 @@
     },
     {
       "path": "/maps/map-2/hexgrid",
-      "id": "0000000000000000000000001A",
+      "id": "0000000000000000000000001C",
       "type": "hexgrid"
     },
     {
       "path": "/maps/map-2/locations",
-      "id": "0000000000000000000000001B",
+      "id": "0000000000000000000000001D",
       "type": "locations",
       "values": {
         "name": "Locations"
       },
       "orders": {
         "locations": [
-          "0000000000000000000000001C",
-          "0000000000000000000000001G",
-          "0000000000000000000000001H",
+          "0000000000000000000000001E",
           "0000000000000000000000001J",
           "0000000000000000000000001K",
           "0000000000000000000000001M",
           "0000000000000000000000001N",
           "0000000000000000000000001P",
           "0000000000000000000000001Q",
-          "0000000000000000000000001D",
-          "0000000000000000000000001E",
-          "0000000000000000000000001F"
+          "0000000000000000000000001R",
+          "0000000000000000000000001S",
+          "0000000000000000000000001F",
+          "0000000000000000000000001G",
+          "0000000000000000000000001H"
         ]
       }
     },
     {
       "path": "/maps/map-2/locations/location",
-      "id": "0000000000000000000000001C",
+      "id": "0000000000000000000000001E",
       "type": "location",
       "values": {
         "hexes": [
@@ -855,7 +885,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-10",
-      "id": "0000000000000000000000001D",
+      "id": "0000000000000000000000001F",
       "type": "location",
       "values": {
         "description": "The fare is a coin and a secret.",
@@ -870,7 +900,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-11",
-      "id": "0000000000000000000000001E",
+      "id": "0000000000000000000000001G",
       "type": "location",
       "values": {
         "description": "Deep, cold and full of eels as long as a man.",
@@ -885,7 +915,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-12",
-      "id": "0000000000000000000000001F",
+      "id": "0000000000000000000000001H",
       "type": "location",
       "values": {
         "description": "Count them twice: the number is never the same.",
@@ -900,7 +930,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-2",
-      "id": "0000000000000000000000001G",
+      "id": "0000000000000000000000001J",
       "type": "location",
       "values": {
         "hexes": [
@@ -915,7 +945,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-3",
-      "id": "0000000000000000000000001H",
+      "id": "0000000000000000000000001K",
       "type": "location",
       "values": {
         "description": "Held by the Vane since the flood, three towers and a drowned gate.",
@@ -930,7 +960,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-4",
-      "id": "0000000000000000000000001J",
+      "id": "0000000000000000000000001M",
       "type": "location",
       "values": {
         "description": "Its water tastes of salt; the village will not drink from it.",
@@ -945,7 +975,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-5",
-      "id": "0000000000000000000000001K",
+      "id": "0000000000000000000000001N",
       "type": "location",
       "values": {
         "description": "Knee-deep in summer, a swim in spring. A rope still hangs.",
@@ -960,7 +990,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-6",
-      "id": "0000000000000000000000001M",
+      "id": "0000000000000000000000001P",
       "type": "location",
       "values": {
         "description": "The wheel turns with no stream under it.",
@@ -975,7 +1005,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-7",
-      "id": "0000000000000000000000001N",
+      "id": "0000000000000000000000001Q",
       "type": "location",
       "values": {
         "description": "A beacon stands ready; nobody remembers who lights it.",
@@ -990,7 +1020,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-8",
-      "id": "0000000000000000000000001P",
+      "id": "0000000000000000000000001R",
       "type": "location",
       "values": {
         "description": "Warm beds, thin walls, a landlord who sells to both sides.",
@@ -1005,7 +1035,7 @@
     },
     {
       "path": "/maps/map-2/locations/location-9",
-      "id": "0000000000000000000000001Q",
+      "id": "0000000000000000000000001S",
       "type": "location",
       "values": {
         "description": "Seven mounds, one opened, one that hums at night.",
@@ -1020,7 +1050,7 @@
     },
     {
       "path": "/maps/map-2/outline",
-      "id": "0000000000000000000000001R",
+      "id": "0000000000000000000000001T",
       "type": "outline",
       "values": {
         "name": "Lines",
@@ -1270,12 +1300,12 @@
     },
     {
       "path": "/maps/map-2/paper",
-      "id": "0000000000000000000000001S",
+      "id": "0000000000000000000000001V",
       "type": "paper"
     },
     {
       "path": "/maps/map-2/title",
-      "id": "0000000000000000000000001T",
+      "id": "0000000000000000000000001W",
       "type": "title",
       "values": {
         "name": "Title 01"
@@ -1283,7 +1313,7 @@
     },
     {
       "path": "/maps/map-3",
-      "id": "0000000000000000000000001V",
+      "id": "0000000000000000000000001X",
       "type": "map",
       "values": {
         "layout": "map-top-3col",
@@ -1291,22 +1321,23 @@
       },
       "orders": {
         "furniture": [
-          "0000000000000000000000002K",
-          "0000000000000000000000001W"
+          "0000000000000000000000002P",
+          "0000000000000000000000001Y"
         ],
         "layers": [
-          "0000000000000000000000002J",
-          "00000000000000000000000022",
-          "0000000000000000000000001X",
-          "0000000000000000000000002H",
+          "0000000000000000000000002N",
+          "00000000000000000000000025",
+          "0000000000000000000000001Z",
           "00000000000000000000000024",
-          "00000000000000000000000023"
+          "0000000000000000000000002M",
+          "00000000000000000000000027",
+          "00000000000000000000000026"
         ]
       }
     },
     {
       "path": "/maps/map-3/compass",
-      "id": "0000000000000000000000001W",
+      "id": "0000000000000000000000001Y",
       "type": "compass",
       "values": {
         "labels": "cardinal",
@@ -1316,23 +1347,23 @@
     },
     {
       "path": "/maps/map-3/freeform",
-      "id": "0000000000000000000000001X",
+      "id": "0000000000000000000000001Z",
       "type": "freeform",
       "values": {
         "name": "Terrain"
       },
       "orders": {
         "chunks": [
-          "0000000000000000000000001Y",
-          "0000000000000000000000001Z",
           "00000000000000000000000020",
-          "00000000000000000000000021"
+          "00000000000000000000000021",
+          "00000000000000000000000022",
+          "00000000000000000000000023"
         ]
       }
     },
     {
       "path": "/maps/map-3/freeform/-1_-1",
-      "id": "0000000000000000000000001Y",
+      "id": "00000000000000000000000020",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -1353,7 +1384,7 @@
     },
     {
       "path": "/maps/map-3/freeform/-1_0",
-      "id": "0000000000000000000000001Z",
+      "id": "00000000000000000000000021",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -1377,7 +1408,7 @@
     },
     {
       "path": "/maps/map-3/freeform/0_-1",
-      "id": "00000000000000000000000020",
+      "id": "00000000000000000000000022",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -1401,7 +1432,7 @@
     },
     {
       "path": "/maps/map-3/freeform/0_0",
-      "id": "00000000000000000000000021",
+      "id": "00000000000000000000000023",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -1421,8 +1452,22 @@
       }
     },
     {
+      "path": "/maps/map-3/hatch",
+      "id": "00000000000000000000000024",
+      "type": "hatch",
+      "values": {
+        "name": "Hatch 01"
+      },
+      "refs": {
+        "source": {
+          "node": "0000000000000000000000001Z",
+          "path": "/maps/map-3/freeform"
+        }
+      }
+    },
+    {
       "path": "/maps/map-3/hex-noise",
-      "id": "00000000000000000000000022",
+      "id": "00000000000000000000000025",
       "type": "hex-noise",
       "values": {
         "name": "Noise",
@@ -1431,36 +1476,36 @@
     },
     {
       "path": "/maps/map-3/hexgrid",
-      "id": "00000000000000000000000023",
+      "id": "00000000000000000000000026",
       "type": "hexgrid"
     },
     {
       "path": "/maps/map-3/locations",
-      "id": "00000000000000000000000024",
+      "id": "00000000000000000000000027",
       "type": "locations",
       "values": {
         "name": "Locations"
       },
       "orders": {
         "locations": [
-          "00000000000000000000000025",
-          "00000000000000000000000029",
-          "0000000000000000000000002A",
-          "0000000000000000000000002B",
+          "00000000000000000000000028",
           "0000000000000000000000002C",
           "0000000000000000000000002D",
           "0000000000000000000000002E",
           "0000000000000000000000002F",
           "0000000000000000000000002G",
-          "00000000000000000000000026",
-          "00000000000000000000000027",
-          "00000000000000000000000028"
+          "0000000000000000000000002H",
+          "0000000000000000000000002J",
+          "0000000000000000000000002K",
+          "00000000000000000000000029",
+          "0000000000000000000000002A",
+          "0000000000000000000000002B"
         ]
       }
     },
     {
       "path": "/maps/map-3/locations/location",
-      "id": "00000000000000000000000025",
+      "id": "00000000000000000000000028",
       "type": "location",
       "values": {
         "hexes": [
@@ -1474,7 +1519,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-10",
-      "id": "00000000000000000000000026",
+      "id": "00000000000000000000000029",
       "type": "location",
       "values": {
         "description": "The fare is a coin and a secret.",
@@ -1489,7 +1534,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-11",
-      "id": "00000000000000000000000027",
+      "id": "0000000000000000000000002A",
       "type": "location",
       "values": {
         "description": "Deep, cold and full of eels as long as a man.",
@@ -1504,7 +1549,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-12",
-      "id": "00000000000000000000000028",
+      "id": "0000000000000000000000002B",
       "type": "location",
       "values": {
         "description": "Count them twice: the number is never the same.",
@@ -1519,7 +1564,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-2",
-      "id": "00000000000000000000000029",
+      "id": "0000000000000000000000002C",
       "type": "location",
       "values": {
         "hexes": [
@@ -1534,7 +1579,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-3",
-      "id": "0000000000000000000000002A",
+      "id": "0000000000000000000000002D",
       "type": "location",
       "values": {
         "description": "Held by the Vane since the flood, three towers and a drowned gate.",
@@ -1549,7 +1594,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-4",
-      "id": "0000000000000000000000002B",
+      "id": "0000000000000000000000002E",
       "type": "location",
       "values": {
         "description": "Its water tastes of salt; the village will not drink from it.",
@@ -1564,7 +1609,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-5",
-      "id": "0000000000000000000000002C",
+      "id": "0000000000000000000000002F",
       "type": "location",
       "values": {
         "description": "Knee-deep in summer, a swim in spring. A rope still hangs.",
@@ -1579,7 +1624,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-6",
-      "id": "0000000000000000000000002D",
+      "id": "0000000000000000000000002G",
       "type": "location",
       "values": {
         "description": "The wheel turns with no stream under it.",
@@ -1594,7 +1639,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-7",
-      "id": "0000000000000000000000002E",
+      "id": "0000000000000000000000002H",
       "type": "location",
       "values": {
         "description": "A beacon stands ready; nobody remembers who lights it.",
@@ -1609,7 +1654,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-8",
-      "id": "0000000000000000000000002F",
+      "id": "0000000000000000000000002J",
       "type": "location",
       "values": {
         "description": "Warm beds, thin walls, a landlord who sells to both sides.",
@@ -1624,7 +1669,7 @@
     },
     {
       "path": "/maps/map-3/locations/location-9",
-      "id": "0000000000000000000000002G",
+      "id": "0000000000000000000000002K",
       "type": "location",
       "values": {
         "description": "Seven mounds, one opened, one that hums at night.",
@@ -1639,7 +1684,7 @@
     },
     {
       "path": "/maps/map-3/outline",
-      "id": "0000000000000000000000002H",
+      "id": "0000000000000000000000002M",
       "type": "outline",
       "values": {
         "name": "Lines",
@@ -1889,12 +1934,12 @@
     },
     {
       "path": "/maps/map-3/paper",
-      "id": "0000000000000000000000002J",
+      "id": "0000000000000000000000002N",
       "type": "paper"
     },
     {
       "path": "/maps/map-3/title",
-      "id": "0000000000000000000000002K",
+      "id": "0000000000000000000000002P",
       "type": "title",
       "values": {
         "name": "Title 01"
@@ -1902,7 +1947,7 @@
     },
     {
       "path": "/maps/map-4",
-      "id": "0000000000000000000000002M",
+      "id": "0000000000000000000000002Q",
       "type": "map",
       "values": {
         "layout": "map-bottom",
@@ -1910,22 +1955,23 @@
       },
       "orders": {
         "furniture": [
-          "0000000000000000000000003C",
-          "0000000000000000000000002N"
+          "0000000000000000000000003G",
+          "0000000000000000000000002R"
         ],
         "layers": [
-          "0000000000000000000000003B",
-          "0000000000000000000000002V",
-          "0000000000000000000000002P",
-          "0000000000000000000000003A",
-          "0000000000000000000000002X",
-          "0000000000000000000000002W"
+          "0000000000000000000000003F",
+          "0000000000000000000000002Z",
+          "0000000000000000000000002S",
+          "0000000000000000000000002Y",
+          "0000000000000000000000003E",
+          "00000000000000000000000031",
+          "00000000000000000000000030"
         ]
       }
     },
     {
       "path": "/maps/map-4/compass",
-      "id": "0000000000000000000000002N",
+      "id": "0000000000000000000000002R",
       "type": "compass",
       "values": {
         "labels": "cardinal",
@@ -1935,23 +1981,23 @@
     },
     {
       "path": "/maps/map-4/freeform",
-      "id": "0000000000000000000000002P",
+      "id": "0000000000000000000000002S",
       "type": "freeform",
       "values": {
         "name": "Terrain"
       },
       "orders": {
         "chunks": [
-          "0000000000000000000000002Q",
-          "0000000000000000000000002R",
-          "0000000000000000000000002S",
-          "0000000000000000000000002T"
+          "0000000000000000000000002T",
+          "0000000000000000000000002V",
+          "0000000000000000000000002W",
+          "0000000000000000000000002X"
         ]
       }
     },
     {
       "path": "/maps/map-4/freeform/-1_-1",
-      "id": "0000000000000000000000002Q",
+      "id": "0000000000000000000000002T",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -1972,7 +2018,7 @@
     },
     {
       "path": "/maps/map-4/freeform/-1_0",
-      "id": "0000000000000000000000002R",
+      "id": "0000000000000000000000002V",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -1996,7 +2042,7 @@
     },
     {
       "path": "/maps/map-4/freeform/0_-1",
-      "id": "0000000000000000000000002S",
+      "id": "0000000000000000000000002W",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -2020,7 +2066,7 @@
     },
     {
       "path": "/maps/map-4/freeform/0_0",
-      "id": "0000000000000000000000002T",
+      "id": "0000000000000000000000002X",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -2040,8 +2086,22 @@
       }
     },
     {
+      "path": "/maps/map-4/hatch",
+      "id": "0000000000000000000000002Y",
+      "type": "hatch",
+      "values": {
+        "name": "Hatch 01"
+      },
+      "refs": {
+        "source": {
+          "node": "0000000000000000000000002S",
+          "path": "/maps/map-4/freeform"
+        }
+      }
+    },
+    {
       "path": "/maps/map-4/hex-noise",
-      "id": "0000000000000000000000002V",
+      "id": "0000000000000000000000002Z",
       "type": "hex-noise",
       "values": {
         "name": "Noise",
@@ -2050,36 +2110,36 @@
     },
     {
       "path": "/maps/map-4/hexgrid",
-      "id": "0000000000000000000000002W",
+      "id": "00000000000000000000000030",
       "type": "hexgrid"
     },
     {
       "path": "/maps/map-4/locations",
-      "id": "0000000000000000000000002X",
+      "id": "00000000000000000000000031",
       "type": "locations",
       "values": {
         "name": "Locations"
       },
       "orders": {
         "locations": [
-          "0000000000000000000000002Y",
           "00000000000000000000000032",
-          "00000000000000000000000033",
-          "00000000000000000000000034",
-          "00000000000000000000000035",
           "00000000000000000000000036",
           "00000000000000000000000037",
           "00000000000000000000000038",
           "00000000000000000000000039",
-          "0000000000000000000000002Z",
-          "00000000000000000000000030",
-          "00000000000000000000000031"
+          "0000000000000000000000003A",
+          "0000000000000000000000003B",
+          "0000000000000000000000003C",
+          "0000000000000000000000003D",
+          "00000000000000000000000033",
+          "00000000000000000000000034",
+          "00000000000000000000000035"
         ]
       }
     },
     {
       "path": "/maps/map-4/locations/location",
-      "id": "0000000000000000000000002Y",
+      "id": "00000000000000000000000032",
       "type": "location",
       "values": {
         "hexes": [
@@ -2093,7 +2153,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-10",
-      "id": "0000000000000000000000002Z",
+      "id": "00000000000000000000000033",
       "type": "location",
       "values": {
         "description": "The fare is a coin and a secret.",
@@ -2108,7 +2168,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-11",
-      "id": "00000000000000000000000030",
+      "id": "00000000000000000000000034",
       "type": "location",
       "values": {
         "description": "Deep, cold and full of eels as long as a man.",
@@ -2123,7 +2183,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-12",
-      "id": "00000000000000000000000031",
+      "id": "00000000000000000000000035",
       "type": "location",
       "values": {
         "description": "Count them twice: the number is never the same.",
@@ -2138,7 +2198,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-2",
-      "id": "00000000000000000000000032",
+      "id": "00000000000000000000000036",
       "type": "location",
       "values": {
         "hexes": [
@@ -2153,7 +2213,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-3",
-      "id": "00000000000000000000000033",
+      "id": "00000000000000000000000037",
       "type": "location",
       "values": {
         "description": "Held by the Vane since the flood, three towers and a drowned gate.",
@@ -2168,7 +2228,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-4",
-      "id": "00000000000000000000000034",
+      "id": "00000000000000000000000038",
       "type": "location",
       "values": {
         "description": "Its water tastes of salt; the village will not drink from it.",
@@ -2183,7 +2243,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-5",
-      "id": "00000000000000000000000035",
+      "id": "00000000000000000000000039",
       "type": "location",
       "values": {
         "description": "Knee-deep in summer, a swim in spring. A rope still hangs.",
@@ -2198,7 +2258,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-6",
-      "id": "00000000000000000000000036",
+      "id": "0000000000000000000000003A",
       "type": "location",
       "values": {
         "description": "The wheel turns with no stream under it.",
@@ -2213,7 +2273,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-7",
-      "id": "00000000000000000000000037",
+      "id": "0000000000000000000000003B",
       "type": "location",
       "values": {
         "description": "A beacon stands ready; nobody remembers who lights it.",
@@ -2228,7 +2288,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-8",
-      "id": "00000000000000000000000038",
+      "id": "0000000000000000000000003C",
       "type": "location",
       "values": {
         "description": "Warm beds, thin walls, a landlord who sells to both sides.",
@@ -2243,7 +2303,7 @@
     },
     {
       "path": "/maps/map-4/locations/location-9",
-      "id": "00000000000000000000000039",
+      "id": "0000000000000000000000003D",
       "type": "location",
       "values": {
         "description": "Seven mounds, one opened, one that hums at night.",
@@ -2258,7 +2318,7 @@
     },
     {
       "path": "/maps/map-4/outline",
-      "id": "0000000000000000000000003A",
+      "id": "0000000000000000000000003E",
       "type": "outline",
       "values": {
         "name": "Lines",
@@ -2508,12 +2568,12 @@
     },
     {
       "path": "/maps/map-4/paper",
-      "id": "0000000000000000000000003B",
+      "id": "0000000000000000000000003F",
       "type": "paper"
     },
     {
       "path": "/maps/map-4/title",
-      "id": "0000000000000000000000003C",
+      "id": "0000000000000000000000003G",
       "type": "title",
       "values": {
         "name": "Title 01"
@@ -2521,7 +2581,7 @@
     },
     {
       "path": "/maps/map-5",
-      "id": "0000000000000000000000003D",
+      "id": "0000000000000000000000003H",
       "type": "map",
       "values": {
         "layout": "map-full",
@@ -2529,22 +2589,23 @@
       },
       "orders": {
         "furniture": [
-          "00000000000000000000000045",
-          "0000000000000000000000003E"
+          "0000000000000000000000004A",
+          "0000000000000000000000003J"
         ],
         "layers": [
-          "00000000000000000000000044",
-          "0000000000000000000000003M",
-          "0000000000000000000000003F",
-          "00000000000000000000000043",
-          "0000000000000000000000003P",
-          "0000000000000000000000003N"
+          "00000000000000000000000049",
+          "0000000000000000000000003S",
+          "0000000000000000000000003K",
+          "0000000000000000000000003R",
+          "00000000000000000000000048",
+          "0000000000000000000000003V",
+          "0000000000000000000000003T"
         ]
       }
     },
     {
       "path": "/maps/map-5/compass",
-      "id": "0000000000000000000000003E",
+      "id": "0000000000000000000000003J",
       "type": "compass",
       "values": {
         "labels": "cardinal",
@@ -2554,23 +2615,23 @@
     },
     {
       "path": "/maps/map-5/freeform",
-      "id": "0000000000000000000000003F",
+      "id": "0000000000000000000000003K",
       "type": "freeform",
       "values": {
         "name": "Terrain"
       },
       "orders": {
         "chunks": [
-          "0000000000000000000000003G",
-          "0000000000000000000000003H",
-          "0000000000000000000000003J",
-          "0000000000000000000000003K"
+          "0000000000000000000000003M",
+          "0000000000000000000000003N",
+          "0000000000000000000000003P",
+          "0000000000000000000000003Q"
         ]
       }
     },
     {
       "path": "/maps/map-5/freeform/-1_-1",
-      "id": "0000000000000000000000003G",
+      "id": "0000000000000000000000003M",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -2591,7 +2652,7 @@
     },
     {
       "path": "/maps/map-5/freeform/-1_0",
-      "id": "0000000000000000000000003H",
+      "id": "0000000000000000000000003N",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -2615,7 +2676,7 @@
     },
     {
       "path": "/maps/map-5/freeform/0_-1",
-      "id": "0000000000000000000000003J",
+      "id": "0000000000000000000000003P",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -2639,7 +2700,7 @@
     },
     {
       "path": "/maps/map-5/freeform/0_0",
-      "id": "0000000000000000000000003K",
+      "id": "0000000000000000000000003Q",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -2659,8 +2720,22 @@
       }
     },
     {
+      "path": "/maps/map-5/hatch",
+      "id": "0000000000000000000000003R",
+      "type": "hatch",
+      "values": {
+        "name": "Hatch 01"
+      },
+      "refs": {
+        "source": {
+          "node": "0000000000000000000000003K",
+          "path": "/maps/map-5/freeform"
+        }
+      }
+    },
+    {
       "path": "/maps/map-5/hex-noise",
-      "id": "0000000000000000000000003M",
+      "id": "0000000000000000000000003S",
       "type": "hex-noise",
       "values": {
         "name": "Noise",
@@ -2669,36 +2744,36 @@
     },
     {
       "path": "/maps/map-5/hexgrid",
-      "id": "0000000000000000000000003N",
+      "id": "0000000000000000000000003T",
       "type": "hexgrid"
     },
     {
       "path": "/maps/map-5/locations",
-      "id": "0000000000000000000000003P",
+      "id": "0000000000000000000000003V",
       "type": "locations",
       "values": {
         "name": "Locations"
       },
       "orders": {
         "locations": [
-          "0000000000000000000000003Q",
-          "0000000000000000000000003V",
           "0000000000000000000000003W",
-          "0000000000000000000000003X",
-          "0000000000000000000000003Y",
-          "0000000000000000000000003Z",
           "00000000000000000000000040",
           "00000000000000000000000041",
           "00000000000000000000000042",
-          "0000000000000000000000003R",
-          "0000000000000000000000003S",
-          "0000000000000000000000003T"
+          "00000000000000000000000043",
+          "00000000000000000000000044",
+          "00000000000000000000000045",
+          "00000000000000000000000046",
+          "00000000000000000000000047",
+          "0000000000000000000000003X",
+          "0000000000000000000000003Y",
+          "0000000000000000000000003Z"
         ]
       }
     },
     {
       "path": "/maps/map-5/locations/location",
-      "id": "0000000000000000000000003Q",
+      "id": "0000000000000000000000003W",
       "type": "location",
       "values": {
         "hexes": [
@@ -2712,7 +2787,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-10",
-      "id": "0000000000000000000000003R",
+      "id": "0000000000000000000000003X",
       "type": "location",
       "values": {
         "description": "The fare is a coin and a secret.",
@@ -2727,7 +2802,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-11",
-      "id": "0000000000000000000000003S",
+      "id": "0000000000000000000000003Y",
       "type": "location",
       "values": {
         "description": "Deep, cold and full of eels as long as a man.",
@@ -2742,7 +2817,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-12",
-      "id": "0000000000000000000000003T",
+      "id": "0000000000000000000000003Z",
       "type": "location",
       "values": {
         "description": "Count them twice: the number is never the same.",
@@ -2757,7 +2832,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-2",
-      "id": "0000000000000000000000003V",
+      "id": "00000000000000000000000040",
       "type": "location",
       "values": {
         "hexes": [
@@ -2772,7 +2847,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-3",
-      "id": "0000000000000000000000003W",
+      "id": "00000000000000000000000041",
       "type": "location",
       "values": {
         "description": "Held by the Vane since the flood, three towers and a drowned gate.",
@@ -2787,7 +2862,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-4",
-      "id": "0000000000000000000000003X",
+      "id": "00000000000000000000000042",
       "type": "location",
       "values": {
         "description": "Its water tastes of salt; the village will not drink from it.",
@@ -2802,7 +2877,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-5",
-      "id": "0000000000000000000000003Y",
+      "id": "00000000000000000000000043",
       "type": "location",
       "values": {
         "description": "Knee-deep in summer, a swim in spring. A rope still hangs.",
@@ -2817,7 +2892,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-6",
-      "id": "0000000000000000000000003Z",
+      "id": "00000000000000000000000044",
       "type": "location",
       "values": {
         "description": "The wheel turns with no stream under it.",
@@ -2832,7 +2907,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-7",
-      "id": "00000000000000000000000040",
+      "id": "00000000000000000000000045",
       "type": "location",
       "values": {
         "description": "A beacon stands ready; nobody remembers who lights it.",
@@ -2847,7 +2922,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-8",
-      "id": "00000000000000000000000041",
+      "id": "00000000000000000000000046",
       "type": "location",
       "values": {
         "description": "Warm beds, thin walls, a landlord who sells to both sides.",
@@ -2862,7 +2937,7 @@
     },
     {
       "path": "/maps/map-5/locations/location-9",
-      "id": "00000000000000000000000042",
+      "id": "00000000000000000000000047",
       "type": "location",
       "values": {
         "description": "Seven mounds, one opened, one that hums at night.",
@@ -2877,7 +2952,7 @@
     },
     {
       "path": "/maps/map-5/outline",
-      "id": "00000000000000000000000043",
+      "id": "00000000000000000000000048",
       "type": "outline",
       "values": {
         "name": "Lines",
@@ -3127,12 +3202,12 @@
     },
     {
       "path": "/maps/map-5/paper",
-      "id": "00000000000000000000000044",
+      "id": "00000000000000000000000049",
       "type": "paper"
     },
     {
       "path": "/maps/map-5/title",
-      "id": "00000000000000000000000045",
+      "id": "0000000000000000000000004A",
       "type": "title",
       "values": {
         "name": "Title 01"
@@ -3140,7 +3215,7 @@
     },
     {
       "path": "/maps/map-6",
-      "id": "00000000000000000000000046",
+      "id": "0000000000000000000000004B",
       "type": "map",
       "values": {
         "layout": "map-top",
@@ -3148,22 +3223,23 @@
       },
       "orders": {
         "furniture": [
-          "0000000000000000000000004Y",
-          "00000000000000000000000047"
+          "00000000000000000000000054",
+          "0000000000000000000000004C"
         ],
         "layers": [
-          "0000000000000000000000004X",
+          "00000000000000000000000053",
+          "0000000000000000000000004K",
           "0000000000000000000000004D",
-          "00000000000000000000000048",
-          "0000000000000000000000004W",
-          "0000000000000000000000004F",
-          "0000000000000000000000004E"
+          "0000000000000000000000004J",
+          "00000000000000000000000052",
+          "0000000000000000000000004N",
+          "0000000000000000000000004M"
         ]
       }
     },
     {
       "path": "/maps/map-6/compass",
-      "id": "00000000000000000000000047",
+      "id": "0000000000000000000000004C",
       "type": "compass",
       "values": {
         "labels": "cardinal",
@@ -3173,23 +3249,23 @@
     },
     {
       "path": "/maps/map-6/freeform",
-      "id": "00000000000000000000000048",
+      "id": "0000000000000000000000004D",
       "type": "freeform",
       "values": {
         "name": "Terrain"
       },
       "orders": {
         "chunks": [
-          "00000000000000000000000049",
-          "0000000000000000000000004A",
-          "0000000000000000000000004B",
-          "0000000000000000000000004C"
+          "0000000000000000000000004E",
+          "0000000000000000000000004F",
+          "0000000000000000000000004G",
+          "0000000000000000000000004H"
         ]
       }
     },
     {
       "path": "/maps/map-6/freeform/-1_-1",
-      "id": "00000000000000000000000049",
+      "id": "0000000000000000000000004E",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -3210,7 +3286,7 @@
     },
     {
       "path": "/maps/map-6/freeform/-1_0",
-      "id": "0000000000000000000000004A",
+      "id": "0000000000000000000000004F",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -3234,7 +3310,7 @@
     },
     {
       "path": "/maps/map-6/freeform/0_-1",
-      "id": "0000000000000000000000004B",
+      "id": "0000000000000000000000004G",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -3258,7 +3334,7 @@
     },
     {
       "path": "/maps/map-6/freeform/0_0",
-      "id": "0000000000000000000000004C",
+      "id": "0000000000000000000000004H",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -3278,8 +3354,22 @@
       }
     },
     {
+      "path": "/maps/map-6/hatch",
+      "id": "0000000000000000000000004J",
+      "type": "hatch",
+      "values": {
+        "name": "Hatch 01"
+      },
+      "refs": {
+        "source": {
+          "node": "0000000000000000000000004D",
+          "path": "/maps/map-6/freeform"
+        }
+      }
+    },
+    {
       "path": "/maps/map-6/hex-noise",
-      "id": "0000000000000000000000004D",
+      "id": "0000000000000000000000004K",
       "type": "hex-noise",
       "values": {
         "name": "Noise",
@@ -3288,36 +3378,36 @@
     },
     {
       "path": "/maps/map-6/hexgrid",
-      "id": "0000000000000000000000004E",
+      "id": "0000000000000000000000004M",
       "type": "hexgrid"
     },
     {
       "path": "/maps/map-6/locations",
-      "id": "0000000000000000000000004F",
+      "id": "0000000000000000000000004N",
       "type": "locations",
       "values": {
         "name": "Locations"
       },
       "orders": {
         "locations": [
-          "0000000000000000000000004G",
-          "0000000000000000000000004M",
-          "0000000000000000000000004N",
           "0000000000000000000000004P",
-          "0000000000000000000000004Q",
-          "0000000000000000000000004R",
-          "0000000000000000000000004S",
           "0000000000000000000000004T",
           "0000000000000000000000004V",
-          "0000000000000000000000004H",
-          "0000000000000000000000004J",
-          "0000000000000000000000004K"
+          "0000000000000000000000004W",
+          "0000000000000000000000004X",
+          "0000000000000000000000004Y",
+          "0000000000000000000000004Z",
+          "00000000000000000000000050",
+          "00000000000000000000000051",
+          "0000000000000000000000004Q",
+          "0000000000000000000000004R",
+          "0000000000000000000000004S"
         ]
       }
     },
     {
       "path": "/maps/map-6/locations/location",
-      "id": "0000000000000000000000004G",
+      "id": "0000000000000000000000004P",
       "type": "location",
       "values": {
         "hexes": [
@@ -3331,7 +3421,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-10",
-      "id": "0000000000000000000000004H",
+      "id": "0000000000000000000000004Q",
       "type": "location",
       "values": {
         "description": "The fare is a coin and a secret.",
@@ -3346,7 +3436,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-11",
-      "id": "0000000000000000000000004J",
+      "id": "0000000000000000000000004R",
       "type": "location",
       "values": {
         "description": "Deep, cold and full of eels as long as a man.",
@@ -3361,7 +3451,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-12",
-      "id": "0000000000000000000000004K",
+      "id": "0000000000000000000000004S",
       "type": "location",
       "values": {
         "description": "Count them twice: the number is never the same.",
@@ -3376,7 +3466,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-2",
-      "id": "0000000000000000000000004M",
+      "id": "0000000000000000000000004T",
       "type": "location",
       "values": {
         "hexes": [
@@ -3391,7 +3481,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-3",
-      "id": "0000000000000000000000004N",
+      "id": "0000000000000000000000004V",
       "type": "location",
       "values": {
         "description": "Held by the Vane since the flood, three towers and a drowned gate.",
@@ -3406,7 +3496,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-4",
-      "id": "0000000000000000000000004P",
+      "id": "0000000000000000000000004W",
       "type": "location",
       "values": {
         "description": "Its water tastes of salt; the village will not drink from it.",
@@ -3421,7 +3511,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-5",
-      "id": "0000000000000000000000004Q",
+      "id": "0000000000000000000000004X",
       "type": "location",
       "values": {
         "description": "Knee-deep in summer, a swim in spring. A rope still hangs.",
@@ -3436,7 +3526,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-6",
-      "id": "0000000000000000000000004R",
+      "id": "0000000000000000000000004Y",
       "type": "location",
       "values": {
         "description": "The wheel turns with no stream under it.",
@@ -3451,7 +3541,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-7",
-      "id": "0000000000000000000000004S",
+      "id": "0000000000000000000000004Z",
       "type": "location",
       "values": {
         "description": "A beacon stands ready; nobody remembers who lights it.",
@@ -3466,7 +3556,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-8",
-      "id": "0000000000000000000000004T",
+      "id": "00000000000000000000000050",
       "type": "location",
       "values": {
         "description": "Warm beds, thin walls, a landlord who sells to both sides.",
@@ -3481,7 +3571,7 @@
     },
     {
       "path": "/maps/map-6/locations/location-9",
-      "id": "0000000000000000000000004V",
+      "id": "00000000000000000000000051",
       "type": "location",
       "values": {
         "description": "Seven mounds, one opened, one that hums at night.",
@@ -3496,7 +3586,7 @@
     },
     {
       "path": "/maps/map-6/outline",
-      "id": "0000000000000000000000004W",
+      "id": "00000000000000000000000052",
       "type": "outline",
       "values": {
         "name": "Lines",
@@ -3746,7 +3836,7 @@
     },
     {
       "path": "/maps/map-6/paper",
-      "id": "0000000000000000000000004X",
+      "id": "00000000000000000000000053",
       "type": "paper",
       "values": {
         "aspect": "square"
@@ -3754,7 +3844,7 @@
     },
     {
       "path": "/maps/map-6/title",
-      "id": "0000000000000000000000004Y",
+      "id": "00000000000000000000000054",
       "type": "title",
       "values": {
         "name": "Title 01"
@@ -3762,7 +3852,7 @@
     },
     {
       "path": "/maps/map-7",
-      "id": "0000000000000000000000004Z",
+      "id": "00000000000000000000000055",
       "type": "map",
       "values": {
         "layout": "map-top",
@@ -3770,22 +3860,23 @@
       },
       "orders": {
         "furniture": [
-          "0000000000000000000000005Q",
-          "00000000000000000000000050"
+          "0000000000000000000000005Y",
+          "00000000000000000000000056"
         ],
         "layers": [
-          "0000000000000000000000005P",
-          "00000000000000000000000056",
-          "00000000000000000000000051",
-          "0000000000000000000000005N",
-          "00000000000000000000000058",
-          "00000000000000000000000057"
+          "0000000000000000000000005X",
+          "0000000000000000000000005D",
+          "00000000000000000000000057",
+          "0000000000000000000000005C",
+          "0000000000000000000000005W",
+          "0000000000000000000000005F",
+          "0000000000000000000000005E"
         ]
       }
     },
     {
       "path": "/maps/map-7/compass",
-      "id": "00000000000000000000000050",
+      "id": "00000000000000000000000056",
       "type": "compass",
       "values": {
         "labels": "cardinal",
@@ -3795,23 +3886,23 @@
     },
     {
       "path": "/maps/map-7/freeform",
-      "id": "00000000000000000000000051",
+      "id": "00000000000000000000000057",
       "type": "freeform",
       "values": {
         "name": "Terrain"
       },
       "orders": {
         "chunks": [
-          "00000000000000000000000052",
-          "00000000000000000000000053",
-          "00000000000000000000000054",
-          "00000000000000000000000055"
+          "00000000000000000000000058",
+          "00000000000000000000000059",
+          "0000000000000000000000005A",
+          "0000000000000000000000005B"
         ]
       }
     },
     {
       "path": "/maps/map-7/freeform/-1_-1",
-      "id": "00000000000000000000000052",
+      "id": "00000000000000000000000058",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -3832,7 +3923,7 @@
     },
     {
       "path": "/maps/map-7/freeform/-1_0",
-      "id": "00000000000000000000000053",
+      "id": "00000000000000000000000059",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -3856,7 +3947,7 @@
     },
     {
       "path": "/maps/map-7/freeform/0_-1",
-      "id": "00000000000000000000000054",
+      "id": "0000000000000000000000005A",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -3880,7 +3971,7 @@
     },
     {
       "path": "/maps/map-7/freeform/0_0",
-      "id": "00000000000000000000000055",
+      "id": "0000000000000000000000005B",
       "type": "chunk",
       "values": {
         "voxels": {
@@ -3900,8 +3991,22 @@
       }
     },
     {
+      "path": "/maps/map-7/hatch",
+      "id": "0000000000000000000000005C",
+      "type": "hatch",
+      "values": {
+        "name": "Hatch 01"
+      },
+      "refs": {
+        "source": {
+          "node": "00000000000000000000000057",
+          "path": "/maps/map-7/freeform"
+        }
+      }
+    },
+    {
       "path": "/maps/map-7/hex-noise",
-      "id": "00000000000000000000000056",
+      "id": "0000000000000000000000005D",
       "type": "hex-noise",
       "values": {
         "name": "Noise",
@@ -3910,36 +4015,36 @@
     },
     {
       "path": "/maps/map-7/hexgrid",
-      "id": "00000000000000000000000057",
+      "id": "0000000000000000000000005E",
       "type": "hexgrid"
     },
     {
       "path": "/maps/map-7/locations",
-      "id": "00000000000000000000000058",
+      "id": "0000000000000000000000005F",
       "type": "locations",
       "values": {
         "name": "Locations"
       },
       "orders": {
         "locations": [
-          "00000000000000000000000059",
-          "0000000000000000000000005D",
-          "0000000000000000000000005E",
-          "0000000000000000000000005F",
           "0000000000000000000000005G",
+          "0000000000000000000000005M",
+          "0000000000000000000000005N",
+          "0000000000000000000000005P",
+          "0000000000000000000000005Q",
+          "0000000000000000000000005R",
+          "0000000000000000000000005S",
+          "0000000000000000000000005T",
+          "0000000000000000000000005V",
           "0000000000000000000000005H",
           "0000000000000000000000005J",
-          "0000000000000000000000005K",
-          "0000000000000000000000005M",
-          "0000000000000000000000005A",
-          "0000000000000000000000005B",
-          "0000000000000000000000005C"
+          "0000000000000000000000005K"
         ]
       }
     },
     {
       "path": "/maps/map-7/locations/location",
-      "id": "00000000000000000000000059",
+      "id": "0000000000000000000000005G",
       "type": "location",
       "values": {
         "hexes": [
@@ -3953,7 +4058,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-10",
-      "id": "0000000000000000000000005A",
+      "id": "0000000000000000000000005H",
       "type": "location",
       "values": {
         "description": "The fare is a coin and a secret.",
@@ -3968,7 +4073,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-11",
-      "id": "0000000000000000000000005B",
+      "id": "0000000000000000000000005J",
       "type": "location",
       "values": {
         "description": "Deep, cold and full of eels as long as a man.",
@@ -3983,7 +4088,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-12",
-      "id": "0000000000000000000000005C",
+      "id": "0000000000000000000000005K",
       "type": "location",
       "values": {
         "description": "Count them twice: the number is never the same.",
@@ -3998,7 +4103,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-2",
-      "id": "0000000000000000000000005D",
+      "id": "0000000000000000000000005M",
       "type": "location",
       "values": {
         "hexes": [
@@ -4013,7 +4118,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-3",
-      "id": "0000000000000000000000005E",
+      "id": "0000000000000000000000005N",
       "type": "location",
       "values": {
         "description": "Held by the Vane since the flood, three towers and a drowned gate.",
@@ -4028,7 +4133,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-4",
-      "id": "0000000000000000000000005F",
+      "id": "0000000000000000000000005P",
       "type": "location",
       "values": {
         "description": "Its water tastes of salt; the village will not drink from it.",
@@ -4043,7 +4148,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-5",
-      "id": "0000000000000000000000005G",
+      "id": "0000000000000000000000005Q",
       "type": "location",
       "values": {
         "description": "Knee-deep in summer, a swim in spring. A rope still hangs.",
@@ -4058,7 +4163,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-6",
-      "id": "0000000000000000000000005H",
+      "id": "0000000000000000000000005R",
       "type": "location",
       "values": {
         "description": "The wheel turns with no stream under it.",
@@ -4073,7 +4178,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-7",
-      "id": "0000000000000000000000005J",
+      "id": "0000000000000000000000005S",
       "type": "location",
       "values": {
         "description": "A beacon stands ready; nobody remembers who lights it.",
@@ -4088,7 +4193,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-8",
-      "id": "0000000000000000000000005K",
+      "id": "0000000000000000000000005T",
       "type": "location",
       "values": {
         "description": "Warm beds, thin walls, a landlord who sells to both sides.",
@@ -4103,7 +4208,7 @@
     },
     {
       "path": "/maps/map-7/locations/location-9",
-      "id": "0000000000000000000000005M",
+      "id": "0000000000000000000000005V",
       "type": "location",
       "values": {
         "description": "Seven mounds, one opened, one that hums at night.",
@@ -4118,7 +4223,7 @@
     },
     {
       "path": "/maps/map-7/outline",
-      "id": "0000000000000000000000005N",
+      "id": "0000000000000000000000005W",
       "type": "outline",
       "values": {
         "name": "Lines",
@@ -4368,7 +4473,7 @@
     },
     {
       "path": "/maps/map-7/paper",
-      "id": "0000000000000000000000005P",
+      "id": "0000000000000000000000005X",
       "type": "paper",
       "values": {
         "aspect": "4:3"
@@ -4376,7 +4481,7 @@
     },
     {
       "path": "/maps/map-7/title",
-      "id": "0000000000000000000000005Q",
+      "id": "0000000000000000000000005Y",
       "type": "title",
       "values": {
         "name": "Title 01"
@@ -4388,24 +4493,24 @@
       "type": "category",
       "orders": {
         "pages": [
-          "0000000000000000000000005R",
-          "0000000000000000000000005S",
-          "0000000000000000000000005T",
-          "0000000000000000000000005V",
-          "0000000000000000000000005W",
-          "0000000000000000000000005X",
-          "0000000000000000000000005Y",
           "0000000000000000000000005Z",
+          "00000000000000000000000060",
           "00000000000000000000000061",
           "00000000000000000000000062",
           "00000000000000000000000063",
-          "00000000000000000000000060"
+          "00000000000000000000000064",
+          "00000000000000000000000065",
+          "00000000000000000000000066",
+          "00000000000000000000000068",
+          "00000000000000000000000069",
+          "0000000000000000000000006A",
+          "00000000000000000000000067"
         ]
       }
     },
     {
       "path": "/pages/page",
-      "id": "0000000000000000000000005R",
+      "id": "0000000000000000000000005Z",
       "type": "page",
       "values": {
         "name": "Cover"
@@ -4413,7 +4518,7 @@
     },
     {
       "path": "/pages/page-10",
-      "id": "00000000000000000000000061",
+      "id": "00000000000000000000000068",
       "type": "page",
       "values": {
         "name": "Page 08"
@@ -4421,7 +4526,7 @@
     },
     {
       "path": "/pages/page-11",
-      "id": "00000000000000000000000062",
+      "id": "00000000000000000000000069",
       "type": "page",
       "values": {
         "name": "Page 09"
@@ -4429,7 +4534,7 @@
     },
     {
       "path": "/pages/page-12",
-      "id": "00000000000000000000000063",
+      "id": "0000000000000000000000006A",
       "type": "page",
       "values": {
         "name": "Page 10"
@@ -4437,7 +4542,7 @@
     },
     {
       "path": "/pages/page-2",
-      "id": "0000000000000000000000005S",
+      "id": "00000000000000000000000060",
       "type": "page",
       "values": {
         "name": "Page 01"
@@ -4451,91 +4556,91 @@
     },
     {
       "path": "/pages/page-3",
-      "id": "0000000000000000000000005T",
+      "id": "00000000000000000000000061",
       "type": "page",
       "values": {
         "name": "Page 02"
       },
       "refs": {
         "map": {
-          "node": "00000000000000000000000012",
+          "node": "00000000000000000000000013",
           "path": "/maps/map-2"
         }
       }
     },
     {
       "path": "/pages/page-4",
-      "id": "0000000000000000000000005V",
+      "id": "00000000000000000000000062",
       "type": "page",
       "values": {
         "name": "Page 03"
       },
       "refs": {
         "map": {
-          "node": "0000000000000000000000001V",
+          "node": "0000000000000000000000001X",
           "path": "/maps/map-3"
         }
       }
     },
     {
       "path": "/pages/page-5",
-      "id": "0000000000000000000000005W",
+      "id": "00000000000000000000000063",
       "type": "page",
       "values": {
         "name": "Page 04"
       },
       "refs": {
         "map": {
-          "node": "0000000000000000000000002M",
+          "node": "0000000000000000000000002Q",
           "path": "/maps/map-4"
         }
       }
     },
     {
       "path": "/pages/page-6",
-      "id": "0000000000000000000000005X",
+      "id": "00000000000000000000000064",
       "type": "page",
       "values": {
         "name": "Page 05"
       },
       "refs": {
         "map": {
-          "node": "0000000000000000000000003D",
+          "node": "0000000000000000000000003H",
           "path": "/maps/map-5"
         }
       }
     },
     {
       "path": "/pages/page-7",
-      "id": "0000000000000000000000005Y",
+      "id": "00000000000000000000000065",
       "type": "page",
       "values": {
         "name": "Page 06"
       },
       "refs": {
         "map": {
-          "node": "00000000000000000000000046",
+          "node": "0000000000000000000000004B",
           "path": "/maps/map-6"
         }
       }
     },
     {
       "path": "/pages/page-8",
-      "id": "0000000000000000000000005Z",
+      "id": "00000000000000000000000066",
       "type": "page",
       "values": {
         "name": "Page 07"
       },
       "refs": {
         "map": {
-          "node": "0000000000000000000000004Z",
+          "node": "00000000000000000000000055",
           "path": "/maps/map-7"
         }
       }
     },
     {
       "path": "/pages/page-9",
-      "id": "00000000000000000000000060",
+      "id": "00000000000000000000000067",
       "type": "page",
       "values": {
         "name": "Back"

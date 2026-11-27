@@ -2,8 +2,8 @@
 // and forwards them here because only the webview knows what is selected.
 import type { Binding } from '@preset.nz/app-kit/core';
 import { useMirror } from '@preset.nz/pom';
-import { useMemo, useSyncExternalStore } from 'react';
-import { useRun } from '../document';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useChannel, useRun } from '../document';
 import { activeMapId, type Selected, selection } from '../selection';
 import { CAMPAIGN_PATH, type RowSource } from './frame';
 import { FURNITURE_KINDS, isBooklet, type TreeRow } from './tree';
@@ -63,6 +63,42 @@ export function sceneCommandState(selected: Selected, rows: Rows): SceneCommandS
   };
 }
 
+/**
+ * Whether Rust lets command `id` run with `payload`: its enabled closure, asked again when the
+ * payload or the document changes. Off while it is unanswered, and for a null payload (nothing to
+ * ask about). The rule stays in Rust; the webview only reads the answer.
+ */
+export function useCommandEnabled(id: string, payload: unknown | null): boolean {
+  const channel = useChannel();
+  const mirror = useMirror();
+  const version = useSyncExternalStore(
+    mirror.subscribe,
+    () => mirror.seq * 1e6 + mirror.generation,
+  );
+  const key = JSON.stringify(payload);
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    void version;
+    if (key === 'null') {
+      setEnabled(false);
+      return;
+    }
+    let cancelled = false;
+    channel
+      .commands(JSON.parse(key))
+      .then((states) => {
+        if (!cancelled) setEnabled(states.find((s) => s.id === id)?.enabled ?? false);
+      })
+      .catch(() => {
+        if (!cancelled) setEnabled(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [channel, id, key, version]);
+  return enabled;
+}
+
 /** The bindings for Edit's Duplicate and Delete, the Layer menu and the moves. */
 export function useSceneBindings(): Record<string, Binding> {
   const mirror = useMirror();
@@ -78,6 +114,11 @@ export function useSceneBindings(): Record<string, Binding> {
   // A fresh state object each read would loop; read the inputs, derive in useMemo.
   const selected = useSyncExternalStore(subscribe, selection.get);
   const version = useSyncExternalStore(subscribe, () => mirror.seq * 1e6 + mirror.generation);
+  const layerPath = useMemo(() => {
+    void version;
+    return sceneCommandState(selected, mirror as unknown as Rows).layerPath;
+  }, [selected, version, mirror]);
+  const hatchEnabled = useCommandEnabled('hatch.add', layerPath ? { at: layerPath } : null);
   return useMemo(() => {
     void version;
     const s = sceneCommandState(selected, mirror as unknown as Rows);
@@ -114,6 +155,11 @@ export function useSceneBindings(): Record<string, Binding> {
       'layer.add-outline': { enabled: s.mapPath !== null, run: add('outline') },
       'layer.add-image': { enabled: s.mapPath !== null, run: add('image') },
       'layer.add-locations': { enabled: s.mapPath !== null, run: add('locations') },
+      // enabled by Rust (`hatch.add`'s enabled closure): a freeform layer is selected
+      'layer.add-hatch': {
+        enabled: hatchEnabled,
+        run: () => s.layerPath && run('hatch.add', { at: s.layerPath }),
+      },
       // furniture always lands on top of the map's `furniture`, whatever is selected
       'layer.add-title': {
         enabled: s.mapPath !== null,
@@ -128,5 +174,5 @@ export function useSceneBindings(): Record<string, Binding> {
       'edit.move-to-front': move('edit.move-to-front', s.canMove.forward),
       'edit.move-to-back': move('edit.move-to-back', s.canMove.backward),
     };
-  }, [selected, version, mirror, run]);
+  }, [selected, version, mirror, run, hatchEnabled]);
 }

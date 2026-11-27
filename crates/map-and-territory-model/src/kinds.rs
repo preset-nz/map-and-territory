@@ -75,7 +75,12 @@ pub const LOCATIONS: LayerKind = LayerKind {
     id: "locations",
     base: "Locations",
 };
-pub const LAYER_KINDS: [&LayerKind; 5] = [&HEX_NOISE, &FREEFORM, &OUTLINE, &IMAGE, &LOCATIONS];
+pub const HATCH: LayerKind = LayerKind {
+    id: "hatch",
+    base: "Hatch",
+};
+pub const LAYER_KINDS: [&LayerKind; 6] =
+    [&HEX_NOISE, &FREEFORM, &OUTLINE, &IMAGE, &LOCATIONS, &HATCH];
 
 /// How a location is marked on the map (epic 28); `symbol` waits for stickers (disco-08).
 pub const LOCATION_MARKERS: &[&str] = &["number", "dot", "none"];
@@ -797,6 +802,22 @@ pub fn declare(k: &mut Kinds) {
             .described("Hand", "How the compass is drawn and its labels lean. Map follows the map's hand.")
             .choice_labels(&[("map", "Map")])
             .choice_labels(HAND_LABELS),
+    );
+
+    // Hatch (epic 35): marks over the hexes painted on its source freeform layer. Drawn in
+    // story 3b; Variation comes in story 4.
+    k.kind(
+        layer(HATCH.id, HATCH.base)
+            .label("Hatch")
+            .summary("Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or crosses by terrain.")
+            .category("painting")
+            .float("inkShade", -0.5..=0.5, -0.2)
+            .described("Ink shade", "How far the ink moves from the hex colour: negative is darker, positive lighter.")
+            .float("density", 0.25..=4.0, 1.0)
+            .described("Density", "How close the marks sit; 1 is the terrain's own spacing, 2 is twice as many.")
+            // the reference goes last: a `.described` after it would land on the value before
+            .reference(super::hatch::SOURCE)
+            .check(super::hatch::check),
     );
 
     // Locations (epic 28, first slice): a layer of named places, each a `location` child listed

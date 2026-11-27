@@ -52,6 +52,7 @@ export const LAYER_ICONS: Record<string, React.ReactNode> = {
   'layer.add-outline': icon('Polygon'),
   'layer.add-image': icon('Image'),
   'layer.add-locations': icon('MapPinArea'),
+  'layer.add-hatch': icon('Hash'),
 };
 
 /** The panel toggles at the toolbar's ends (ux-patterns, Side panels); the right one is mirrored. */

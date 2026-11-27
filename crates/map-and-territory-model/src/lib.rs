@@ -11,6 +11,7 @@ mod commands;
 mod compass;
 mod derived;
 mod freeform;
+mod hatch;
 mod kinds;
 pub mod locations;
 mod outline;
@@ -32,6 +33,8 @@ mod derived_tests;
 mod freeform_tests;
 #[cfg(test)]
 mod furniture_tests;
+#[cfg(test)]
+mod hatch_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
@@ -87,6 +90,7 @@ impl ObjectModel for MapAndTerritory {
         booklet::declare(c);
         commands::declare(c);
         compass::declare(c);
+        hatch::declare(c);
         locations::declare(c);
         palette::declare(c);
     }
