@@ -74,6 +74,9 @@ export function markOffset(mark: number, seed: number): number {
 }
 
 export interface Raster {
+  /** Where its top-left pixel sits in the paper's raster at this scale (0, 0 for the whole map). */
+  x: number;
+  y: number;
   w: number;
   h: number;
   scale: number;
@@ -196,9 +199,13 @@ function changedKeys(prev: Record<string, RasterCell>, next: Record<string, Rast
  * Draws `rect` of `raster` again from the cells, replacing what was there. Pixels outside the
  * rect are not touched and not read.
  */
-function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: RasterInput) {
-  const whole: Rect = { x: 0, y: 0, w: raster.w, h: raster.h };
-  const area = intersect(rect, whole);
+export function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: RasterInput) {
+  // `rect` and the raster's own extent are in the paper's raster px at this scale. A raster that
+  // is part of the paper (the sharp one) still crops against the whole paper, so every pixel
+  // is what the same pixel of the whole-map raster at this scale would be.
+  const extent: Rect = { x: raster.x, y: raster.y, w: raster.w, h: raster.h };
+  const whole = paperPx(input);
+  const area = intersect(rect, extent);
   if (!area) return;
   const { scale } = input;
   const hexes = collectHexes(input);
@@ -310,7 +317,7 @@ function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: Rast
   for (let y = 0; y < area.h; y++) {
     for (let x = 0; x < area.w; x++) {
       const i = y * area.w + x;
-      const o = ((area.y + y) * raster.w + area.x + x) * 4;
+      const o = ((area.y + y - raster.y) * raster.w + area.x + x - raster.x) * 4;
       const c = cov[i];
       if (c > 0 && win[i] >= 0) {
         const rgb = inkAt(near[win[i]].h, marked ? markOf[i] : 0);
@@ -340,9 +347,99 @@ function union(a: Rect, b: Rect): Rect {
 export function buildRaster(kernel: HatchKernel, input: RasterInput): Raster {
   const w = Math.max(1, Math.ceil(input.paper.w * input.scale));
   const h = Math.max(1, Math.ceil(input.paper.h * input.scale));
-  const raster: Raster = { w, h, scale: input.scale, rgba: new Uint8ClampedArray(w * h * 4) };
+  const raster = allocRaster(input, { x: 0, y: 0, w, h });
   renderRect(kernel, raster, { x: 0, y: 0, w, h }, input);
   return raster;
+}
+
+/**
+ * The most tone margin any style of `input` needs, in raster px: a band of rows cheaper than
+ * about twice this spends more on the margin it re-hatches than on the rows it wants.
+ */
+export function maxToneMargin(kernel: HatchKernel, input: RasterInput): number {
+  let m = 0;
+  for (const style of Object.values(input.styles)) {
+    m = Math.max(m, kernel.toneMargin(kernelParams(style, input), input.scale));
+  }
+  return m;
+}
+
+/** The whole paper in raster px at `input.scale`. */
+export function paperPx(input: RasterInput): Rect {
+  return {
+    x: 0,
+    y: 0,
+    w: Math.max(1, Math.ceil(input.paper.w * input.scale)),
+    h: Math.max(1, Math.ceil(input.paper.h * input.scale)),
+  };
+}
+
+/** An empty raster for `rect` of the paper's raster at `input.scale`. Nothing is drawn yet. */
+export function allocRaster(input: RasterInput, rect: Rect): Raster {
+  return {
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
+    scale: input.scale,
+    rgba: new Uint8ClampedArray(rect.w * rect.h * 4),
+  };
+}
+
+/** The sharp raster for a view: its scale and the part of the paper's raster it holds. */
+export interface SharpPlan {
+  scale: number;
+  rect: Rect;
+}
+
+/** How far past the visible area the sharp raster reaches, as a fraction of it on each side. */
+const SHARP_MARGINS = [0.5, 0.25, 0.1, 0];
+
+/**
+ * What to hatch at screen resolution: `visible` (paper px) plus a margin, at `scale` (device px
+ * per paper px). The margin is as wide as the pixel budget allows (half a screen each side,
+ * down to none); only if the visible area alone passes the budget does the scale fall. The rect
+ * is whole pixels of the paper's raster at the returned scale, and never leaves the paper.
+ */
+export function planSharp(
+  paper: { w: number; h: number },
+  visible: Rect,
+  scale: number,
+): SharpPlan | null {
+  if (!(visible.w > 0 && visible.h > 0 && scale > 0)) return null;
+  const grown = (m: number): Rect => {
+    const x = Math.max(0, visible.x - visible.w * m);
+    const y = Math.max(0, visible.y - visible.h * m);
+    return {
+      x,
+      y,
+      w: Math.min(paper.w, visible.x + visible.w * (1 + m)) - x,
+      h: Math.min(paper.h, visible.y + visible.h * (1 + m)) - y,
+    };
+  };
+  let r = grown(0);
+  for (const m of SHARP_MARGINS) {
+    r = grown(m);
+    if (r.w * scale * (r.h * scale) <= MAX_PIXELS) break;
+  }
+  const s = cappedScale(r, scale);
+  const x0 = Math.max(0, Math.floor(r.x * s));
+  const y0 = Math.max(0, Math.floor(r.y * s));
+  const x1 = Math.min(Math.ceil(paper.w * s), Math.ceil((r.x + r.w) * s));
+  const y1 = Math.min(Math.ceil(paper.h * s), Math.ceil((r.y + r.h) * s));
+  return { scale: s, rect: { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) } };
+}
+
+/** Whether `raster` holds all of `visible` (paper px). */
+export function coversPaperRect(raster: Raster, visible: Rect): boolean {
+  const s = raster.scale;
+  const e = 1e-6;
+  return (
+    raster.x <= visible.x * s + e &&
+    raster.y <= visible.y * s + e &&
+    raster.x + raster.w >= (visible.x + visible.w) * s - e &&
+    raster.y + raster.h >= (visible.y + visible.h) * s - e
+  );
 }
 
 /**
@@ -350,13 +447,15 @@ export function buildRaster(kernel: HatchKernel, input: RasterInput): Raster {
  * redrawing only a box round the hexes that changed: their own box plus `3 * maxSpacingPx +
  * toneMargin`, which covers what a changed tone moves (the kernel reads tone up to `toneMargin`
  * away) and the colour reach. Every style that touches the box is hatched again there, and the
- * box is replaced, not blended. Returns the box, or null when no hex changed.
+ * box is replaced, not blended. Returns the box, or null when no hex changed. `within` limits the
+ * box (a raster only part drawn).
  */
 export function updateRaster(
   kernel: HatchKernel,
   raster: Raster,
   prevCells: Record<string, RasterCell>,
   input: RasterInput,
+  within?: Rect,
 ): Rect | null {
   const changed = changedKeys(prevCells, input.cells);
   if (changed.length === 0) return null;
@@ -378,7 +477,10 @@ export function updateRaster(
     const p = kernelParams(style, input);
     margin = Math.max(margin, 3 * p.spacing * input.scale + kernel.toneMargin(p, input.scale));
   }
-  const dirty = intersect(grow(box, Math.ceil(margin)), { x: 0, y: 0, w: raster.w, h: raster.h });
+  const dirty = intersect(
+    grow(box, Math.ceil(margin)),
+    within ?? { x: raster.x, y: raster.y, w: raster.w, h: raster.h },
+  );
   if (!dirty) return null;
   renderRect(kernel, raster, dirty, input);
   return dirty;

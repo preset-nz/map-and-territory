@@ -95,6 +95,22 @@ export function paperView(canvasSize: { w: number; h: number }, aspect: PaperAsp
   return { rect, size, fit };
 }
 
+/**
+ * The part of the paper the canvas shows, in paper px: the camera's corner and the paper's size
+ * over the zoom, clipped to the paper. Empty (zero size) when none of it is in view.
+ */
+export function visiblePaper(
+  size: { w: number; h: number },
+  camera: { x: number; y: number; zoom: number },
+): PaperRect {
+  const zoom = camera.zoom > 0 ? camera.zoom : 1;
+  const x0 = Math.max(0, camera.x || 0);
+  const y0 = Math.max(0, camera.y || 0);
+  const x1 = Math.min(size.w, (camera.x || 0) + size.w / zoom);
+  const y1 = Math.min(size.h, (camera.y || 0) + size.h / zoom);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 0, h: 0 };
+}
+
 /** A point in canvas CSS px as paper px at zoom 1 from the paper's top-left: what the camera takes. */
 export function viewToFitted(view: PaperView, x: number, y: number): { x: number; y: number } {
   const f = view.fit || 1;

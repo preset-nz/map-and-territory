@@ -21,12 +21,26 @@ export interface RenderEnv {
   palette?: MapPalette;
   /** Decoded images by the path a layer refers to; the host loads them (epic 18). */
   textures?: ReadonlyMap<string, ImageBitmap>;
+  /**
+   * The part of the paper on screen, in paper px (the camera's view clipped to the paper). The
+   * host works it out; an adapter that draws more than the screen needs reads it here.
+   */
+  visible?: { x: number; y: number; w: number; h: number };
+  /**
+   * True once the camera has stood still for a moment (the host's, in the worker). An adapter
+   * may then spend time on a sharper picture of what `visible` shows.
+   */
+  settled?: boolean;
+  /** Asks the host to draw this frame again soon, after newer frames: work spread over frames. */
+  requestRedraw?: () => void;
   /** Set by the export path: an adapter that keeps a cache for the screen must not use it. */
   exporting?: true;
 }
 
 export interface LayerAdapter<State = unknown> {
   title: string;
+  /** The adapter draws more once the view has settled (`RenderEnv.settled`): the host then redraws after a pause. */
+  settles?: boolean;
   // Draw into main viewport canvas
   drawMain?: (ctx: CanvasRenderingContext2D, state: State, env: RenderEnv) => void;
   // A second drawing of the same layer, above the grid: the host draws it after the last layer

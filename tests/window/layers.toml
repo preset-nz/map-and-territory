@@ -133,6 +133,11 @@ covers = "every kind on one map (crates/map-and-territory-model/tests/one_of_eve
 # bands, each band hatched in its own pattern with whole marks across the hex edges, at 1x, in
 # an ink a little darker than the band; hiding the terrain layer leaves the hatch over the paper;
 # File > Export > Map as PNG draws the same marks.
+# Epic 35 story 5, at 8x: zoom to 8x on a hatched band (View > Zoom In, or the wheel) and stop. A
+# moment later (150 ms) the marks sharpen to the screen's pixels, with no blurred ink left
+# round them; a small pan keeps them sharp, a big one blurs for a moment and sharpens again
+# when it stops; painting a hex at 8x hatches it sharp at once; zoomed back to 1x the marks are
+# as before.
 steps = [
   { open = "fixtures/one-of-everything.campaign" },
   { window_title = "one-of-everything.campaign" },

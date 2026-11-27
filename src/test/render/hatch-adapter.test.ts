@@ -6,6 +6,7 @@ import {
   type HatchState,
   type HatchStyle,
   hatchCacheSize,
+  hatchSharpCount,
   resetHatchCache,
 } from '@/layers/adapters/hatch';
 import type { RenderEnv } from '@/layers/types';
@@ -69,10 +70,27 @@ const env = (over: Partial<RenderEnv> = {}): RenderEnv => ({
 function ctx() {
   const calls: unknown[][] = [];
   return {
-    ctx: { drawImage: (...a: unknown[]) => calls.push(a) } as unknown as CanvasRenderingContext2D,
+    ctx: {
+      drawImage: (...a: unknown[]) => calls.push(a),
+      save: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      rect: () => {},
+      clip: () => {},
+    } as unknown as CanvasRenderingContext2D,
     calls,
   };
 }
+
+/** A view zoomed in on part of the paper, as the host's env describes it. */
+const zoomed = (over: Partial<RenderEnv> = {}): RenderEnv =>
+  env({
+    zoom: 8,
+    deviceScale: 16,
+    camera: { x: 60, y: 30, zoom: 8 },
+    visible: { x: 60, y: 30, w: 25, h: 15 },
+    ...over,
+  });
 
 beforeAll(async () => {
   vi.stubGlobal('OffscreenCanvas', FakeCanvas);
@@ -169,5 +187,124 @@ describe('the hatch adapter', () => {
       k(state(water, { styles: { water: { ...style, angle: 5 } } })),
     );
     expect(k(state(water))).not.toBe(k(state(water, { fills: { water: '#000000' } })));
+  });
+
+  describe('sharp at every zoom (story 5)', () => {
+    it('draws only the whole-map raster until the view has settled', () => {
+      const a = ctx();
+      const s = state(water);
+      HatchAdapter.drawMain?.(a.ctx, s, zoomed());
+      expect(made).toHaveLength(1);
+      expect(hatchSharpCount()).toBe(0);
+      HatchAdapter.drawMain?.(a.ctx, s, zoomed({ settled: true }));
+      expect(hatchSharpCount()).toBe(1);
+      expect(made).toHaveLength(2);
+      // the second canvas is the sharp one: device resolution over the visible area and a margin
+      expect(made[1].width).toBeGreaterThan(25 * 16);
+      expect(made[1].width).toBeLessThan(200 * 16);
+    });
+
+    it('does not make one where the whole-map raster is already sharp enough', () => {
+      const a = ctx();
+      HatchAdapter.drawMain?.(
+        a.ctx,
+        state(water),
+        env({ settled: true, visible: { x: 0, y: 0, w: 200, h: 120 } }),
+      );
+      expect(hatchSharpCount()).toBe(0);
+      expect(made).toHaveLength(1);
+    });
+
+    it('draws the sharp rows over the base, clipped round them, and keeps it through a pan inside the margin', () => {
+      const a = ctx();
+      const s = state(water);
+      HatchAdapter.drawMain?.(a.ctx, s, zoomed({ settled: true }));
+      const calls = a.calls.length;
+      const canvases = made.length;
+      // pan a little: the visible area moves, still inside what was hatched; unsettled
+      const panned = zoomed({
+        camera: { x: 64, y: 32, zoom: 8 },
+        visible: { x: 64, y: 32, w: 25, h: 15 },
+      });
+      HatchAdapter.drawMain?.(a.ctx, s, panned);
+      expect(made).toHaveLength(canvases);
+      expect(a.calls.length).toBe(calls + 2); // base and sharp
+      // settled again there: reused, not hatched again
+      HatchAdapter.drawMain?.(a.ctx, s, { ...panned, settled: true });
+      expect(made).toHaveLength(canvases);
+      // out past the margin and settled: a new sharp raster
+      const far = zoomed({
+        camera: { x: 150, y: 80, zoom: 8 },
+        visible: { x: 150, y: 80, w: 25, h: 15 },
+        settled: true,
+      });
+      HatchAdapter.drawMain?.(a.ctx, s, far);
+      expect(made).toHaveLength(canvases + 1);
+    });
+
+    it('hatches a new zoom, and lets go of the sharp raster when the zoom no longer needs it', () => {
+      const a = ctx();
+      const s = state(water);
+      HatchAdapter.drawMain?.(a.ctx, s, zoomed({ settled: true }));
+      HatchAdapter.drawMain?.(a.ctx, s, zoomed({ settled: true, deviceScale: 12, zoom: 6 }));
+      expect(made).toHaveLength(3);
+      HatchAdapter.drawMain?.(
+        a.ctx,
+        s,
+        env({ settled: true, visible: { x: 0, y: 0, w: 200, h: 120 } }),
+      );
+      expect(hatchSharpCount()).toBe(0);
+    });
+
+    it('keeps the sharp raster right through an edit while zoomed', () => {
+      const a = ctx();
+      HatchAdapter.drawMain?.(a.ctx, state(water), zoomed({ settled: true }));
+      const sharp = made[1];
+      const puts = sharp.puts.length;
+      // a hex near the visible area, in the rows drawn
+      HatchAdapter.drawMain?.(a.ctx, state({ ...water, '3,2': { terrainId: 'water' } }), zoomed());
+      expect(made).toHaveLength(2);
+      expect(hatchSharpCount()).toBe(1);
+      expect(sharp.puts.length).toBeGreaterThanOrEqual(puts);
+    });
+
+    it('spreads a big view over frames and asks for them', () => {
+      const a = ctx();
+      let asked = 0;
+      const e = zoomed({
+        settled: true,
+        visible: { x: 0, y: 0, w: 200, h: 120 },
+        deviceScale: 20,
+        requestRedraw: () => asked++,
+      });
+      const s = state(water);
+      const t = vi.spyOn(performance, 'now');
+      // every reading is 100 ms later: one band per frame
+      let clock = 0;
+      t.mockImplementation(() => (clock += 100));
+      HatchAdapter.drawMain?.(a.ctx, s, e);
+      expect(asked).toBe(1);
+      for (let i = 0; i < 400 && asked === i + 1; i++) HatchAdapter.drawMain?.(a.ctx, s, e);
+      t.mockRestore();
+      // with a real clock it finishes in a few frames, and stops asking
+      for (let i = 0; i < 200; i++) HatchAdapter.drawMain?.(a.ctx, s, e);
+      const before = asked;
+      HatchAdapter.drawMain?.(a.ctx, s, e);
+      expect(asked).toBe(before);
+    });
+
+    it('keeps sharp rasters for only the two layers drawn last', () => {
+      const a = ctx();
+      for (const seed of ['a', 'b', 'c']) {
+        HatchAdapter.drawMain?.(a.ctx, state(water, { seed }), zoomed({ settled: true }));
+      }
+      expect(hatchSharpCount()).toBe(2);
+    });
+
+    it('draws an export with no sharp raster', () => {
+      const a = ctx();
+      HatchAdapter.drawMain?.(a.ctx, state(water), zoomed({ settled: true, exporting: true }));
+      expect(hatchSharpCount()).toBe(0);
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePaperRect, paperSize, paperView } from '@/render/geometry';
+import { computePaperRect, paperSize, paperView, visiblePaper } from '@/render/geometry';
 
 describe('computePaperRect', () => {
   it('maintains 16:10 aspect within canvas bounds', () => {
@@ -66,5 +66,28 @@ describe('the paper’s orientation (epic 32)', () => {
     const up = paperSize('9:16');
     const down = paperSize('16:9');
     expect([up.w, up.h]).toEqual([down.h, down.w]);
+  });
+});
+
+describe('visiblePaper (epic 35 story 5)', () => {
+  const paper = { w: 1200, h: 750 };
+  it('is the whole paper at zoom 1 and a corner-anchored 1/zoom of it above', () => {
+    expect(visiblePaper(paper, { x: 0, y: 0, zoom: 1 })).toEqual({ x: 0, y: 0, w: 1200, h: 750 });
+    expect(visiblePaper(paper, { x: 300, y: 200, zoom: 8 })).toEqual({
+      x: 300,
+      y: 200,
+      w: 150,
+      h: 93.75,
+    });
+  });
+  it('is clipped to the paper, and empty when the camera looks away', () => {
+    expect(visiblePaper(paper, { x: 1150, y: 0, zoom: 4 })).toEqual({
+      x: 1150,
+      y: 0,
+      w: 50,
+      h: 187.5,
+    });
+    expect(visiblePaper(paper, { x: -100, y: 0, zoom: 2 })).toEqual({ x: 0, y: 0, w: 500, h: 375 });
+    expect(visiblePaper(paper, { x: 5000, y: 0, zoom: 2 }).w).toBe(0);
   });
 });

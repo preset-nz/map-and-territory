@@ -3,15 +3,20 @@
 // Density and Ink shade do what they say.
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  allocRaster,
   buildRaster,
   cappedScale,
+  coversPaperRect,
   hexContains,
   MAX_PIXELS,
   markOffset,
+  paperPx,
+  planSharp,
   type Raster,
   type RasterCell,
   type RasterInput,
   type RasterStyle,
+  renderRect,
   updateRaster,
 } from '@/layers/hatch-raster';
 import type { HatchKernel } from '@/lib/hatch-kernel';
@@ -333,5 +338,109 @@ describe('the dirty update', () => {
     );
     expect(dirty).not.toBeNull();
     expect((dirty?.w ?? 0) * (dirty?.h ?? 0)).toBeLessThan(raster.w * raster.h * 0.25);
+  });
+});
+
+// Epic 35 story 5: a part of the paper hatched at screen resolution is the same pixels as that
+// part of the whole-map raster at that scale.
+describe('the sharp raster', () => {
+  const ids = Object.keys(STYLES);
+  const big = (over: Partial<RasterInput> = {}) =>
+    input(AREA, {
+      paper: { w: 300, h: 220 },
+      scale: 6,
+      hexSize: 20,
+      variation: 0.35,
+      shadeSeed: 9,
+      ...over,
+    });
+  const crop = (full: Raster, r: Raster) => {
+    const out = new Uint8ClampedArray(r.w * r.h * 4);
+    for (let y = 0; y < r.h; y++) {
+      const from = ((r.y - full.y + y) * full.w + (r.x - full.x)) * 4;
+      out.set(full.rgba.subarray(from, from + r.w * 4), y * r.w * 4);
+    }
+    return out;
+  };
+
+  it('equals the same rect of a whole raster at that scale', () => {
+    for (const orientation of ['pointy', 'flat'] as const) {
+      const inp = big({ orientation });
+      const full = buildRaster(kernel, inp);
+      for (const rect of [
+        { x: 700, y: 400, w: 500, h: 380 },
+        { x: 0, y: 0, w: 300, h: 260 },
+        { x: full.w - 340, y: full.h - 200, w: 340, h: 200 },
+        { x: 801, y: 333, w: 211, h: 97 },
+      ]) {
+        const part = allocRaster(inp, rect);
+        renderRect(kernel, part, rect, inp);
+        expect(
+          Buffer.from(part.rgba).equals(Buffer.from(crop(full, part))),
+          `${orientation} ${JSON.stringify(rect)}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('fills in bands to the same pixels as in one go', () => {
+    const inp = big();
+    const rect = { x: 650, y: 300, w: 600, h: 500 };
+    const one = allocRaster(inp, rect);
+    renderRect(kernel, one, rect, inp);
+    const banded = allocRaster(inp, rect);
+    for (let y = 0; y < rect.h; y += 77) {
+      renderRect(kernel, banded, { ...rect, y: rect.y + y, h: Math.min(77, rect.h - y) }, inp);
+    }
+    expect(Buffer.from(banded.rgba).equals(Buffer.from(one.rgba))).toBe(true);
+  });
+
+  it('stays equal to a whole rebuild through edits (dirty update on a part)', () => {
+    const rnd = mulberry32(77);
+    const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)];
+    const rect = { x: 500, y: 300, w: 700, h: 520 };
+    let cells: Record<string, RasterCell> = { ...AREA };
+    const part = allocRaster(big(), rect);
+    renderRect(kernel, part, rect, big());
+    let steps = 0;
+    for (let n = 0; n < 12; n++) {
+      const next = { ...cells };
+      const key = `${Math.floor(rnd() * 6) - 3},${Math.floor(rnd() * 5) - 2}`;
+      if (rnd() < 0.4) delete next[key];
+      else next[key] = { terrainId: pick(ids) };
+      const inp = { ...big(), cells: next };
+      if (updateRaster(kernel, part, cells, inp)) steps++;
+      cells = next;
+      const full = buildRaster(kernel, inp);
+      expect(Buffer.from(part.rgba).equals(Buffer.from(crop(full, part))), `step ${n}`).toBe(true);
+    }
+    expect(steps).toBeGreaterThan(3);
+  });
+
+  it('plans the visible area with a margin, inside the paper and the pixel budget', () => {
+    const paper = { w: 1200, h: 750 };
+    const p = planSharp(paper, { x: 400, y: 200, w: 150, h: 94 }, 17);
+    expect(p).not.toBeNull();
+    const plan = p as NonNullable<typeof p>;
+    expect(plan.scale).toBe(17);
+    const raster = allocRaster({ ...big(), paper, scale: plan.scale }, plan.rect);
+    expect(coversPaperRect(raster, { x: 400, y: 200, w: 150, h: 94 })).toBe(true);
+    // half a screen of margin on each side where the budget allows
+    expect(coversPaperRect(raster, { x: 325, y: 153, w: 300, h: 188 })).toBe(true);
+    expect(plan.rect.w * plan.rect.h).toBeLessThanOrEqual(MAX_PIXELS);
+    // a view at the paper's edge is clipped to the paper
+    const edge = planSharp(paper, { x: 1100, y: 650, w: 100, h: 100 }, 6) as NonNullable<
+      ReturnType<typeof planSharp>
+    >;
+    expect(edge.rect.x + edge.rect.w).toBeLessThanOrEqual(paperPx({ ...big(), paper, scale: 6 }).w);
+    // the margin gives way before the scale does, and the scale only when the view alone is too big
+    const tight = planSharp(paper, { x: 0, y: 0, w: 1200, h: 750 }, 8) as NonNullable<
+      ReturnType<typeof planSharp>
+    >;
+    expect(tight.scale).toBeLessThan(8);
+    expect(tight.rect.w * tight.rect.h).toBeLessThanOrEqual(
+      MAX_PIXELS + tight.rect.w + tight.rect.h,
+    );
+    expect(planSharp(paper, { x: 0, y: 0, w: 0, h: 10 }, 4)).toBeNull();
   });
 });

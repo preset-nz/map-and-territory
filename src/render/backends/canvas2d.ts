@@ -1,7 +1,7 @@
 import { getLayerType } from '@/layers/registry';
 import type { RenderEnv } from '@/layers/types';
 import { layerComposite } from '@/render/composite';
-import { type PaperAspect, paperView } from '@/render/geometry';
+import { type PaperAspect, paperView, visiblePaper } from '@/render/geometry';
 import { gridEnv } from '@/render/grid-env';
 import { PrefixPlanner } from '@/render/prefixCache';
 import type { RenderBackend, SceneFrame } from '@/render/types';
@@ -17,6 +17,10 @@ export class Canvas2DBackend implements RenderBackend {
   private planner = new PrefixPlanner();
   /** Off for the reference render that checks the cache. */
   useCache = true;
+  /** The camera has stood still (the worker's timer); layers that settle may then draw more. */
+  settled = false;
+  /** Draw the frame again after newer ones: a layer's work spread over frames. */
+  requestRedraw: (() => void) | undefined;
   // decoded images layers refer to, the most recently set last
   private textures = new Map<string, ImageBitmap>();
   // bumped when a texture or the faces arrive: the planner redraws from layer 0 on a change
@@ -121,6 +125,9 @@ export class Canvas2DBackend implements RenderBackend {
       palette: frame.palette,
       textures: this.textures,
       grid: gridEnv(frame),
+      visible: visiblePaper(view.size, frame.camera),
+      settled: this.settled,
+      requestRedraw: this.requestRedraw,
     };
 
     const plan = this.useCache

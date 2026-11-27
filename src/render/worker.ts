@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
 import { registerBuiltinLayers } from '@/layers/builtin';
+import { getLayerType } from '@/layers/registry';
 import { loadHatchKernel, setHatchKernel } from '@/lib/hatch-kernel';
 import { Canvas2DBackend } from '@/render/backends/canvas2d';
 import { createDeltaDecoder } from '@/render/delta';
@@ -23,6 +24,34 @@ let facesReady: Promise<void> = Promise.resolve();
 type Post = (m: RenderMessage, transfer?: Transferable[]) => void;
 const post: Post = (m, transfer) =>
   (self as unknown as { postMessage: Post }).postMessage(m, transfer ?? []);
+
+// How long the camera stands still before layers that draw more of a settled view are told so.
+const SETTLE_MS = 150;
+let cameraKey = '';
+let settled = false;
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Tracks whether the view has settled: the camera, the canvas and whether any layer cares form a
+ * key, and a change of it clears `settled` and starts the timer. When the timer fires the frame
+ * is drawn again with `settled` set (from layer 0: a layer's pixels changed, its key did not).
+ * Edits at a standing camera keep it settled.
+ */
+function noteView(frame: SceneFrame) {
+  const wants = frame.layers.some((l) => l.visible && getLayerType(l.type)?.adapter?.settles);
+  const { x, y, zoom } = frame.camera;
+  const key = `${wants}|${x}|${y}|${zoom}|${frame.size.w}|${frame.size.h}|${frame.pixelRatio}`;
+  if (key === cameraKey) return;
+  cameraKey = key;
+  settled = false;
+  clearTimeout(settleTimer);
+  if (!wants) return;
+  settleTimer = setTimeout(() => {
+    settled = true;
+    backend?.resourcesChanged();
+    redraw();
+  }, SETTLE_MS);
+}
 
 /** Draw the last frame again, as soon as the queue allows. */
 function redraw() {
@@ -81,6 +110,10 @@ async function handleInit(msg: Extract<RenderMessage, { type: 'init' }>) {
   }
 
   backend.init(msg.canvas, msg.pixelRatio);
+  backend.requestRedraw = () => {
+    backend?.resourcesChanged();
+    redraw();
+  };
   await loadKernel();
   // Acknowledge initialization to the main thread
   post({ type: 'inited' });
@@ -142,8 +175,11 @@ function drawPending() {
     canvasRef.height = targetH;
     backend?.resize(frame.size, dpr);
   }
-  backend?.render(frame);
+  noteView(frame);
+  if (backend) backend.settled = settled;
+  // before the render: a layer that asks for another draw reads the frame being drawn
   lastFrame = frame;
+  backend?.render(frame);
   if (PARITY) checkParity(frame);
 }
 
@@ -175,6 +211,9 @@ async function handleExport(msg: Extract<RenderMessage, { type: 'export' }>) {
 }
 
 function handleDestroy() {
+  clearTimeout(settleTimer);
+  cameraKey = '';
+  settled = false;
   backend?.destroy();
   backend = null;
   canvasRef = null;
