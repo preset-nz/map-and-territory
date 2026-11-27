@@ -919,7 +919,7 @@ pub fn declare(k: &mut Kinds) {
     k.kind(
         NodeType::new("chunk")
             .label("Chunk")
-            .summary("A 16 by 16 block of a freeform layer's hexes; kept in the file, never added by hand.")
+            .summary("A 16 by 16 block of a freeform or disconnected hatch layer's hexes; kept in the file, never added by hand.")
             .group("internal")
             .in_categories(&["maps"])
             .value(chunk_voxels().described("Voxels", "The block's hexes as a palette of terrains and a run-length string of which slot holds which."))

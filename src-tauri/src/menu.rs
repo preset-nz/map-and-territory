@@ -29,7 +29,7 @@ pub const NEW_MAP: &str = "map-new";
 /// Commands the webview runs: they need its selection, so Rust forwards them untouched
 /// (`on_command` returns false for them).
 #[cfg(test)]
-const WEBVIEW: [&str; 31] = [
+const WEBVIEW: [&str; 32] = [
     "file.export-map-png",
     "file.export-pdf",
     "file.export-campaign-pdf",
@@ -46,6 +46,7 @@ const WEBVIEW: [&str; 31] = [
     "edit.move-later",
     "edit.move-to-front",
     "edit.move-to-back",
+    "layer.disconnect-hatch",
     "view.toggle-left-panel",
     "view.toggle-right-panel",
     "view.zoom-in",
@@ -152,6 +153,10 @@ pub fn commands() -> Vec<Command> {
         layer("edit.move-later", "Send Backward", 1).accelerator(shortcut::MOVE_LATER),
         layer("edit.move-to-front", "Bring to Front", 2).accelerator("Alt+Shift+Up"),
         layer("edit.move-to-back", "Send to Back", 2).accelerator("Alt+Shift+Down"),
+        // Disconnect Hatch Layer works on the selected layer, so it follows the moves in a
+        // section of its own, as Replace Image… does in Oblique's Layer menu (menu standard,
+        // "Layer ▸ … Replace Image… (gated)"). No chord; Rust enables it (`hatch.disconnect`).
+        layer("layer.disconnect-hatch", "Disconnect Hatch Layer", 3),
         // The Tool menu, after Layer: one radio-like group, bare digits (menu standard). The
         // webview sets `pressed` on the active one and drops the digits while a text field has
         // focus, so the key reaches the field.

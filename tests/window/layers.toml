@@ -72,6 +72,25 @@ steps = [
 ]
 
 [[test]]
+name = "a hatch layer is disconnected in one undo step"
+covers = "epic 35 story 7"
+# Layer > Disconnect Hatch Layer is enabled on a linked hatch layer only. The copy of the hexes
+# itself is judged by eye (one-of-everything check below) and covered by the model's tests.
+steps = [
+  { menu = "Map > New Map" },
+  { expect = "Layer > Disconnect Hatch Layer", enabled = false },
+  { menu = "Layer > Add Freeform Layer" },
+  { expect = "Layer > Disconnect Hatch Layer", enabled = false },
+  { menu = "Layer > Add Hatch Layer" },
+  { expect = "Layer > Disconnect Hatch Layer", enabled = true },
+  { menu = "Layer > Disconnect Hatch Layer" },
+  { expect = "Edit > #1", title = "Undo Disconnect Hatch Layer" },
+  { expect = "Layer > Disconnect Hatch Layer", enabled = false },
+  { menu = "Edit > Undo Disconnect Hatch Layer" },
+  { expect = "Layer > Disconnect Hatch Layer", enabled = true },
+]
+
+[[test]]
 name = "a layer moves between the anchors, not past them"
 covers = "painting 3.3-3.4"
 steps = [
@@ -157,6 +176,12 @@ covers = "every kind on one map (crates/map-and-territory-model/tests/one_of_eve
 # drag is one undo step named "Erase Hatch"; Paint (with the hatch layer selected) puts the
 # marks back, "Paint Hatch"; Fill does nothing there; the layer under it is untouched. Repainting
 # the terrain layer over an erased hex leaves it bare. Undo brings the marks back.
+# Epic 35 story 7, Disconnect: select the hatch layer and choose Layer > Disconnect Hatch Layer
+# (no chord; it sits in its own section under the Send items). The hatching does not change at
+# all; the step is named "Undo Disconnect Hatch Layer". Now hide the terrain layer, repaint it
+# or delete it: the hatch layer keeps every mark it had, and Erase and Paint still take hexes out
+# and put them back on it. Undo brings the link back: the hatch follows the terrain layer again
+# and the item is enabled again. Layer > Disconnect Hatch Layer is greyed on a disconnected layer.
 steps = [
   { open = "fixtures/one-of-everything.campaign" },
   { window_title = "one-of-everything.campaign" },

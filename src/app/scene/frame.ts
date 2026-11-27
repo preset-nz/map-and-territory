@@ -59,7 +59,7 @@ export interface FrameSchema {
 export const CAMPAIGN_PATH = '/campaign/campaign';
 export const MAPS_PATH = '/maps';
 
-/** A hatch layer's cells when its source is gone: one object, so the state stays put. */
+/** A hatch layer's cells when its source isn't a freeform layer: one object, so the state stays put. */
 const NO_CELLS: Record<string, Voxel> = {};
 
 const IDENTITY_CAMERA = { x: 0, y: 0, zoom: 1 };
@@ -226,8 +226,14 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   const states = new WeakMap<FrameRow, Record<string, unknown>>();
   const palettes = new WeakMap<FrameRow, MapPalette>();
   const chunkCells = new WeakMap<FrameRow, Record<string, Voxel>>();
-  // a freeform layer's state, kept while neither its row nor any of its chunk rows changed
-  const freeform = new WeakMap<FrameRow, { chunks: FrameRow[]; state: Record<string, unknown> }>();
+  // the cells gathered from a layer's own chunks, kept while neither its row's chunk list nor any
+  // chunk row changed (a freeform layer's, or a disconnected hatch layer's)
+  const gathered = new WeakMap<FrameRow, { chunks: FrameRow[]; cells: Record<string, Voxel> }>();
+  // a freeform layer's state, kept while its row and its cells are the same objects
+  const freeform = new WeakMap<
+    FrameRow,
+    { cells: Record<string, Voxel>; state: Record<string, unknown> }
+  >();
 
   const cellsOfChunk = (row: FrameRow): Record<string, Voxel> => {
     const known = chunkCells.get(row);
@@ -238,25 +244,34 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return cells;
   };
 
-  /** A freeform layer's adapter state: its values plus `cells` gathered from its chunks. */
-  const freeformState = (rows: RowSource, row: FrameRow): Record<string, unknown> => {
+  /** The cells of the chunks a layer lists in its `chunks` order: the same object while they are. */
+  const ownCells = (rows: RowSource, row: FrameRow): Record<string, Voxel> => {
     const chunks = (row.orders?.chunks ?? [])
       .map((id) => rows.node(id))
       .filter((c): c is FrameRow => c !== undefined);
-    const known = freeform.get(row);
+    const known = gathered.get(row);
     if (
       known &&
       known.chunks.length === chunks.length &&
       known.chunks.every((c, i) => c === chunks[i])
     ) {
-      return known.state;
+      return known.cells;
     }
     const cells: Record<string, Voxel> = {};
     for (const c of chunks) Object.assign(cells, cellsOfChunk(c));
+    gathered.set(row, { chunks, cells });
+    return cells;
+  };
+
+  /** A freeform layer's adapter state: its values plus `cells` gathered from its chunks. */
+  const freeformState = (rows: RowSource, row: FrameRow): Record<string, unknown> => {
+    const cells = ownCells(rows, row);
+    const known = freeform.get(row);
+    if (known && known.cells === cells) return known.state;
     // the image's path as written: a reference's file, never bytes
     const texture = row.refs?.texture?.file;
     const state = { ...stateOf(row), cells, ...(texture ? { texture } : {}) };
-    freeform.set(row, { chunks, state });
+    freeform.set(row, { cells, state });
     return state;
   };
 
@@ -287,12 +302,14 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     palette: MapPalette,
     table: HatchStyles | undefined,
   ): Record<string, unknown> => {
-    const sourceId = row.refs?.source?.node;
-    const source = sourceId ? rows.node(sourceId) : undefined;
-    const sourceCells =
-      source?.type === 'freeform'
+    const source = rows.node(row.refs?.source?.node ?? '');
+    // linked: the source's cells, as they are now. Disconnected (no `source`): the layer's own
+    // chunks. A source that is gone leaves the layer with no source and no chunks: nothing.
+    const sourceCells: Record<string, Voxel> = source
+      ? source.type === 'freeform'
         ? (freeformState(rows, source).cells as Record<string, Voxel>)
-        : NO_CELLS;
+        : NO_CELLS
+      : ownCells(rows, row);
     // the hexes the brush took out (Rust's `excluded` value) are left out of the cells the
     // adapter gets, so the adapter's own diff sees taking one out as that hex going
     const excluded = row.values?.excluded;

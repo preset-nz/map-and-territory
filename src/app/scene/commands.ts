@@ -119,6 +119,11 @@ export function useSceneBindings(): Record<string, Binding> {
     return sceneCommandState(selected, mirror as unknown as Rows).layerPath;
   }, [selected, version, mirror]);
   const hatchEnabled = useCommandEnabled('hatch.add', layerPath ? { at: layerPath } : null);
+  // enabled by Rust: the selected layer is a hatch layer whose source resolves
+  const disconnectEnabled = useCommandEnabled(
+    'hatch.disconnect',
+    layerPath ? { at: layerPath } : null,
+  );
   return useMemo(() => {
     void version;
     const s = sceneCommandState(selected, mirror as unknown as Rows);
@@ -160,6 +165,10 @@ export function useSceneBindings(): Record<string, Binding> {
         enabled: hatchEnabled,
         run: () => s.layerPath && run('hatch.add', { at: s.layerPath }),
       },
+      'layer.disconnect-hatch': {
+        enabled: disconnectEnabled,
+        run: () => s.layerPath && run('hatch.disconnect', { at: s.layerPath }),
+      },
       // furniture always lands on top of the map's `furniture`, whatever is selected
       'layer.add-title': {
         enabled: s.mapPath !== null,
@@ -174,5 +183,5 @@ export function useSceneBindings(): Record<string, Binding> {
       'edit.move-to-front': move('edit.move-to-front', s.canMove.forward),
       'edit.move-to-back': move('edit.move-to-back', s.canMove.backward),
     };
-  }, [selected, version, mirror, run, hatchEnabled]);
+  }, [selected, version, mirror, run, hatchEnabled, disconnectEnabled]);
 }

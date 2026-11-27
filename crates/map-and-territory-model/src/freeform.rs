@@ -43,11 +43,14 @@ fn parse_name(name: &str) -> Option<(i64, i64)> {
     Some((a.parse().ok()?, b.parse().ok()?))
 }
 
-/// The `chunk` kind's check: under a freeform layer, named for a block, voxels well formed
+/// The `chunk` kind's check: under a freeform or hatch layer, named for a block, voxels well formed
 /// and canonical (one pass over the string, no grid built).
 pub fn check_chunk(n: &Node<'_>) -> Result<(), String> {
-    if n.parent().is_none_or(|p| p.type_name() != "freeform") {
-        return Err("a chunk belongs to a freeform layer".into());
+    // a hatch layer holds chunks of its own once it is disconnected (epic 35 story 7)
+    if n.parent()
+        .is_none_or(|p| !matches!(p.type_name(), "freeform" | "hatch"))
+    {
+        return Err("a chunk belongs to a freeform or hatch layer".into());
     }
     let name = n.name();
     match parse_name(name) {

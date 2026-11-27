@@ -560,3 +560,242 @@ fn the_excluded_hexes_round_trip_through_save_and_open() {
         "freeform"
     );
 }
+
+// ---- disconnect (epic 35 story 7) ----
+
+const FREEFORM: &str = "/maps/map/freeform";
+
+/// A chunk's stored voxels under a layer, by name; None when the layer has no such chunk.
+fn chunk_voxels(d: &Doc, layer: &str, name: &str) -> Option<Json> {
+    match d.tree().at(layer)?.child(name)?.value("voxels") {
+        Some(Value::Shaped(v)) => Some(v),
+        other => panic!("chunk {name} has no voxels: {other:?}"),
+    }
+}
+
+fn chunk_names(d: &Doc, layer: &str) -> Vec<String> {
+    d.tree()
+        .at(layer)
+        .unwrap()
+        .order("chunks")
+        .iter()
+        .map(|c| c.name().to_string())
+        .collect()
+}
+
+fn source_names(d: &Doc) -> Vec<String> {
+    chunk_names(d, FREEFORM)
+}
+
+fn disconnect(d: &mut Doc) -> rhizome_pom::Result<rhizome_pom::Outcome> {
+    run(d, "hatch.disconnect", json!({ "at": HATCH }))
+}
+
+fn linked(d: &Doc) -> bool {
+    d.tree().at(HATCH).unwrap().resolve("source").is_some()
+}
+
+/// The hatched doc, with a colour override and a hex in a far chunk, so the copy has to carry
+/// terrain and colour over more than one block.
+fn painted() -> Doc {
+    let mut d = hatched();
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": FREEFORM, "cells": [
+            { "q": 2, "r": 2, "terrainId": "water", "color": [0.1, 0.2, 0.3, 1.0] },
+            { "q": -5, "r": -17, "terrainId": "hills" },
+        ]}),
+    )
+    .unwrap();
+    d
+}
+
+#[test]
+fn disconnect_copies_the_sources_chunks_cell_for_cell() {
+    let mut d = painted();
+    assert!(chunk_names(&d, HATCH).is_empty(), "empty while linked");
+    disconnect(&mut d).unwrap();
+    assert!(!linked(&d));
+    let names = source_names(&d);
+    assert!(names.len() >= 3);
+    assert_eq!(chunk_names(&d, HATCH), names, "same chunks, same order");
+    for n in &names {
+        assert_eq!(
+            chunk_voxels(&d, HATCH, n),
+            chunk_voxels(&d, FREEFORM, n),
+            "chunk {n}"
+        );
+    }
+    // the copy is the layer's own: new nodes, not the source's
+    let own = d.tree().at(HATCH).unwrap().child("0_0").unwrap().id();
+    let theirs = d.tree().at(FREEFORM).unwrap().child("0_0").unwrap().id();
+    assert_ne!(own, theirs);
+}
+
+#[test]
+fn the_source_changing_afterwards_changes_nothing_on_the_hatch_layer() {
+    let mut d = painted();
+    disconnect(&mut d).unwrap();
+    let names = chunk_names(&d, HATCH);
+    let snapshot: Vec<_> = names.iter().map(|n| chunk_voxels(&d, HATCH, n)).collect();
+    let all = || json!({ "at": FREEFORM, "cells": [[0, 0], [1, 0], [20, 3], [2, 2], [-5, -17]] });
+    run(&mut d, "freeform.erase", all()).unwrap();
+    paint(&mut d, &[(7, 7), (40, 40)]);
+    run(
+        &mut d,
+        "node.set-visible",
+        json!({ "at": FREEFORM, "visible": false }),
+    )
+    .unwrap();
+    assert_eq!(chunk_names(&d, HATCH), names);
+    let after: Vec<_> = names.iter().map(|n| chunk_voxels(&d, HATCH, n)).collect();
+    assert_eq!(after, snapshot);
+    // and deleting the old source leaves the layer and its chunks
+    run(&mut d, "edit.delete", json!({ "at": FREEFORM })).unwrap();
+    assert!(d.tree().at(HATCH).is_some());
+    let after: Vec<_> = names.iter().map(|n| chunk_voxels(&d, HATCH, n)).collect();
+    assert_eq!(after, snapshot);
+}
+
+#[test]
+fn disconnect_is_one_undo_step_that_restores_the_link() {
+    let mut d = painted();
+    let source = d.tree().at(HATCH).unwrap().resolve("source").unwrap().id();
+    disconnect(&mut d).unwrap();
+    assert_eq!(d.tree().undo_label(), Some("Disconnect Hatch Layer"));
+    d.undo().unwrap();
+    assert!(linked(&d));
+    assert_eq!(
+        d.tree().at(HATCH).unwrap().resolve("source").unwrap().id(),
+        source
+    );
+    assert!(chunk_names(&d, HATCH).is_empty());
+    assert!(d.tree().at(HATCH).unwrap().children().next().is_none());
+    // the step before it is the paint, so exactly one step was undone
+    assert_eq!(d.tree().undo_label(), Some("Paint"));
+    d.redo().unwrap();
+    assert!(!linked(&d));
+    assert_eq!(chunk_names(&d, HATCH), source_names(&d));
+}
+
+#[test]
+fn disconnect_keeps_the_hexes_taken_out() {
+    let mut d = painted();
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(1, 0)]) }),
+    )
+    .unwrap();
+    disconnect(&mut d).unwrap();
+    assert_eq!(excluded(&d), [(1, 0)]);
+    // the brush still works on the disconnected layer
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(0, 0)]) }),
+    )
+    .unwrap();
+    run(
+        &mut d,
+        "hatch.include",
+        json!({ "at": HATCH, "hexes": hexes(&[(1, 0)]) }),
+    )
+    .unwrap();
+    assert_eq!(excluded(&d), [(0, 0)]);
+}
+
+#[test]
+fn disconnect_needs_a_linked_hatch_layer() {
+    let mut d = painted();
+    let id = "hatch.disconnect";
+    assert!(command_enabled(&d, HATCH, id));
+    assert!(!command_enabled(&d, FREEFORM, id), "a freeform layer");
+    assert!(
+        !command_enabled(&d, "/maps/map/hex-noise", id),
+        "a hex noise layer"
+    );
+    assert!(!command_enabled(&d, "/maps/map", id), "a map");
+    assert!(disconnect_at(&mut d, FREEFORM).is_err());
+    disconnect(&mut d).unwrap();
+    assert!(!command_enabled(&d, HATCH, id), "already disconnected");
+    assert!(disconnect(&mut d).is_err());
+    // a hatch layer made with no source is unlinked too
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": MAP, "type": "hatch" }),
+    )
+    .unwrap();
+    assert!(!command_enabled(&d, "/maps/map/hatch-2", id));
+}
+
+fn disconnect_at(d: &mut Doc, at: &str) -> rhizome_pom::Result<rhizome_pom::Outcome> {
+    run(d, "hatch.disconnect", json!({ "at": at }))
+}
+
+#[test]
+fn a_source_that_was_deleted_cannot_be_disconnected() {
+    let mut d = painted();
+    run(&mut d, "edit.delete", json!({ "at": FREEFORM })).unwrap();
+    assert!(!command_enabled(&d, HATCH, "hatch.disconnect"));
+    assert!(chunk_names(&d, HATCH).is_empty());
+}
+
+#[test]
+fn a_chunk_still_belongs_under_a_freeform_or_hatch_layer_only() {
+    let mut d = painted();
+    assert!(d
+        .edit("x", |tx| tx.add(MAP, "chunk", "0_0").map(|_| ()))
+        .is_err());
+    assert!(d
+        .edit("x", |tx| tx
+            .add("/maps/map/hex-noise", "chunk", "0_0")
+            .map(|_| ()))
+        .is_err());
+}
+
+#[test]
+fn a_disconnected_layer_round_trips_through_save_and_open() {
+    let store = MemoryStore::default();
+    let mut d = Document::new_with_ids(store.clone(), IdSource::sequential()).unwrap();
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps", "type": "map" }),
+    )
+    .unwrap();
+    add(&mut d, "freeform");
+    run(&mut d, "hatch.add", json!({ "at": FREEFORM })).unwrap();
+    paint(&mut d, &[(0, 0), (21, -3)]);
+    disconnect(&mut d).unwrap();
+    let names = chunk_names(&d, HATCH);
+    let voxels: Vec<_> = names.iter().map(|n| chunk_voxels(&d, HATCH, n)).collect();
+    d.save_as("/hatch.campaign").unwrap();
+    let (d2, _report) = Document::<MapAndTerritory>::open(store, "/hatch.campaign").unwrap();
+    assert!(!linked(&d2));
+    assert_eq!(chunk_names(&d2, HATCH), names);
+    let again: Vec<_> = names.iter().map(|n| chunk_voxels(&d2, HATCH, n)).collect();
+    assert_eq!(again, voxels);
+    assert!(!voxels.is_empty());
+}
+
+#[test]
+fn duplicating_a_disconnected_layer_keeps_its_own_chunks() {
+    let mut d = painted();
+    disconnect(&mut d).unwrap();
+    run(&mut d, "edit.duplicate", json!({ "at": HATCH })).unwrap();
+    let copy = "/maps/map/hatch-2";
+    assert_eq!(chunk_names(&d, copy), chunk_names(&d, HATCH));
+    let ids: Vec<_> = d
+        .tree()
+        .at(copy)
+        .unwrap()
+        .children()
+        .map(|c| c.id())
+        .collect();
+    for n in d.tree().at(copy).unwrap().order("chunks") {
+        assert!(ids.contains(&n.id()));
+    }
+}

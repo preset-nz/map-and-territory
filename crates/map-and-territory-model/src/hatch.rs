@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use super::commands::add_layer;
+use super::freeform::CHUNKS;
 use super::kinds::{BASE_TYPES, HATCH};
 use super::palette::TerrainState;
 use super::MapAndTerritory;
@@ -137,11 +138,59 @@ fn declare_brush(
     );
 }
 
+/// `hatch.disconnect { at }`: copies the source's painted hexes into chunks of the hatch layer's
+/// own and clears `source`, in one edit. Each chunk's voxels value is cloned whole (terrain and
+/// colour), in the source's chunk order, so the copy matches cell for cell; a rhizome paste would
+/// remap here-references and re-id nodes for nothing. `excluded` stays as it is. Only a layer
+/// whose source resolves can be disconnected.
+fn declare_disconnect(c: &mut Commands<MapAndTerritory>) {
+    c.add(
+        "hatch.disconnect",
+        |_| "Disconnect Hatch Layer".into(),
+        |d: &Doc, p: &Json| {
+            payload::<AtArgs>(p).is_ok_and(|a| {
+                d.tree()
+                    .at(a.at.as_str())
+                    .is_some_and(|n| n.type_name() == "hatch" && n.resolve(SOURCE).is_some())
+            })
+        },
+        |d: &mut Doc, p: &Json| {
+            let a: AtArgs = payload(p)?;
+            let not_linked =
+                || rhizome_pom::Error::Payload(format!("{} isn't a linked hatch layer", a.at));
+            let layer = d
+                .tree()
+                .at(a.at.as_str())
+                .filter(|n| n.type_name() == "hatch")
+                .ok_or_else(not_linked)?;
+            let source = layer.resolve(SOURCE).ok_or_else(not_linked)?;
+            let layer_id = layer.id();
+            let copies: Vec<(String, Value)> = source
+                .order(CHUNKS)
+                .iter()
+                .filter_map(|c| Some((c.name().to_string(), c.value("voxels")?)))
+                .collect();
+            Ok(Outcome::from(
+                d.edit("Disconnect Hatch Layer", |tx| {
+                    for (name, voxels) in copies {
+                        let id = tx.add(layer_id, "chunk", &name)?;
+                        tx.append_to_order(layer_id, CHUNKS, id)?;
+                        tx.set_value(id, "voxels", voxels)?;
+                    }
+                    tx.clear_ref(layer_id, SOURCE)
+                })?
+                .1,
+            ))
+        },
+    );
+}
+
 /// `hatch.add { at }`: a hatch layer straight above the freeform layer at `at`, with it as
 /// the source, in one edit.
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
     declare_brush(c, "hatch.exclude", "Erase Hatch", true);
     declare_brush(c, "hatch.include", "Paint Hatch", false);
+    declare_disconnect(c);
     c.add(
         "hatch.add",
         |_| "Add Hatch Layer".into(),

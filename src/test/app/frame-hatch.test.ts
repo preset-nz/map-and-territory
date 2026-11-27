@@ -8,7 +8,9 @@ import {
   type RowSource,
 } from '@/app/scene/frame';
 import type { HatchStyles } from '@/layers/adapters/hatch';
+import { buildRaster, type RasterInput, type RasterStyle } from '@/layers/hatch-raster';
 import { layerKey } from '@/render/keys';
+import { testKernel } from '../render/hatch-wasm';
 
 const schema: FrameSchema = {
   types: [
@@ -217,5 +219,96 @@ describe('a hatch layer in the frame', () => {
       expect(keys(rows, b)).toEqual(['1,0']);
       expect(keys(repainted, b)).toEqual(['1,0']);
     });
+  });
+});
+
+// Epic 35 story 7: a disconnected hatch layer has no `source` and chunks of its own
+describe('a disconnected hatch layer in the frame', () => {
+  /** The doc as Disconnect leaves it: the source's chunk copied under the layer, no source. */
+  function disconnected(): Rows {
+    const rows = doc();
+    rows.h = {
+      ...rows.h,
+      refs: {},
+      orders: { chunks: ['hc'] },
+    };
+    rows.hc = {
+      id: 'hc',
+      type: 'chunk',
+      path: '/maps/map/hatch/0_0',
+      values: { voxels: rows.c.values?.voxels },
+    };
+    return rows;
+  }
+
+  it('reads the cells of its own chunks', () => {
+    const state = hatchOf(createFrameBuilder(schema).build(source(disconnected()), 'm', SIZE, 1));
+    expect(Object.keys(state.cells as object).sort()).toEqual(['0,0', '1,0']);
+    expect((state.cells as Record<string, { terrainId: string }>)['1,0'].terrainId).toBe('bog');
+  });
+
+  it('is untouched by its old source being painted, hidden or deleted', () => {
+    const rows = disconnected();
+    const b = createFrameBuilder(schema);
+    const first = hatchOf(b.build(source(rows), 'm', SIZE, 1));
+    const repainted = {
+      ...rows,
+      f: { ...rows.f, values: { visible: false, opacity: 0.2 } },
+      c: { ...rows.c, values: { voxels: { palette: [{ terrainId: 'water' }], cells: '1 0*255' } } },
+    };
+    expect(hatchOf(b.build(source(repainted), 'm', SIZE, 1))).toBe(first);
+    const gone = { ...rows };
+    delete gone.f;
+    delete gone.c;
+    gone.m = { ...rows.m, orders: { layers: ['p', 'h'] } };
+    expect(hatchOf(b.build(source(gone), 'm', SIZE, 1))).toBe(first);
+  });
+
+  it('follows a change to its own chunks', () => {
+    const rows = disconnected();
+    const b = createFrameBuilder(schema);
+    const first = hatchOf(b.build(source(rows), 'm', SIZE, 1));
+    const painted = {
+      ...rows,
+      hc: {
+        ...rows.hc,
+        values: { voxels: { palette: [{ terrainId: 'water' }], cells: '1 1 1 0*253' } },
+      },
+    };
+    const next = hatchOf(b.build(source(painted), 'm', SIZE, 1));
+    expect(next).not.toBe(first);
+    expect(Object.keys(next.cells as object).sort()).toEqual(['0,0', '1,0', '2,0']);
+  });
+
+  it("draws the same raster as the linked layer did before the source's edit", async () => {
+    const kernel = await testKernel();
+    const raster = (rows: Rows): Uint8ClampedArray => {
+      const state = hatchOf(createFrameBuilder(schema).build(source(rows), 'm', SIZE, 1));
+      const inp: RasterInput = {
+        cells: state.cells as RasterInput['cells'],
+        styles: state.styles as Record<string, RasterStyle>,
+        fills: state.fills as Record<string, string>,
+        hexSize: 24,
+        orientation: 'pointy',
+        paper: { w: 240, h: 160 },
+        scale: 2,
+        inkShade: -0.2,
+        density: 1,
+        variation: 0.35,
+        shadeSeed: 7,
+      };
+      return buildRaster(kernel, inp).rgba;
+    };
+    const linked = raster(doc());
+    expect(linked.some((v) => v !== 0)).toBe(true);
+    const after = raster(disconnected());
+    expect(after).toEqual(linked);
+    // and the source repainted afterwards leaves the disconnected raster where it was
+    const edited = disconnected();
+    edited.c = {
+      ...edited.c,
+      values: { voxels: { palette: [{ terrainId: 'water' }], cells: '1 0*255' } },
+    };
+    expect(raster(edited)).toEqual(linked);
   });
 });
