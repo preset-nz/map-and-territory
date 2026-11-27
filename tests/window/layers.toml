@@ -58,6 +58,20 @@ steps = [
 ]
 
 [[test]]
+name = "the Paint and Erase tools take a hatch layer"
+covers = "epic 35 story 6"
+# The strokes themselves are pointer work (by eye, in the one-of-everything check above); the
+# menu half: both tools are available with a hatch layer selected and nothing is added to Edit.
+steps = [
+  { menu = "Map > New Map" },
+  { menu = "Layer > Add Freeform Layer" },
+  { menu = "Layer > Add Hatch Layer" },
+  { menu = "Tool > Erase" },
+  { menu = "Tool > Paint" },
+  { expect = "Edit > #1", title = "Undo Add Hatch Layer" },
+]
+
+[[test]]
 name = "a layer moves between the anchors, not past them"
 covers = "painting 3.3-3.4"
 steps = [
@@ -138,6 +152,11 @@ covers = "every kind on one map (crates/map-and-territory-model/tests/one_of_eve
 # round them; a small pan keeps them sharp, a big one blurs for a moment and sharpens again
 # when it stops; painting a hex at 8x hatches it sharp at once; zoomed back to 1x the marks are
 # as before.
+# Epic 35 story 6, the brush: select the hatch layer, pick Erase (Tool menu) and drag over some
+# hatched hexes: they lose their marks (the terrain colour stays on the layer below) and the
+# drag is one undo step named "Erase Hatch"; Paint (with the hatch layer selected) puts the
+# marks back, "Paint Hatch"; Fill does nothing there; the layer under it is untouched. Repainting
+# the terrain layer over an erased hex leaves it bare. Undo brings the marks back.
 steps = [
   { open = "fixtures/one-of-everything.campaign" },
   { window_title = "one-of-everything.campaign" },

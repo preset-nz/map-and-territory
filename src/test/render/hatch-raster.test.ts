@@ -2,6 +2,7 @@
 // hidden (hatch over paper) and shown (hex fills first); a dirty update equals a full rebuild;
 // Density and Ink shade do what they say.
 import { beforeAll, describe, expect, it } from 'vitest';
+import { withoutExcluded } from '@/app/scene/frame';
 import {
   allocRaster,
   buildRaster,
@@ -266,6 +267,42 @@ function mulberry32(seed: number) {
 
 describe('the dirty update', () => {
   const ids = Object.keys(STYLES);
+
+  it('taking a hex out and putting it back (the brush) equals a full rebuild, in a box', () => {
+    const painted: Record<string, RasterCell> = {};
+    for (let q = -3; q <= 3; q++) {
+      for (let r = -2; r <= 2; r++)
+        painted[`${q},${r}`] = { terrainId: ids[(q + r + 8) % ids.length] };
+    }
+    const base = {
+      orientation: 'pointy',
+      paper: { w: 300, h: 220 },
+      scale: 1.5,
+      hexSize: 20,
+    } as const;
+    const full = withoutExcluded(painted as never, []);
+    const raster = buildRaster(kernel, input(full, base));
+    const steps: { q: number; r: number }[][] = [
+      [{ q: 1, r: 1 }],
+      [
+        { q: 1, r: 1 },
+        { q: -2, r: 0 },
+      ],
+      [{ q: -2, r: 0 }],
+      [],
+    ];
+    let was: Record<string, RasterCell> = full;
+    for (const excluded of steps) {
+      const next = withoutExcluded(painted as never, excluded) as Record<string, RasterCell>;
+      const dirty = updateRaster(kernel, raster, was, input(next, base));
+      expect(dirty).not.toBeNull();
+      if (dirty) expect(dirty.w * dirty.h).toBeLessThan((raster.w * raster.h) / 2);
+      was = next;
+      const fresh = buildRaster(kernel, input(next, base));
+      expect(Buffer.from(raster.rgba).equals(Buffer.from(fresh.rgba))).toBe(true);
+    }
+  });
+
   const colours = [undefined, undefined, '#a04040', '#2f6f4f'];
 
   for (const [orientation, variation] of [

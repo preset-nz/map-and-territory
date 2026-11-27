@@ -11,15 +11,38 @@ import { gridOf, hitTest, type PointerHit } from '../scene/pointer';
 import { activeMapId, selection } from '../selection';
 import { brush } from './brush';
 import { click, cornerAt, openPath, outlineDraft, type StoredPath } from './outline';
-import { createStroke, type Stroke } from './stroke';
+import { createStroke, type Stroke, type StrokeCommand } from './stroke';
 import { tools } from './tools';
 
-/** The selected layer's path, when it is a freeform layer. */
-function freeformTarget(mirror: ReturnType<typeof useMirror>): string | null {
+/** The selected layer's path and kind, when Paint, Erase and Fill can act on it. */
+function brushTarget(
+  mirror: ReturnType<typeof useMirror>,
+): { at: string; kind: 'freeform' | 'hatch' } | null {
   const s = selection.get();
   if (s.kind !== 'layer') return null;
   const row = mirror.node(s.id);
-  return row?.type === 'freeform' ? row.path : null;
+  return row && (row.type === 'freeform' || row.type === 'hatch')
+    ? { at: row.path, kind: row.type }
+    : null;
+}
+
+/**
+ * The command a Paint or Erase stroke sends on a layer of this kind (epic 35 story 6): on a
+ * freeform layer it paints and erases hexes; on a hatch layer Paint puts hexes back into the
+ * hatching and Erase takes them out. The same two tools, the same keys.
+ */
+export function strokeCommand(
+  tool: 'paint' | 'erase',
+  kind: 'freeform' | 'hatch',
+): { command: StrokeCommand; label: string } {
+  if (kind === 'hatch') {
+    return tool === 'paint'
+      ? { command: 'hatch.include', label: 'Paint Hatch' }
+      : { command: 'hatch.exclude', label: 'Erase Hatch' };
+  }
+  return tool === 'paint'
+    ? { command: 'freeform.paint', label: 'Paint' }
+    : { command: 'freeform.erase', label: 'Erase' };
 }
 
 /** The fill region from a hex: same-terrain neighbours, never off the paper, at most 5000. */
@@ -270,12 +293,14 @@ export function useToolPointer(): OnPointer {
         return;
       }
       if (tool !== 'paint' && tool !== 'erase' && tool !== 'fill') return;
-      const at = freeformTarget(mirror);
-      if (!at) return;
+      const target = brushTarget(mirror);
+      if (!target) return;
+      const { at } = target;
       const hex = hit?.hex;
 
       if (tool === 'fill') {
-        if (kind !== 'down' || !hex) return;
+        // a hatch layer has no terrain to flood: Fill does nothing there
+        if (kind !== 'down' || !hex || target.kind !== 'freeform') return;
         const s = selection.get();
         const layerId = s.kind === 'layer' ? s.id : '';
         const region = fillRegion(frame, layerId, hex);
@@ -292,12 +317,13 @@ export function useToolPointer(): OnPointer {
         stroke.current = createStroke({
           channel,
           at,
-          label: tool === 'paint' ? 'Paint' : 'Erase',
-          command: tool === 'paint' ? 'freeform.paint' : 'freeform.erase',
+          ...strokeCommand(tool, target.kind),
         });
       }
       if (!stroke.current || !hex) return;
-      stroke.current.add(tool === 'paint' ? { ...hex, terrainId: brush.get() } : hex);
+      stroke.current.add(
+        tool === 'paint' && target.kind === 'freeform' ? { ...hex, terrainId: brush.get() } : hex,
+      );
     },
     [mirror, channel, locationEvent],
   );

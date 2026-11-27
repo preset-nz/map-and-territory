@@ -155,4 +155,67 @@ describe('a hatch layer in the frame', () => {
     const c = layerKey('hatch', hatchOf(b.build(source(rows, t), 'm', SIZE, 1)));
     expect(c).not.toBe(a);
   });
+
+  describe('the hexes the brush took out', () => {
+    const excl = (rows: Rows, hexes: { q: number; r: number }[]): Rows => ({
+      ...rows,
+      h: { ...rows.h, values: { ...rows.h.values, excluded: hexes } },
+    });
+    const keys = (rows: Rows, b = createFrameBuilder(schema)) =>
+      Object.keys(hatchOf(b.build(source(rows), 'm', SIZE, 1)).cells as object).sort();
+
+    it('leaves excluded hexes out of the cells, and the source layer keeps them', () => {
+      const rows = excl(doc(), [{ q: 1, r: 0 }]);
+      const frame = createFrameBuilder(schema).build(source(rows), 'm', SIZE, 1);
+      expect(Object.keys(hatchOf(frame).cells as object)).toEqual(['0,0']);
+      const freeform = frame.layers.find((l) => l.type === 'freeform')?.state as { cells: object };
+      expect(Object.keys(freeform.cells).sort()).toEqual(['0,0', '1,0']);
+    });
+
+    it('hatches a hex again once it is included, and ignores an excluded hex nothing is painted on', () => {
+      const rows = doc();
+      expect(keys(excl(rows, [{ q: 9, r: 9 }]))).toEqual(['0,0', '1,0']);
+      expect(keys(excl(rows, []))).toEqual(['0,0', '1,0']);
+    });
+
+    it('passes the source cells on untouched while nothing is excluded', () => {
+      const b = createFrameBuilder(schema);
+      const frame = b.build(source(doc()), 'm', SIZE, 1);
+      const freeform = frame.layers.find((l) => l.type === 'freeform')?.state as { cells: object };
+      expect(hatchOf(frame).cells).toBe(freeform.cells);
+    });
+
+    it('changes its key when a hex is taken out and when it is put back', () => {
+      const rows = doc();
+      const b = createFrameBuilder(schema);
+      const key = (r: Rows) => layerKey('hatch', hatchOf(b.build(source(r), 'm', SIZE, 1)));
+      const all = key(rows);
+      const out = key(excl(rows, [{ q: 1, r: 0 }]));
+      expect(out).not.toBe(all);
+      expect(key(excl(rows, []))).toBe(all);
+    });
+
+    it('keeps one state object while neither the source nor the list moved', () => {
+      const rows = excl(doc(), [{ q: 1, r: 0 }]);
+      const b = createFrameBuilder(schema);
+      const first = hatchOf(b.build(source(rows), 'm', SIZE, 1));
+      expect(hatchOf(b.build(source(rows), 'm', SIZE, 1))).toBe(first);
+      const renamed = { ...rows, m: { ...rows.m, values: { name: 'Other' } } };
+      expect(hatchOf(b.build(source(renamed), 'm', SIZE, 1))).toBe(first);
+    });
+
+    it('keeps excluded hexes out when the source is repainted', () => {
+      const rows = excl(doc(), [{ q: 0, r: 0 }]);
+      const repainted = {
+        ...rows,
+        c: {
+          ...rows.c,
+          values: { voxels: { palette: [{ terrainId: 'water' }], cells: '1 1 0*254' } },
+        },
+      };
+      const b = createFrameBuilder(schema);
+      expect(keys(rows, b)).toEqual(['1,0']);
+      expect(keys(repainted, b)).toEqual(['1,0']);
+    });
+  });
 });

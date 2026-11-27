@@ -11,11 +11,14 @@ export interface Stroke {
   end(): void;
 }
 
+/** The commands a stroke sends: a freeform layer's, or a hatch layer's (epic 35 story 6). */
+export type StrokeCommand = 'freeform.paint' | 'freeform.erase' | 'hatch.include' | 'hatch.exclude';
+
 export interface StrokeOptions {
   channel: Pick<Channel, 'begin' | 'run' | 'end'>;
   /** The undo step's name: "Paint", "Erase". */
   label: string;
-  command: 'freeform.paint' | 'freeform.erase';
+  command: StrokeCommand;
   at: string;
   /** Called once per frame; tests pass their own. */
   nextFrame?: (f: () => void) => void;
@@ -37,7 +40,9 @@ export function createStroke(o: StrokeOptions): Stroke {
   const payload = (cells: Cell[]) =>
     o.command === 'freeform.erase'
       ? { at: o.at, cells: cells.map((c) => [c.q, c.r]) }
-      : { at: o.at, cells };
+      : o.command === 'hatch.include' || o.command === 'hatch.exclude'
+        ? { at: o.at, hexes: cells.map((c) => ({ q: c.q, r: c.r })) }
+        : { at: o.at, cells };
 
   const flush = () => {
     scheduled = false;

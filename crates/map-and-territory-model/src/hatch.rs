@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use rhizome_core::{Node, Ref, Tree};
+use rhizome_core::{Node, Ref, Tree, Value};
 use rhizome_pom::{payload, Commands, Document, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -22,6 +22,12 @@ type Doc = Document<MapAndTerritory>;
 
 /// The reference key to the freeform layer this one hatches.
 pub const SOURCE: &str = "source";
+
+/// The hexes taken out of the hatching: a sorted, duplicate-free list of `{ q, r }`, empty
+/// meaning every painted hex of the source hatches. Kept as a value of the layer, apart from
+/// the source's hexes, so it survives the source being repainted and (story 7) sits beside the
+/// layer's own chunks once it is disconnected.
+pub const EXCLUDED: &str = "excluded";
 
 /// A hatch layer's source is a freeform layer on the same map. Unresolved (deleted, or not
 /// set) is fine: the layer stays and draws nothing.
@@ -47,9 +53,95 @@ fn is_freeform(d: &Doc, at: &str) -> bool {
     d.tree().at(at).is_some_and(|n| n.type_name() == "freeform")
 }
 
+#[derive(Deserialize)]
+struct HexesArgs {
+    at: String,
+    /// The same hexes as `freeform.paint` takes (`{ q, r, .. }`); other keys are ignored.
+    hexes: Vec<Hex>,
+}
+
+#[derive(Deserialize)]
+struct Hex {
+    q: i64,
+    r: i64,
+}
+
+fn is_hatch(d: &Doc, at: &str) -> bool {
+    d.tree().at(at).is_some_and(|n| n.type_name() == "hatch")
+}
+
+/// A hatch layer's excluded hexes, as a set.
+fn excluded_of(n: &Node<'_>) -> std::collections::BTreeSet<(i64, i64)> {
+    match n.value_ref(EXCLUDED) {
+        Some(Value::Shaped(v)) => v
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|h| Some((h.get("q")?.as_i64()?, h.get("r")?.as_i64()?)))
+            .collect(),
+        _ => Default::default(),
+    }
+}
+
+fn excluded_value(set: &std::collections::BTreeSet<(i64, i64)>) -> Value {
+    Value::Shaped(Json::Array(
+        set.iter()
+            .map(|&(q, r)| serde_json::json!({ "q": q, "r": r }))
+            .collect(),
+    ))
+}
+
+/// `hatch.exclude` and `hatch.include { at, hexes }`: take hexes out of the hatching or put
+/// them back. A hex the source hasn't painted can be excluded too: it stays out if painted
+/// later. A change that moves nothing is no undo step.
+fn declare_brush(
+    c: &mut Commands<MapAndTerritory>,
+    id: &'static str,
+    label: &'static str,
+    out: bool,
+) {
+    c.add(
+        id,
+        move |_| label.into(),
+        |d: &Doc, p: &Json| payload::<HexesArgs>(p).is_ok_and(|a| is_hatch(d, &a.at)),
+        move |d: &mut Doc, p: &Json| {
+            let a: HexesArgs = payload(p)?;
+            let layer = match d.tree().at(a.at.as_str()) {
+                Some(n) if n.type_name() == "hatch" => n.id(),
+                _ => {
+                    return Err(rhizome_pom::Error::Payload(format!(
+                        "{} isn't a hatch layer",
+                        a.at
+                    )))
+                }
+            };
+            Ok(Outcome::from(
+                d.edit(label, |tx| {
+                    let mut set = tx.at(layer).map(|n| excluded_of(&n)).unwrap_or_default();
+                    let was = set.clone();
+                    for h in &a.hexes {
+                        if out {
+                            set.insert((h.q, h.r));
+                        } else {
+                            set.remove(&(h.q, h.r));
+                        }
+                    }
+                    if set != was {
+                        tx.set_value(layer, EXCLUDED, excluded_value(&set))?;
+                    }
+                    Ok(())
+                })?
+                .1,
+            ))
+        },
+    );
+}
+
 /// `hatch.add { at }`: a hatch layer straight above the freeform layer at `at`, with it as
 /// the source, in one edit.
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
+    declare_brush(c, "hatch.exclude", "Erase Hatch", true);
+    declare_brush(c, "hatch.include", "Paint Hatch", false);
     c.add(
         "hatch.add",
         |_| "Add Hatch Layer".into(),

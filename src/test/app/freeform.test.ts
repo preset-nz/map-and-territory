@@ -1,5 +1,6 @@
 import { createFrameBuilder, type FrameRow, type RowSource } from '@/app/scene/frame';
 import { chunkName, chunkOf, decodeChunk, decodeSlots } from '@/app/scene/voxels';
+import { strokeCommand } from '@/app/tools/pointer-tools';
 import { createStroke } from '@/app/tools/stroke';
 import fixtures from '../../../crates/map-and-territory-model/src/voxels_fixtures.json';
 
@@ -156,5 +157,38 @@ describe('a stroke', () => {
     });
     s.add({ q: 3, r: -1 });
     expect(calls[1]).toEqual(['run', 'freeform.erase', { at: '/x', cells: [[3, -1]] }]);
+  });
+
+  it('sends hatch hexes as plain { q, r }, with no terrain', () => {
+    const { calls, channel } = fakeChannel();
+    for (const command of ['hatch.include', 'hatch.exclude'] as const) {
+      const s = createStroke({ channel, label: 'x', command, at: '/h', nextFrame: (f) => f() });
+      s.add({ q: 3, r: -1, terrainId: 'forest' });
+      expect(calls.at(-1)).toEqual(['run', command, { at: '/h', hexes: [{ q: 3, r: -1 }] }]);
+    }
+  });
+});
+
+describe('Paint and Erase on the selected layer', () => {
+  it('paint and erase act on a freeform layer as they always did', () => {
+    expect(strokeCommand('paint', 'freeform')).toEqual({
+      command: 'freeform.paint',
+      label: 'Paint',
+    });
+    expect(strokeCommand('erase', 'freeform')).toEqual({
+      command: 'freeform.erase',
+      label: 'Erase',
+    });
+  });
+
+  it('on a hatch layer Paint puts hexes back and Erase takes them out', () => {
+    expect(strokeCommand('paint', 'hatch')).toEqual({
+      command: 'hatch.include',
+      label: 'Paint Hatch',
+    });
+    expect(strokeCommand('erase', 'hatch')).toEqual({
+      command: 'hatch.exclude',
+      label: 'Erase Hatch',
+    });
   });
 });

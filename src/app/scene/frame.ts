@@ -270,7 +270,14 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
    */
   const hatches = new WeakMap<
     FrameRow,
-    { cells: object; styles: string; fills: string; state: Record<string, unknown> }
+    {
+      source: object;
+      excluded: unknown;
+      cells: object;
+      styles: string;
+      fills: string;
+      state: Record<string, unknown>;
+    }
   >();
   const stylesText = new WeakMap<object, string>();
   const hatchState = (
@@ -282,10 +289,18 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   ): Record<string, unknown> => {
     const sourceId = row.refs?.source?.node;
     const source = sourceId ? rows.node(sourceId) : undefined;
-    const cells =
+    const sourceCells =
       source?.type === 'freeform'
         ? (freeformState(rows, source).cells as Record<string, Voxel>)
         : NO_CELLS;
+    // the hexes the brush took out (Rust's `excluded` value) are left out of the cells the
+    // adapter gets, so the adapter's own diff sees taking one out as that hex going
+    const excluded = row.values?.excluded;
+    const known = hatches.get(row);
+    const cells =
+      known && known.source === sourceCells && known.excluded === excluded
+        ? (known.cells as Record<string, Voxel>)
+        : withoutExcluded(sourceCells, excluded);
     const styles: Record<string, HatchStyle> | undefined =
       table?.[mapTheme(rows, map.id)?.id ?? ''];
     let stylesKey = '';
@@ -297,12 +312,21 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     for (const t of mapTerrains(rows, map.id)) fills[t.id] = t.fill;
     for (const [base, t] of Object.entries(palette.terrain)) fills[base] ??= t.fill;
     const fillsKey = JSON.stringify(fills);
-    const known = hatches.get(row);
     if (known && known.cells === cells && known.styles === stylesKey && known.fills === fillsKey) {
+      if (known.source !== sourceCells || known.excluded !== excluded) {
+        hatches.set(row, { ...known, source: sourceCells, excluded });
+      }
       return known.state;
     }
     const state = { ...stateOf(row), cells, styles: styles ?? {}, fills, seed: row.id };
-    hatches.set(row, { cells, styles: stylesKey, fills: fillsKey, state });
+    hatches.set(row, {
+      source: sourceCells,
+      excluded,
+      cells,
+      styles: stylesKey,
+      fills: fillsKey,
+      state,
+    });
     return state;
   };
 
@@ -547,6 +571,17 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       return { size, pixelRatio, paper, camera, layers, palette };
     },
   };
+}
+
+/** A hatch layer's cells: its source's, less the hexes in its `excluded` list. */
+export function withoutExcluded(
+  cells: Record<string, Voxel>,
+  excluded: unknown,
+): Record<string, Voxel> {
+  if (!Array.isArray(excluded) || excluded.length === 0) return cells;
+  const out = { ...cells };
+  for (const h of excluded as { q: number; r: number }[]) delete out[`${h.q},${h.r}`];
+  return out;
 }
 
 /** A locations state without its hidden places. The rest keep their numbers. */

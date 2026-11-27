@@ -337,3 +337,226 @@ fn derived_hatch_json_shape() {
     );
     assert_eq!(palette["mountains"]["pattern"], "crosses");
 }
+
+// ---- the brush: hatch.exclude and hatch.include (epic 35 story 6) ----
+
+const HATCH: &str = "/maps/map/hatch";
+
+/// The doc with a hatch layer over the freeform layer, which has three hexes painted.
+fn hatched() -> Doc {
+    let mut d = doc();
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    paint(&mut d, &[(0, 0), (1, 0), (20, 3)]);
+    d
+}
+
+fn paint(d: &mut Doc, hexes: &[(i64, i64)]) {
+    let cells: Vec<Json> = hexes
+        .iter()
+        .map(|&(q, r)| json!({ "q": q, "r": r, "terrainId": "forest" }))
+        .collect();
+    run(
+        d,
+        "freeform.paint",
+        json!({ "at": "/maps/map/freeform", "cells": cells }),
+    )
+    .unwrap();
+}
+
+fn hexes(hs: &[(i64, i64)]) -> Json {
+    json!(hs
+        .iter()
+        .map(|&(q, r)| json!({ "q": q, "r": r, "terrainId": "forest" }))
+        .collect::<Vec<_>>())
+}
+
+fn excluded(d: &Doc) -> Vec<(i64, i64)> {
+    match d.tree().at(HATCH).unwrap().value("excluded") {
+        Some(Value::Shaped(v)) => v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| (h["q"].as_i64().unwrap(), h["r"].as_i64().unwrap()))
+            .collect(),
+        other => panic!("excluded isn't a list: {other:?}"),
+    }
+}
+
+fn command_enabled(d: &Doc, at: &str, id: &str) -> bool {
+    d.commands(&json!({ "at": at, "hexes": [] }))
+        .into_iter()
+        .find(|(c, _, _)| c == id)
+        .unwrap()
+        .2
+}
+
+#[test]
+fn a_new_hatch_layer_excludes_nothing() {
+    let d = hatched();
+    assert!(excluded(&d).is_empty());
+}
+
+#[test]
+fn exclude_takes_hexes_out_and_include_puts_them_back() {
+    let mut d = hatched();
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(1, 0), (-2, 5), (0, 0)]) }),
+    )
+    .unwrap();
+    assert_eq!(d.tree().undo_label(), Some("Erase Hatch"));
+    assert_eq!(excluded(&d), [(-2, 5), (0, 0), (1, 0)], "sorted, canonical");
+    run(
+        &mut d,
+        "hatch.include",
+        json!({ "at": HATCH, "hexes": hexes(&[(0, 0)]) }),
+    )
+    .unwrap();
+    assert_eq!(d.tree().undo_label(), Some("Paint Hatch"));
+    assert_eq!(excluded(&d), [(-2, 5), (1, 0)]);
+}
+
+#[test]
+fn each_command_is_one_undo_step() {
+    let mut d = hatched();
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(0, 0), (1, 0), (20, 3)]) }),
+    )
+    .unwrap();
+    run(
+        &mut d,
+        "hatch.include",
+        json!({ "at": HATCH, "hexes": hexes(&[(1, 0)]) }),
+    )
+    .unwrap();
+    d.undo().unwrap();
+    assert_eq!(excluded(&d), [(0, 0), (1, 0), (20, 3)]);
+    d.undo().unwrap();
+    assert!(excluded(&d).is_empty());
+    d.redo().unwrap();
+    assert_eq!(excluded(&d).len(), 3);
+}
+
+#[test]
+fn a_change_that_moves_nothing_is_no_step() {
+    let mut d = hatched();
+    let undo = d.tree().undo_label().map(String::from);
+    let r = run(
+        &mut d,
+        "hatch.include",
+        json!({ "at": HATCH, "hexes": hexes(&[(0, 0), (9, 9)]) }),
+    )
+    .unwrap();
+    assert!(matches!(r, rhizome_pom::Outcome::Nothing));
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(0, 0)]) }),
+    )
+    .unwrap();
+    let undo2 = d.tree().undo_label().map(String::from);
+    let r = run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(0, 0)]) }),
+    )
+    .unwrap();
+    assert!(matches!(r, rhizome_pom::Outcome::Nothing));
+    assert_eq!(d.tree().undo_label().map(String::from), undo2);
+    assert_ne!(undo, undo2);
+}
+
+#[test]
+fn an_unpainted_hex_can_be_excluded_and_stays_out_when_painted_later() {
+    let mut d = hatched();
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(7, 7)]) }),
+    )
+    .unwrap();
+    assert_eq!(excluded(&d), [(7, 7)]);
+    paint(&mut d, &[(7, 7)]);
+    assert_eq!(excluded(&d), [(7, 7)]);
+}
+
+#[test]
+fn an_excluded_hex_survives_the_source_being_repainted_and_erased() {
+    let mut d = hatched();
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(0, 0)]) }),
+    )
+    .unwrap();
+    paint(&mut d, &[(0, 0), (1, 0)]);
+    run(
+        &mut d,
+        "freeform.erase",
+        json!({ "at": "/maps/map/freeform", "cells": [[0, 0]] }),
+    )
+    .unwrap();
+    paint(&mut d, &[(0, 0)]);
+    assert_eq!(excluded(&d), [(0, 0)]);
+}
+
+#[test]
+fn only_a_hatch_layer_takes_the_brush() {
+    let mut d = hatched();
+    assert!(command_enabled(&d, HATCH, "hatch.exclude"));
+    assert!(command_enabled(&d, HATCH, "hatch.include"));
+    for at in [
+        "/maps/map/freeform",
+        "/maps/map/hex-noise",
+        "/maps/map",
+        "/nowhere",
+    ] {
+        assert!(!command_enabled(&d, at, "hatch.exclude"), "{at}");
+        assert!(!command_enabled(&d, at, "hatch.include"), "{at}");
+        assert!(run(
+            &mut d,
+            "hatch.exclude",
+            json!({ "at": at, "hexes": hexes(&[(0, 0)]) })
+        )
+        .is_err());
+    }
+    assert!(
+        run(&mut d, "hatch.exclude", json!({ "at": HATCH })).is_err(),
+        "hexes are required"
+    );
+}
+
+#[test]
+fn the_excluded_hexes_round_trip_through_save_and_open() {
+    let store = MemoryStore::default();
+    let mut d = Document::new_with_ids(store.clone(), IdSource::sequential()).unwrap();
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps", "type": "map" }),
+    )
+    .unwrap();
+    add(&mut d, "freeform");
+    run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(3, -4), (0, 0)]) }),
+    )
+    .unwrap();
+    d.save_as("/hatch.campaign").unwrap();
+    let (d2, _report) = Document::<MapAndTerritory>::open(store, "/hatch.campaign").unwrap();
+    assert_eq!(excluded(&d2), [(0, 0), (3, -4)]);
+    assert_eq!(
+        d2.tree()
+            .at(HATCH)
+            .unwrap()
+            .resolve("source")
+            .unwrap()
+            .type_name(),
+        "freeform"
+    );
+}

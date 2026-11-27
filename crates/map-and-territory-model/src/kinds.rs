@@ -817,6 +817,14 @@ pub fn declare(k: &mut Kinds) {
             .described("Density", "How close the marks sit; 1 is the terrain's own spacing, 2 is twice as many.")
             .float("variation", 0.0..=1.0, 0.35)
             .described("Variation", "How much each line, cross or dot differs in shade from the next, as if inked one by one: 0 is every mark the same.")
+            .shaped(
+                super::hatch::EXCLUDED,
+                Shape::list(Shape::record([("q", Shape::Int), ("r", Shape::Int)])),
+            )
+            .described(
+                "Hexes taken out",
+                "Hexes the Erase tool took out of the hatching; Paint puts them back. Empty hatches every painted hex.",
+            )
             // the reference goes last: a `.described` after it would land on the value before
             .reference(super::hatch::SOURCE)
             .check(super::hatch::check),
