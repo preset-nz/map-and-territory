@@ -48,7 +48,7 @@ const SIZE = { w: 1000, h: 700 };
 const frame = (grid: Record<string, unknown>, zoom: number, pixelRatio: number): SceneFrame => ({
   size: SIZE,
   pixelRatio,
-  paper: { aspect: '16:10', color: '#fff' },
+  paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera: { x: 0, y: 0, zoom },
   layers: [
     {
@@ -70,7 +70,7 @@ function draw(grid: Record<string, unknown>, zoom: number, pixelRatio: number) {
 }
 
 describe('hex grid line widths', () => {
-  const fit = paperView(SIZE, '16:10').fit;
+  const fit = paperView(SIZE, { w: 1200, h: 750 }).fit;
 
   it('draws a 1 px line 1 paper px wide at pixel ratio 2, not 1 / 2', () => {
     const [s] = draw({ lineWidth: 1 }, 1, 2);

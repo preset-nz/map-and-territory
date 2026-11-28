@@ -7,8 +7,8 @@ export interface Camera {
 }
 
 export interface PaperSpec {
-  /** `square` or `W:H`, orientation applied (`PaperAspect`). */
-  aspect: string;
+  /** The paper in paper px, from the projection (Rust's `print::paper_size`). */
+  size: { w: number; h: number };
   color: string;
 }
 

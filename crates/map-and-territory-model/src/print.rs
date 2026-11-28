@@ -506,11 +506,33 @@ pub(super) fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
     }
 }
 
-/// The drawn shape as the window's paper takes it: `square`, or `W:H` with the way up applied.
-pub fn drawn_aspect(paper: Option<&Node<'_>>) -> String {
-    match drawn(paper) {
-        (1, 1) => "square".into(),
-        (w, h) => format!("{w}:{h}"),
+/// The paper's long side in paper px. Paper space is this, whatever the window: the screen and
+/// the export scale it, they never crop it.
+pub const PAPER_LONG_SIDE: f64 = 1200.0;
+
+/// A map's paper in paper px.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct PaperSize {
+    pub w: f64,
+    pub h: f64,
+}
+
+/// A map's paper in paper px, from its drawn shape alone: [`PAPER_LONG_SIDE`] on the long side.
+/// The one place it is worked out: the window reads it from the projection (`derived.rs`) and
+/// the hex noise tiles it.
+pub fn paper_size(paper: Option<&Node<'_>>) -> PaperSize {
+    let (aw, ah) = drawn(paper);
+    let (aw, ah) = (f64::from(aw), f64::from(ah));
+    if aw >= ah {
+        PaperSize {
+            w: PAPER_LONG_SIDE,
+            h: (PAPER_LONG_SIDE * ah) / aw,
+        }
+    } else {
+        PaperSize {
+            w: (PAPER_LONG_SIDE * aw) / ah,
+            h: PAPER_LONG_SIDE,
+        }
     }
 }
 

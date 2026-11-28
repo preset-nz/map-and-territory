@@ -1,7 +1,7 @@
 import { getLayerType } from '@/layers/registry';
 import type { RenderEnv } from '@/layers/types';
 import { layerComposite } from '@/render/composite';
-import { type PaperAspect, paperView, visiblePaper } from '@/render/geometry';
+import { paperView, visiblePaper } from '@/render/geometry';
 import { gridEnv } from '@/render/grid-env';
 import { PrefixPlanner } from '@/render/prefixCache';
 import type { RenderBackend, SceneFrame } from '@/render/types';
@@ -99,7 +99,7 @@ export class Canvas2DBackend implements RenderBackend {
     // Now draw in CSS pixels by applying dpr transform
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const view = paperView({ w: cw, h: ch }, frame.paper.aspect as PaperAspect);
+    const view = paperView({ w: cw, h: ch }, frame.paper.size);
     const paperRect = view.rect;
     if (view.fit <= 0) return;
     const zoom = frame.camera.zoom || 1;

@@ -19,10 +19,6 @@ use super::kinds::BASE_TYPES;
 use super::palette::TerrainState;
 use super::print;
 
-/// The paper's long side in paper px: the tiling covers the paper at this size. The webview's
-/// `paperSize` (`src/render/geometry.ts`) draws at the same one.
-pub const PAPER_LONG_SIDE: f64 = 1200.0;
-
 /// The tiling reaches this many hexes past the paper's edge (`hexTiles` default).
 const PADDING: i32 = 2;
 
@@ -125,14 +121,8 @@ pub fn inputs_of(layer: &Node<'_>, map: &Node<'_>) -> Inputs {
         .order("layers")
         .into_iter()
         .find(|n| n.type_name() == "hexgrid");
-    let (aw, ah) = print::drawn(print::paper_of(map).as_ref());
-    let (aw, ah) = (f64::from(aw), f64::from(ah));
-    // the same operations, in the same order, as `paperSize`
-    let paper = if aw >= ah {
-        (PAPER_LONG_SIDE, (PAPER_LONG_SIDE * ah) / aw)
-    } else {
-        ((PAPER_LONG_SIDE * aw) / ah, PAPER_LONG_SIDE)
-    };
+    let size = print::paper_size(print::paper_of(map).as_ref());
+    let paper = (size.w, size.h);
     Inputs {
         seed: match layer.value("seed") {
             Some(Value::Text(t)) => t,

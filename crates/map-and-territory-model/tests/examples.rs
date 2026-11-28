@@ -69,8 +69,8 @@ fn ex(
     }
 }
 
-/// A map's paper in paper px: 16:10 on a 1200 px long side (`paperSize`, `src/render/geometry.ts`).
-const PAPER_H: f64 = 750.0;
+/// A map's paper in paper px: 16:10 on a 1200 px long side (`print::paper_size`).
+const PAPER_H: f64 = map_and_territory_model::print::PAPER_LONG_SIDE * 10.0 / 16.0;
 /// One period of the pointy grid at Hex size 40: two rows of 1.5 × 40 px.
 const GRID_PERIOD: f64 = 120.0;
 

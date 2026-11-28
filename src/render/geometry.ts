@@ -1,9 +1,3 @@
-/**
- * The paper's shape: `square`, or width to height as `W:H` (`16:10`, and `10:16` for the same
- * paper standing up). The frame projection turns the paper's aspect and orientation into it.
- */
-export type PaperAspect = string;
-
 export interface PaperRect {
   x: number;
   y: number;
@@ -13,22 +7,13 @@ export interface PaperRect {
 
 export interface ComputePaperRectInput {
   canvasSize: { w: number; h: number };
-  paper: { aspect: PaperAspect };
+  paper: { size: { w: number; h: number } };
   padding?: { x?: number; y?: number };
 }
 
 const MIN_PADDING_X = 12;
 const MIN_PADDING_Y = 12;
 const HORIZONTAL_PADDING_RATIO = 0.05; // mirror historical behavior (5% of canvas width)
-
-export function resolveAspectRatio(aspect: PaperAspect): {
-  aw: number;
-  ah: number;
-} {
-  if (aspect === 'square') return { aw: 1, ah: 1 };
-  const [aw, ah] = aspect.split(':').map(Number);
-  return aw > 0 && ah > 0 ? { aw, ah } : { aw: 16, ah: 10 };
-}
 
 /**
  * Computes the drawable paper rectangle, preserving aspect ratio with consistent padding.
@@ -47,7 +32,7 @@ export function computePaperRect({ canvasSize, paper, padding }: ComputePaperRec
   const availW = Math.max(0, canvasW - paddingX * 2);
   const availH = Math.max(0, canvasH - paddingY * 2);
 
-  const { aw, ah } = resolveAspectRatio(paper.aspect);
+  const { w: aw, h: ah } = paper.size;
   let paperW = availW;
   let paperH = availH > 0 ? (paperW * ah) / aw : 0;
   if (paperH > availH) {
@@ -61,20 +46,6 @@ export function computePaperRect({ canvasSize, paper, padding }: ComputePaperRec
   return { x: offsetX, y: offsetY, w: paperW, h: paperH };
 }
 
-/** The paper's long side in paper px (epic 07 story 6). */
-export const PAPER_LONG_SIDE = 1200;
-
-/**
- * A map's paper in paper px, from its aspect alone: 1200 on the long side. Paper space is
- * this, whatever the window: the screen and the export scale it, they never crop it.
- */
-export function paperSize(aspect: PaperAspect): { w: number; h: number } {
-  const { aw, ah } = resolveAspectRatio(aspect);
-  return aw >= ah
-    ? { w: PAPER_LONG_SIDE, h: (PAPER_LONG_SIDE * ah) / aw }
-    : { w: (PAPER_LONG_SIDE * aw) / ah, h: PAPER_LONG_SIDE };
-}
-
 export interface PaperView {
   /** Where the paper sits in the canvas, in CSS px. */
   rect: PaperRect;
@@ -85,12 +56,14 @@ export interface PaperView {
 }
 
 /**
- * The paper as a canvas shows it: its screen rect and the one scale from paper px into it.
+ * The paper as a canvas shows it, `size` being the map's paper in paper px (the projection's): its screen rect and the one scale from paper px into it.
  * The backend, the camera's inputs, pointer-to-hex and the tools all go through this.
  */
-export function paperView(canvasSize: { w: number; h: number }, aspect: PaperAspect): PaperView {
-  const rect = computePaperRect({ canvasSize, paper: { aspect } });
-  const size = paperSize(aspect);
+export function paperView(
+  canvasSize: { w: number; h: number },
+  size: { w: number; h: number },
+): PaperView {
+  const rect = computePaperRect({ canvasSize, paper: { size } });
   const fit = rect.w > 0 && rect.h > 0 ? rect.w / size.w : 0;
   return { rect, size, fit };
 }
@@ -119,7 +92,5 @@ export function viewToFitted(view: PaperView, x: number, y: number): { x: number
 
 export const PaperGeometry = {
   computePaperRect,
-  paperSize,
   paperView,
-  resolveAspectRatio,
 } as const;

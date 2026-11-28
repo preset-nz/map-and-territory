@@ -7,7 +7,7 @@ const states = [0, 1, 2, 3].map((n) => ({ file: `f${n}.png` }));
 const frame = (over: Partial<SceneFrame> = {}, layers = states): SceneFrame => ({
   size: { w: 10, h: 10 },
   pixelRatio: 1,
-  paper: { aspect: '16:10', color: '#fff' },
+  paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera: { x: 0, y: 0, zoom: 1 },
   layers: layers.map((state, i) => ({ id: `l${i}`, type: 'image', visible: true, state })),
   ...over,

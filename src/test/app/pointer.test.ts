@@ -11,7 +11,7 @@ const frame = (
 ): SceneFrame => ({
   size: canvas,
   pixelRatio: 1,
-  paper: { aspect: '16:10', color: '#fff' },
+  paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera,
   layers: [
     { id: 'p', type: 'paper', visible: true, state: {} },
@@ -23,7 +23,7 @@ describe('pointer to hex', () => {
   for (const orientation of ['pointy', 'flat'] as const) {
     it(`finds the hex under the pointer, ${orientation}`, () => {
       const f = frame(orientation);
-      const { rect, size, fit } = paperView(f.size, '16:10');
+      const { rect, size, fit } = paperView(f.size, { w: 1200, h: 750 });
       const layout = { size: 24, orientation, origin: { x: size.w / 2, y: size.h / 2 } };
       for (const h of [
         { q: 0, r: 0 },
@@ -42,7 +42,7 @@ describe('pointer to hex', () => {
     const point = { x: 812, y: 211 }; // paper px
     const hexAt = (canvas: { w: number; h: number }, camera = { x: 0, y: 0, zoom: 1 }) => {
       const f = frame('pointy', 24, canvas, camera);
-      const { rect, fit } = paperView(canvas, '16:10');
+      const { rect, fit } = paperView(canvas, { w: 1200, h: 750 });
       // where the renderer draws the paper point: (p - camera) * zoom * fit, from the corner
       const k = fit * camera.zoom;
       const hit = hitTest(f, rect.x + (point.x - camera.x) * k, rect.y + (point.y - camera.y) * k);
@@ -51,8 +51,8 @@ describe('pointer to hex', () => {
       return hit?.hex;
     };
     const small = hexAt({ w: 700, h: 500 });
-    expect(paperView({ w: 700, h: 500 }, '16:10').fit).toBeLessThan(1);
-    expect(paperView({ w: 2400, h: 1600 }, '16:10').fit).toBeGreaterThan(1);
+    expect(paperView({ w: 700, h: 500 }, { w: 1200, h: 750 }).fit).toBeLessThan(1);
+    expect(paperView({ w: 2400, h: 1600 }, { w: 1200, h: 750 }).fit).toBeGreaterThan(1);
     expect(small).not.toBeNull();
     expect(hexAt({ w: 2400, h: 1600 })).toEqual(small);
     expect(hexAt({ w: 700, h: 500 }, { x: 500, y: 100, zoom: 2 })).toEqual(small);

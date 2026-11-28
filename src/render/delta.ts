@@ -7,7 +7,8 @@ import { layerKey, slotOf } from './keys';
 import type { Camera, PaperSpec, SceneFrame, SceneLayer, WireFrame, WireLayer } from './types';
 
 const sameCamera = (a: Camera, b: Camera) => a.x === b.x && a.y === b.y && a.zoom === b.zoom;
-const samePaper = (a: PaperSpec, b: PaperSpec) => a.aspect === b.aspect && a.color === b.color;
+const samePaper = (a: PaperSpec, b: PaperSpec) =>
+  a.size.w === b.size.w && a.size.h === b.size.h && a.color === b.color;
 
 export interface DeltaEncoder {
   /** The wire frame for `frame`, or null when it would draw what the last one drew. */

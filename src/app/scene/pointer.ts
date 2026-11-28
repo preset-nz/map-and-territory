@@ -3,7 +3,7 @@
 // camera (epic 04) are undone first.
 import { fromPoint } from '@/lib/hex/layout';
 import type { Orientation } from '@/lib/hex/types';
-import { type PaperAspect, paperView, viewToFitted } from '@/render/geometry';
+import { paperView, viewToFitted } from '@/render/geometry';
 import type { SceneFrame } from '@/render/types';
 import { toPaper } from '../view/camera';
 
@@ -26,7 +26,7 @@ export function gridOf(frame: SceneFrame): { size: number; orientation: Orientat
 
 /** Where a pointer at `(x, y)` in canvas pixels lands; null when it is off the paper. */
 export function hitTest(frame: SceneFrame, x: number, y: number): PointerHit | null {
-  const view = paperView(frame.size, frame.paper.aspect as PaperAspect);
+  const view = paperView(frame.size, frame.paper.size);
   const { rect, size } = view;
   if (view.fit <= 0) return null;
   if (x < rect.x || y < rect.y || x > rect.x + rect.w || y > rect.y + rect.h) return null;

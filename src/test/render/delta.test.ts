@@ -5,7 +5,7 @@ import type { SceneFrame } from '@/render/types';
 const frame = (over: Partial<SceneFrame> = {}): SceneFrame => ({
   size: { w: 100, h: 80 },
   pixelRatio: 2,
-  paper: { aspect: '16:10', color: '#fff' },
+  paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera: { x: 0, y: 0, zoom: 1 },
   layers: [
     { id: 'a', type: 'paper', visible: true, state: { color: '#fff', aspect: '16:10' } },

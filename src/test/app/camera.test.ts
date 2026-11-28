@@ -48,7 +48,7 @@ describe('the camera', () => {
 // epic 07 story 6: the camera is in paper px; view px are divided by the fit on the way in
 describe('the camera on a paper drawn at a fit other than 1', () => {
   // a 1000 px wide canvas: the 16:10 paper is 900 CSS px wide for its 1200 paper px
-  const view = paperView({ w: 1000, h: 700 }, '16:10');
+  const view = paperView({ w: 1000, h: 700 }, { w: 1200, h: 750 });
 
   it('is clamped to the paper size, not the screen rect', () => {
     expect(view.fit).toBeCloseTo(0.75);
@@ -79,7 +79,7 @@ describe('pointer to hex under a camera', () => {
   const frame = (camera: SceneFrame['camera']): SceneFrame => ({
     size: { w: 1000, h: 700 },
     pixelRatio: 1,
-    paper: { aspect: '16:10', color: '#fff' },
+    paper: { size: { w: 1200, h: 750 }, color: '#fff' },
     camera,
     layers: [
       { id: 'g', type: 'hexgrid', visible: true, state: { size: 24, orientation: 'pointy' } },
@@ -89,7 +89,7 @@ describe('pointer to hex under a camera', () => {
   it('finds the hex the renderer drew under the pointer', () => {
     const cam = { x: 120, y: 40, zoom: 2 };
     const f = frame(cam);
-    const { rect: p, size, fit } = paperView(f.size, '16:10');
+    const { rect: p, size, fit } = paperView(f.size, { w: 1200, h: 750 });
     const layout = {
       size: 24,
       orientation: 'pointy' as const,

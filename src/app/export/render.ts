@@ -1,7 +1,6 @@
 // The map at print size (epic 07 story 3): the active map drawn by the render worker into a
 // buffer as big as its rectangle on the page. Rust lays the page out (`export_sheet`, epic 33
 // story 3); this only draws to the size it gives.
-import { type PaperAspect, paperSize } from '@/render/geometry';
 import type { SceneFrame } from '@/render/types';
 import { MAPS_PATH, type RowSource } from '../scene/frame';
 
@@ -104,7 +103,7 @@ export function exportFrame(frame: SceneFrame): {
 } {
   return {
     frame: { ...frame, camera: { x: 0, y: 0, zoom: 1 } },
-    logical: paperSize(frame.paper.aspect as PaperAspect),
+    logical: frame.paper.size,
   };
 }
 

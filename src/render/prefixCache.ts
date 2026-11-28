@@ -41,7 +41,8 @@ const sameGlobal = (a: Global, b: Global) =>
   a.size.w === b.size.w &&
   a.size.h === b.size.h &&
   a.pixelRatio === b.pixelRatio &&
-  a.paper.aspect === b.paper.aspect &&
+  a.paper.size.w === b.paper.size.w &&
+  a.paper.size.h === b.paper.size.h &&
   a.paper.color === b.paper.color &&
   a.camera.x === b.camera.x &&
   a.camera.y === b.camera.y &&

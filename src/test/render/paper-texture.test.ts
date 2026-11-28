@@ -96,7 +96,7 @@ describe('paper texture', () => {
     const frame: SceneFrame = {
       size: { w: 1, h: 1 },
       pixelRatio: 1,
-      paper: { aspect: '16:10', color: '#fff' },
+      paper: { size: { w: 1200, h: 750 }, color: '#fff' },
       camera: { x: 0, y: 0, zoom: 1 },
       layers: [{ id: 'p', type: 'paper', visible: true, state: { texture: '/img/scan.png' } }],
     };

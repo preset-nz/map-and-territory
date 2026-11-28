@@ -11,7 +11,7 @@ export interface RenderEnv {
    * export. What a line one device pixel wide (a hairline) is divided by.
    */
   deviceScale: number;
-  /** The paper in paper px (epic 07 story 6): what adapters draw in, from its aspect alone. */
+  /** The paper in paper px (epic 07 story 6): what adapters draw in, from the projection. */
   size: { w: number; h: number };
   /** Where the paper sits in the canvas, in CSS px; no adapter reads it. */
   paperRect: { x: number; y: number; w: number; h: number };

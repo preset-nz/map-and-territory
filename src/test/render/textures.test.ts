@@ -5,7 +5,7 @@ import type { SceneFrame } from '@/render/types';
 const frame = (...textures: (string | undefined)[]): SceneFrame => ({
   size: { w: 1, h: 1 },
   pixelRatio: 1,
-  paper: { aspect: '16:10', color: '#fff' },
+  paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera: { x: 0, y: 0, zoom: 1 },
   layers: textures.map((texture, i) => ({
     id: `l${i}`,

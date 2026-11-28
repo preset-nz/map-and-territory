@@ -128,19 +128,24 @@ fn it_is_mirrored_as_json_by_id_and_changes_with_the_tree() {
 }
 
 #[test]
-fn a_maps_drawn_aspect_is_its_paper_turned_by_its_orientation() {
+fn a_maps_paper_is_its_drawn_shape_on_a_long_side_of_1200() {
     let mut d = doc();
     let id = d.tree().at(MAP).unwrap().id().to_string();
-    let aspect = |d: &Doc| Derived::of(d.tree()).aspects.get(&id).cloned();
-    assert_eq!(aspect(&d).as_deref(), Some("16:10"));
+    let size = |d: &Doc| {
+        let p = Derived::of(d.tree()).papers[&id];
+        (p.w, p.h)
+    };
+    assert_eq!(size(&d), (1200.0, 750.0));
     let paper = format!("{MAP}/paper");
     set(&mut d, &paper, "orientation", json!("portrait"));
-    assert_eq!(aspect(&d).as_deref(), Some("10:16"));
+    assert_eq!(size(&d), (750.0, 1200.0));
     set(&mut d, &paper, "aspect", json!("16:9"));
-    assert_eq!(aspect(&d).as_deref(), Some("9:16"));
+    assert_eq!(size(&d), (675.0, 1200.0));
+    set(&mut d, &paper, "aspect", json!("4:3"));
+    assert_eq!(size(&d), (900.0, 1200.0));
     set(&mut d, &paper, "aspect", json!("square"));
-    assert_eq!(aspect(&d).as_deref(), Some("square"));
+    assert_eq!(size(&d), (1200.0, 1200.0));
     // the mirrored projection carries it, as the window reads it
     let mirrored = MapAndTerritory::mirrored(&Derived::of(d.tree())).unwrap();
-    assert_eq!(mirrored["aspects"][&id], json!("square"));
+    assert_eq!(mirrored["papers"][&id], json!({ "w": 1200.0, "h": 1200.0 }));
 }

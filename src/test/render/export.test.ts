@@ -103,7 +103,7 @@ const LOGICAL = { w: 400, h: 250 };
 const frame = (over: Partial<SceneFrame> = {}): SceneFrame => ({
   size: { w: 900, h: 700 },
   pixelRatio: 2,
-  paper: { aspect: '16:10', color: '#fff' },
+  paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera: { x: 120, y: 40, zoom: 3 },
   layers: [
     { id: 'paper', type: 'paper', visible: true, state: { color: '#f4ecd8', aspect: '16:10' } },
@@ -200,7 +200,9 @@ describe('export independent of the window', () => {
     const b = exportFrame(inWindow({ w: 2200, h: 1300 }, 1));
     expect(a.logical).toEqual({ w: 1200, h: 750 });
     expect(b.logical).toEqual(a.logical);
-    expect(exportFrame(frame({ paper: { aspect: 'square', color: '#fff' } })).logical).toEqual({
+    expect(
+      exportFrame(frame({ paper: { size: { w: 1200, h: 1200 }, color: '#fff' } })).logical,
+    ).toEqual({
       w: 1200,
       h: 1200,
     });

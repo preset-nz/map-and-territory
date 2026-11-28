@@ -1,6 +1,6 @@
 import { useMirror } from '@preset.nz/pom';
 import { useEffect, useRef } from 'react';
-import { type PaperAspect, paperView } from '@/render/geometry';
+import { paperView } from '@/render/geometry';
 import RenderService from '@/render/service';
 import type { SceneFrame } from '@/render/types';
 import { exportFrame, type MapExporter, mapExporter, setMapExporter } from './export/render';
@@ -70,8 +70,8 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
         preview: outlineDraft.get(),
         camera: camera.get(),
       });
-      // the camera is clamped to the paper, in paper px: its size follows the aspect alone
-      camera.setPaper(paperView(size, lastFrame.paper.aspect as PaperAspect).size);
+      // the camera is clamped to the paper, in paper px: its size is the projection's
+      camera.setPaper(paperView(size, lastFrame.paper.size).size);
       textures.want(lastFrame);
       svc.render(lastFrame);
     };
@@ -127,7 +127,7 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
 
-    const viewOf = (f: SceneFrame) => paperView(f.size, f.paper.aspect as PaperAspect);
+    const viewOf = (f: SceneFrame) => paperView(f.size, f.paper.size);
     const pointer = (kind: PointerKind) => (e: PointerEvent) => {
       if (!lastFrame) return;
       const box = wrap.getBoundingClientRect();

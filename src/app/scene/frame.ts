@@ -37,12 +37,13 @@ export interface RowSource {
 
 /**
  * What the frame reads of the mirrored `Derived`, by node id: each location's number and each
- * map's drawn shape. The rules are Rust's (`locations::places`, `print::drawn_aspect`); the
+ * map's paper size. The rules are Rust's (`locations::places`, `print::paper_size`); the
  * frame only looks them up.
  */
 interface FrameProjection {
   numbers?: Record<string, number>;
-  aspects?: Record<string, string>;
+  /** Each map's paper in paper px. */
+  papers?: Record<string, { w: number; h: number }>;
   /** How each terrain hatches: palette node id, then terrain id (Rust's `hatch::styles`). */
   hatch?: HatchStyles;
   /** The hexes each Hex Noise layer covers, by layer id (Rust's `noise.rs`). */
@@ -66,7 +67,7 @@ export const MAPS_PATH = '/maps';
 const NO_CELLS: Record<string, Voxel> = {};
 
 const IDENTITY_CAMERA = { x: 0, y: 0, zoom: 1 };
-const DEFAULT_PAPER: PaperSpec = { aspect: '16:10', color: '#ffffff' };
+const DEFAULT_PAPER: PaperSpec = { size: { w: 1200, h: 750 }, color: '#ffffff' };
 const TERRAINS: TerrainCategory[] = ['water', 'plains', 'forest', 'hills', 'mountains'];
 
 /** What a title prints when neither it nor its map has a name (disco-03, Values). */
@@ -618,8 +619,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         }
         if (row.type === 'paper') {
           paper = {
-            // before the mirror has the projection, the default shape for one frame
-            aspect: derived.aspects?.[map.id] ?? DEFAULT_PAPER.aspect,
+            // before the mirror has the projection, the default paper for one frame
+            size: derived.papers?.[map.id] ?? DEFAULT_PAPER.size,
             color: (state.color as string) ?? DEFAULT_PAPER.color,
           };
         }

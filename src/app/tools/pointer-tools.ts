@@ -72,13 +72,13 @@ export function fillRegion(
 }
 
 import { toPoint } from '@/lib/hex/layout';
-import { type PaperAspect, paperView } from '@/render/geometry';
+import { paperView } from '@/render/geometry';
 
 /** A hex centre in canvas pixels at zoom 1, or null with no grid. */
 function hexCentre(frame: SceneFrame, q: number, r: number): { x: number; y: number } | null {
   const grid = gridOf(frame);
   if (!grid) return null;
-  const { rect, size, fit } = paperView(frame.size, frame.paper.aspect as PaperAspect);
+  const { rect, size, fit } = paperView(frame.size, frame.paper.size);
   const c = toPoint({ q, r }, { ...grid, origin: { x: size.w / 2, y: size.h / 2 } });
   // paper px to canvas px: the fit, from the paper's corner
   const x = rect.x + c.x * fit;
@@ -172,7 +172,7 @@ function outlineEvent(
 }
 
 function layoutOf(frame: SceneFrame, grid: NonNullable<ReturnType<typeof gridOf>>) {
-  const { size } = paperView(frame.size, frame.paper.aspect as PaperAspect);
+  const { size } = paperView(frame.size, frame.paper.size);
   return { ...grid, origin: { x: size.w / 2, y: size.h / 2 } };
 }
 

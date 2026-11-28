@@ -1,6 +1,6 @@
 //! What the window needs that Rust works out: the object model's projection, mirrored to the
 //! webview (rhizome epic 07). A rule written here is not written again in TypeScript: a
-//! location's number in its map's key, and the shape each map is drawn at.
+//! location's number in its map's key, and the paper size of each map.
 //!
 //! Rebuilt whole after every change: a campaign is small, and a patch could drift from the
 //! tree it came from. Ids are the strings the mirror's rows carry.
@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
+use super::print::PaperSize;
 use super::{locations, print};
 
 /// The campaign's derived values, by node id.
@@ -20,8 +21,8 @@ pub struct Derived {
     /// Each location's number in its map's key. A location in a layer that isn't numbered
     /// has none.
     pub numbers: BTreeMap<String, u32>,
-    /// Each map's drawn shape, `square` or `W:H` with its orientation applied.
-    pub aspects: BTreeMap<String, String>,
+    /// Each map's paper in paper px: its drawn shape on a fixed long side (`print::paper_size`).
+    pub papers: BTreeMap<String, PaperSize>,
     /// How each terrain hatches: palette node id, then terrain id (and the five base types).
     pub hatch: BTreeMap<String, BTreeMap<String, HatchStyle>>,
     /// The hexes each Hex Noise layer covers and their values, by layer node id, whatever its
@@ -54,9 +55,9 @@ impl Derived {
                 cells.terrain = noise::terrain_of(tree, &layer, &map);
                 out.noise.insert(id, cells);
             }
-            out.aspects.insert(
+            out.papers.insert(
                 map.id().to_string(),
-                print::drawn_aspect(print::paper_of(&map).as_ref()),
+                print::paper_size(print::paper_of(&map).as_ref()),
             );
             for placed in locations::places(&map) {
                 if let Some(n) = placed.number {
