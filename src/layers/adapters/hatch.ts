@@ -24,7 +24,7 @@ import { fnv1a } from '@/lib/fnv';
 import { getHatchKernel, type HatchKernel } from '@/lib/hatch-kernel';
 
 /** Variation's default, as Rust's kind gives it (`kinds.rs`). */
-const DEFAULT_VARIATION = 0.35;
+const DEFAULT_VARIATION = 0.5;
 
 /** The patterns the kernel draws. */
 export type HatchPattern = 'lines' | 'dashes' | 'stipple' | 'crosses';

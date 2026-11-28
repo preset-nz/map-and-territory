@@ -59,8 +59,8 @@ export interface RasterInput {
   shadeSeed?: number;
 }
 
-/** The most a mark's lightness strays at Variation 1, in OKLab L (about 0.12 of the range). */
-export const MAX_MARK_SHADE = 0.12;
+/** The most a mark's lightness strays at Variation 1, in OKLab L (0.3 of the range: at the default 0.5, a mark is up to 0.15 lighter or darker than the ink). */
+export const MAX_MARK_SHADE = 0.3;
 
 /** A mark's shade offset in [-1, 1]: a hash of its id and the layer's seed, and nothing else. */
 export function markOffset(mark: number, seed: number): number {

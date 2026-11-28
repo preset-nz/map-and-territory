@@ -157,7 +157,7 @@ fn values_default_and_stay_in_range() {
     let h = d.tree().at("/maps/map/hatch").unwrap();
     assert_eq!(h.value("inkShade"), Some(Value::Float(-0.2)));
     assert_eq!(h.value("density"), Some(Value::Float(1.0)));
-    assert_eq!(h.value("variation"), Some(Value::Float(0.35)));
+    assert_eq!(h.value("variation"), Some(Value::Float(0.5)));
     let set = |d: &mut Doc, key: &str, v: f64| {
         run(
             d,

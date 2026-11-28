@@ -815,7 +815,7 @@ pub fn declare(k: &mut Kinds) {
             .described("Ink shade", "How far the ink moves from the hex colour: negative is darker, positive lighter.")
             .float("density", 0.25..=4.0, 1.0)
             .described("Density", "How close the marks sit; 1 is the terrain's own spacing, 2 is twice as many.")
-            .float("variation", 0.0..=1.0, 0.35)
+            .float("variation", 0.0..=1.0, 0.5)
             .described("Variation", "How much each line, cross or dot differs in shade from the next, as if inked one by one: 0 is every mark the same.")
             .shaped(
                 super::hatch::EXCLUDED,
