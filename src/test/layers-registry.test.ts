@@ -18,7 +18,6 @@ describe('Layer Registry', () => {
     const paper: LayerType<{ color: string }> = {
       id: 'paper',
       title: 'Paper',
-      defaultState: { color: '#ffffff' },
       adapter: PaperAdapter,
     };
     const hex: LayerType<{
@@ -28,7 +27,6 @@ describe('Layer Registry', () => {
     }> = {
       id: 'hexgrid',
       title: 'Hex Grid',
-      defaultState: { size: 24, orientation: 'pointy', color: '#000000' },
       adapter: HexgridAdapter,
     };
 

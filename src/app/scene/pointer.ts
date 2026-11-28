@@ -4,6 +4,7 @@
 import { fromPoint } from '@/lib/hex/layout';
 import type { Orientation } from '@/lib/hex/types';
 import { paperView, viewToFitted } from '@/render/geometry';
+import { gridEnv } from '@/render/grid-env';
 import type { SceneFrame } from '@/render/types';
 import { toPaper } from '../view/camera';
 
@@ -15,13 +16,7 @@ export interface PointerHit {
 
 /** The grid a frame draws: its hexgrid layer's size and orientation. */
 export function gridOf(frame: SceneFrame): { size: number; orientation: Orientation } | null {
-  const grid = frame.layers.find((l) => l.type === 'hexgrid');
-  if (!grid) return null;
-  const s = grid.state as { size?: unknown; orientation?: unknown };
-  return {
-    size: Math.max(4, Number(s.size ?? 24)),
-    orientation: s.orientation === 'flat' ? 'flat' : 'pointy',
-  };
+  return gridEnv(frame) ?? null;
 }
 
 /** Where a pointer at `(x, y)` in canvas pixels lands; null when it is off the paper. */

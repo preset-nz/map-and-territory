@@ -4,13 +4,13 @@ import type { LayerAdapter } from '@/layers/types';
 export interface PaperState {
   color: string; // hex
   aspect: string;
-  orientation?: 'landscape' | 'portrait';
+  orientation: 'landscape' | 'portrait';
   /** The image's path as written (epic 21); the bitmap arrives through `env.textures`. */
   texture?: string;
   /** `normal` shows the image alone, `multiply` mixes it with the paper colour. */
-  textureBlend?: 'normal' | 'multiply';
-  textureFit?: 'cover' | 'contain' | 'repeat';
-  textureScale?: number;
+  textureBlend: 'normal' | 'multiply';
+  textureFit: 'cover' | 'contain' | 'repeat';
+  textureScale: number;
 }
 
 export const PaperAdapter: LayerAdapter<PaperState> = {
@@ -18,7 +18,7 @@ export const PaperAdapter: LayerAdapter<PaperState> = {
   drawMain(ctx, state, env) {
     const { w, h } = env.size;
     ctx.save();
-    ctx.fillStyle = state.color || '#ffffff';
+    ctx.fillStyle = state.color;
     ctx.fillRect(0, 0, w, h);
     // the image over the colour; a file that is missing or still loading draws just the colour
     const bitmap = state.texture ? (env.textures?.get(state.texture) ?? null) : null;
@@ -34,14 +34,13 @@ export const PaperAdapter: LayerAdapter<PaperState> = {
   },
   getInvalidationKey(state) {
     const scale = clampScale(state.textureScale).toFixed(3);
-    return `paper:${state.aspect}:${state.orientation ?? 'landscape'}:${state.color}:${state.texture ?? '-'}:${state.textureBlend ?? 'multiply'}:${state.textureFit ?? 'cover'}:${scale}`;
+    return `paper:${state.aspect}:${state.orientation}:${state.color}:${state.texture ?? '-'}:${state.textureBlend}:${state.textureFit}:${scale}`;
   },
 };
 
 export const PaperType = {
   id: 'paper',
   title: 'Paper',
-  defaultState: { color: '#ffffff', aspect: '16:10' },
   adapter: PaperAdapter,
   policy: { canDelete: false, canDuplicate: false, maxInstances: 1 },
 } as const;

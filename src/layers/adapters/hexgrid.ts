@@ -27,20 +27,20 @@ export interface HexgridState {
   orientation: HexOrientation; // 'pointy' | 'flat'
   color: string; // stroke color when not inheriting from palette
   usePaletteColor: boolean; // inherit color from active palette setting when true
-  alpha?: number;
-  lineWidth?: number; // paper px
-  hairline?: boolean; // the thinnest line the output draws: one device px, lineWidth ignored
-  lineStyle?: LineStyle; // missing is solid
-  dashLength?: number; // in line widths
-  gapLength?: number; // in line widths, the visible space between marks
-  seed?: string; // picks the misregistration direction and the corner jitter
-  misregistration?: number; // px the whole grid sits off the paper
-  cornerJitter?: number; // px, the most a corner moves
-  widthNoise?: number; // 0..1, how much the line swells and thins (solid lines only)
-  noiseScale?: number; // px, the length of one swell
-  joinCorners?: boolean; // edges meeting at a corner share its width; missing is on
-  inkNoise?: number; // 0..1, how uneven the ink density is (all line styles)
-  inkScale?: number; // px, the size of one patch of ink
+  alpha: number;
+  lineWidth: number; // paper px
+  hairline: boolean; // the thinnest line the output draws: one device px, lineWidth ignored
+  lineStyle: LineStyle;
+  dashLength: number; // in line widths
+  gapLength: number; // in line widths, the visible space between marks
+  seed: string; // picks the misregistration direction and the corner jitter
+  misregistration: number; // px the whole grid sits off the paper
+  cornerJitter: number; // px, the most a corner moves
+  widthNoise: number; // 0..1, how much the line swells and thins (solid lines only)
+  noiseScale: number; // px, the length of one swell
+  joinCorners: boolean; // edges meeting at a corner share its width
+  inkNoise: number; // 0..1, how uneven the ink density is (all line styles)
+  inkScale: number; // px, the size of one patch of ink
   origin?: { x: number; y: number }; // future use
 }
 
@@ -76,7 +76,7 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
   drawMain(ctx, state, env: RenderEnv) {
     const { w, h } = env.size;
     const { size, orientation, color, alpha, lineWidth, usePaletteColor } = state;
-    const style = state.lineStyle ?? 'solid';
+    const style = state.lineStyle;
     const r = Math.max(4, size || 16);
     const paletteStroke = env.palette?.grid.line || '#000000';
     const stroke = usePaletteColor
@@ -84,14 +84,14 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
       : color && color.length > 0
         ? color
         : paletteStroke;
-    const a = alpha ?? 0.25;
+    const a = alpha;
     const deviceScale = env.deviceScale || 1;
 
-    const inkNoise = Math.min(1, Math.max(0, state.inkNoise ?? 0));
+    const inkNoise = Math.min(1, Math.max(0, state.inkNoise));
     // 1 px is 1 paper px on every display (epic 07 story 6). A hairline is one device pixel at
     // any zoom, fit and pixel ratio; its dashes keep the rhythm of a 1 paper px line.
     const hairline = state.hairline === true;
-    const lineW = hairline ? 1 / deviceScale : Math.max(1, lineWidth ?? 1);
+    const lineW = hairline ? 1 / deviceScale : Math.max(1, lineWidth);
     const dashWidth = hairline ? 1 : lineW;
     const styleCtx = (c: CanvasRenderingContext2D, alpha: number) => {
       c.globalAlpha = alpha;
@@ -110,11 +110,11 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
     // Every edge once, as its own subpath, in one stroke: a dash pattern restarts at each
     // subpath, and a shared edge drawn from both sides would put two phases on top of each
     // other. Round caps close the corners that closed hex paths used to join.
-    const dash = state.dashLength ?? 4;
-    const gap = state.gapLength ?? 2;
-    const misregistration = Math.max(0, state.misregistration ?? 0);
-    const jitter = Math.max(0, state.cornerJitter ?? 0);
-    const seed = state.seed ?? 'grid';
+    const dash = state.dashLength;
+    const gap = state.gapLength;
+    const misregistration = Math.max(0, state.misregistration);
+    const jitter = Math.max(0, state.cornerJitter);
+    const seed = state.seed;
     const wobble: EdgeWobble | undefined =
       misregistration > 0 || jitter > 0
         ? {
@@ -126,7 +126,7 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
         : undefined;
 
     // a hairline has no width to vary
-    const widthNoise = hairline ? 0 : Math.min(1, Math.max(0, state.widthNoise ?? 0));
+    const widthNoise = hairline ? 0 : Math.min(1, Math.max(0, state.widthNoise));
 
     // The lines, in whatever ctx they go to: the layer's own, or the ink noise's scratch.
     const paintInk = (ctx: CanvasRenderingContext2D) => {
@@ -134,8 +134,8 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
       if (style === 'solid' && widthNoise > 0) {
         // Width varies along each edge, which a stroke can't do: each edge is a filled outline,
         // all in one path and one fill (nonzero, so overlaps at corners paint once).
-        const scale = Math.max(1, state.noiseScale ?? 24);
-        const join = state.joinCorners ?? true;
+        const scale = Math.max(1, state.noiseScale);
+        const join = state.joinCorners;
         const field = widthField(
           seed,
           widthNoise,
@@ -206,7 +206,7 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
       }
     };
 
-    const inkScale = Math.max(1, state.inkScale ?? 40);
+    const inkScale = Math.max(1, state.inkScale);
     const ink: InkParams = {
       seed,
       amount: inkNoise,
@@ -247,34 +247,13 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
   getInvalidationKey(state) {
     const s = state;
     const colorKey = s.usePaletteColor ? 'palette' : s.color;
-    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha ?? 0.25}:${s.lineWidth ?? 1}:${s.hairline ?? false}:${s.lineStyle ?? 'solid'}:${s.dashLength ?? 4}:${s.gapLength ?? 2}:${s.seed ?? 'grid'}:${s.misregistration ?? 0}:${s.cornerJitter ?? 0}:${s.widthNoise ?? 0}:${s.noiseScale ?? 24}:${s.joinCorners ?? true}:${s.inkNoise ?? 0}:${s.inkScale ?? 40}`;
+    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}`;
   },
 };
 
 export const HexgridType = {
   id: 'hexgrid',
   title: 'Hex Grid',
-  defaultState: {
-    size: 24,
-    orientation: 'pointy',
-    color: '#000000',
-    usePaletteColor: true,
-    alpha: 1,
-    lineWidth: 1,
-    hairline: false,
-    lineStyle: 'solid',
-    dashLength: 4,
-    gapLength: 2,
-    seed: 'grid',
-    misregistration: 0,
-    cornerJitter: 0,
-    widthNoise: 0,
-    noiseScale: 24,
-    joinCorners: true,
-    inkNoise: 0,
-    inkScale: 40,
-    origin: { x: 0, y: 0 },
-  },
   adapter: HexgridAdapter,
   policy: { canDelete: false, canDuplicate: false, maxInstances: 1 },
 } as const;

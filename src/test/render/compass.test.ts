@@ -95,6 +95,10 @@ const env: RenderEnv = {
 const base: CompassState = {
   style: 'cross',
   labels: 'cardinal',
+  labelN: '',
+  labelE: '',
+  labelS: '',
+  labelW: '',
   north: 0,
   // a 160 px disc with the points at three quarters: 120 px across, as on the examples page
   size: 160,
@@ -102,6 +106,7 @@ const base: CompassState = {
   anchor: 'top-right',
   inset: 24,
   backing: true,
+  ring: true,
   face: 'condensed',
   hand: 'clean',
   seed: 'c1',

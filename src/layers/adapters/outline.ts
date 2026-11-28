@@ -71,10 +71,10 @@ export const OutlineAdapter: LayerAdapter<OutlineState> = {
     const layout = buildLayout(env);
     ctx.save();
     ctx.strokeStyle = state.strokeColor || '#ffffff';
-    ctx.lineWidth = Math.max(0.5, Number(state.strokeWidth ?? 4));
+    ctx.lineWidth = Math.max(0.5, state.strokeWidth);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    applyPattern(ctx, state.strokePattern ?? 'solid');
+    applyPattern(ctx, state.strokePattern);
 
     for (const path of state.paths) {
       if (path.corners.length < 2) continue;
@@ -83,10 +83,10 @@ export const OutlineAdapter: LayerAdapter<OutlineState> = {
       const start = jitterPoint(
         firstPoint,
         path.corners[0]!,
-        Math.max(0, Math.min(1, state.roughness ?? 0)) * (layout.size * 0.2),
+        Math.max(0, Math.min(1, state.roughness)) * (layout.size * 0.2),
       );
       ctx.moveTo(start.x, start.y);
-      drawWithRoughness(ctx, path.corners, layout, state.roughness ?? 0);
+      drawWithRoughness(ctx, path.corners, layout, state.roughness);
       if (path.closed) ctx.closePath();
       ctx.stroke();
     }
@@ -102,15 +102,15 @@ export const OutlineAdapter: LayerAdapter<OutlineState> = {
         ctx.beginPath();
         ctx.setLineDash([6, 6]);
         ctx.strokeStyle = state.strokeColor || '#ffffff';
-        ctx.lineWidth = Math.max(0.5, Number(state.strokeWidth ?? 4));
+        ctx.lineWidth = Math.max(0.5, state.strokeWidth);
         const previewCorners = [lastCorner, ...steps];
         const startPreview = jitterPoint(
           cornerPoint(lastCorner, layout),
           lastCorner,
-          Math.max(0, Math.min(1, state.roughness ?? 0)) * (layout.size * 0.2),
+          Math.max(0, Math.min(1, state.roughness)) * (layout.size * 0.2),
         );
         ctx.moveTo(startPreview.x, startPreview.y);
-        drawWithRoughness(ctx, previewCorners, layout, state.roughness ?? 0, false);
+        drawWithRoughness(ctx, previewCorners, layout, state.roughness, false);
         ctx.stroke();
         ctx.restore();
       }
@@ -123,23 +123,13 @@ export const OutlineAdapter: LayerAdapter<OutlineState> = {
     const hover = state.hoverCorner
       ? `${state.hoverCorner.hex.q},${state.hoverCorner.hex.r},${state.hoverCorner.corner}`
       : '-';
-    return `outline:${state.paths.length}:${state.opacity}:${state.strokeColor}:${state.strokeWidth}:${state.strokePattern ?? 'solid'}:${state.roughness ?? 0}:${fragments}:${state.activePathId ?? '-'}:${hover}`;
+    return `outline:${state.paths.length}:${state.opacity}:${state.strokeColor}:${state.strokeWidth}:${state.strokePattern}:${state.roughness}:${fragments}:${state.activePathId ?? '-'}:${hover}`;
   },
 };
 
 export const OutlineType = {
   id: 'outline',
   title: 'Hex Outlines',
-  defaultState: {
-    paths: [],
-    activePathId: null,
-    opacity: 1,
-    strokeColor: '#f8f5e5',
-    strokeWidth: 4,
-    hoverCorner: null,
-    strokePattern: 'solid',
-    roughness: 0,
-  } satisfies OutlineState,
   adapter: OutlineAdapter,
   policy: { canDelete: true, canDuplicate: true },
 } as const;

@@ -187,42 +187,6 @@ export function floodFill(config: FloodFillConfig): FloodFillResult {
 }
 
 /**
- * Utility to create paper bounds from aspect ratio and size
- */
-export function createPaperBounds(
-  aspect: 'square' | '4:3' | '16:10',
-  hexRadius: number = 50,
-): PaperBounds {
-  // Rough hex grid size calculations based on aspect ratio
-  let width: number, height: number;
-
-  switch (aspect) {
-    case 'square':
-      width = height = 2 * hexRadius;
-      break;
-    case '4:3':
-      width = 2.4 * hexRadius;
-      height = 1.8 * hexRadius;
-      break;
-    case '16:10':
-      width = 3.2 * hexRadius;
-      height = 2.0 * hexRadius;
-      break;
-  }
-
-  // Convert to hex coordinate bounds (rough approximation)
-  const halfWidth = Math.floor(width / 2);
-  const halfHeight = Math.floor(height / 2);
-
-  return {
-    minQ: -halfWidth,
-    maxQ: halfWidth,
-    minR: -halfHeight,
-    maxR: halfHeight,
-  };
-}
-
-/**
  * Type guard for FloodFillConfig validation
  */
 export function isValidFloodFillConfig(config: unknown): config is FloodFillConfig {

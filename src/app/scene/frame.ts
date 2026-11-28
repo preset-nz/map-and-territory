@@ -67,7 +67,6 @@ export const MAPS_PATH = '/maps';
 const NO_CELLS: Record<string, Voxel> = {};
 
 const IDENTITY_CAMERA = { x: 0, y: 0, zoom: 1 };
-const DEFAULT_PAPER: PaperSpec = { size: { w: 1200, h: 750 }, color: '#ffffff' };
 const TERRAINS: TerrainCategory[] = ['water', 'plains', 'forest', 'hills', 'mountains'];
 
 /** What a title prints when neither it nor its map has a name (disco-03, Values). */
@@ -123,7 +122,7 @@ const COMPASS_WORDS = ['labelN', 'labelE', 'labelS', 'labelW'] as const;
  */
 export function resolveCompassLabels(values: Record<string, unknown>): string[] {
   const set = COMPASS_SETS[String(values.labels)] ?? COMPASS_SETS['north-only'];
-  const oneWay = ONE_WAY.has(String(values.style ?? 'mark'));
+  const oneWay = ONE_WAY.has(String(values.style));
   return COMPASS_WORDS.map((key, i) => {
     if (set[i] === '' || (oneWay && i > 0)) return '';
     const own = values[key];
@@ -196,13 +195,18 @@ export interface BuildOptions {
 }
 
 export interface FrameBuilder {
+  /**
+   * The frame to draw, or null while there is nothing to draw it on: no map, or no paper yet.
+   * The paper's size is Rust's (the projection's), mirrored in the same commit as the rows, so
+   * no frame is built before it arrives and the canvas stays as it is cleared.
+   */
   build(
     rows: RowSource,
     mapId: string | null,
     size: { w: number; h: number },
     pixelRatio: number,
     options?: BuildOptions,
-  ): SceneFrame;
+  ): SceneFrame | null;
 }
 
 interface StoredPath {
@@ -553,7 +557,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         number: numbers?.[c.id] ?? null,
         marker: own === 'number' || own === 'dot' || own === 'none' ? own : layerMarker,
         hidden: v.hidden === true,
-        size: typeof v.size === 'number' ? v.size : 1,
+        size: v.size as number,
       };
     });
     const state = { ...base, locations, face, ink, paper };
@@ -565,10 +569,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     build(rows, mapId, size, pixelRatio, options = {}) {
       const { preview, camera = IDENTITY_CAMERA, print = false } = options;
       const map = mapId ? rows.node(mapId) : undefined;
-      if (!map) {
-        return { size, pixelRatio, paper: DEFAULT_PAPER, camera, layers: [] };
-      }
-      let paper = DEFAULT_PAPER;
+      if (!map) return null;
       const layers: SceneLayer[] = [];
       const palette = resolvePalette(rows, map);
       // locations print in the grid's ink on the paper's colour, which come later in `layers`
@@ -576,10 +577,11 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const gridRow = order.map((id) => rows.node(id)).find((r) => r?.type === 'hexgrid');
       const paperRow = order.map((id) => rows.node(id)).find((r) => r?.type === 'paper');
       const ink = gridInk(gridRow ? stateOf(gridRow) : undefined, palette);
-      const paperColour =
-        (paperRow ? (stateOf(paperRow).color as string | undefined) : undefined) ??
-        DEFAULT_PAPER.color;
       const derived = projectionOf(rows);
+      const paperSize = derived.papers?.[map.id];
+      if (!paperRow || !paperSize) return null;
+      const paper: PaperSpec = { size: paperSize, color: stateOf(paperRow).color as string };
+      const paperColour = paper.color;
       // the second entry of each layer whose kind declares `drawOverGrid` (epic 28)
       const overGrid: SceneLayer[] = [];
       for (const id of order) {
@@ -615,13 +617,6 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
             ...state,
             activePathId: open && !open.closed ? open.id : null,
             hoverCorner: preview.hover,
-          };
-        }
-        if (row.type === 'paper') {
-          paper = {
-            // before the mirror has the projection, the default paper for one frame
-            size: derived.papers?.[map.id] ?? DEFAULT_PAPER.size,
-            color: (state.color as string) ?? DEFAULT_PAPER.color,
           };
         }
         const entry: SceneLayer = { id, type: row.type, visible: state.visible !== false, state };

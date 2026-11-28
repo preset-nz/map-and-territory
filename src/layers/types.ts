@@ -54,9 +54,6 @@ export interface LayerAdapter<State = unknown> {
   // Invalidation key — used by host to detect visual-impacting changes
   // Required: adapters must return a stable string that changes only when visuals change.
   getInvalidationKey: (state: State) => string;
-  // Optional (de)serialization
-  serialize?: (state: State) => unknown;
-  deserialize?: (raw: unknown) => State;
 }
 
 export interface LayerPolicy {
@@ -68,7 +65,6 @@ export interface LayerPolicy {
 export interface LayerType<State = unknown> {
   id: LayerTypeId;
   title: string;
-  defaultState: State;
   adapter: LayerAdapter<State>;
   policy?: LayerPolicy;
 }

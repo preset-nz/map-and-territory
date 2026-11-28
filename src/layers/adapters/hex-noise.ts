@@ -29,9 +29,9 @@ export interface HexNoiseState {
   gamma: number; // >0 contrast curve
   min: number; // 0..1 lower threshold (transparent below)
   max: number; // 0..1 upper threshold (transparent above)
-  mode?: 'shape' | 'paint';
+  mode: 'shape' | 'paint';
   /** The setting terrain painted in paint mode; empty paints the setting's first. */
-  terrain?: string;
+  terrain: string;
   /** Absent until the mirror has the projection: nothing is drawn for that frame. */
   cells?: NoiseCells;
 }
@@ -44,8 +44,8 @@ export const HexNoiseAdapter: LayerAdapter<HexNoiseState> = {
     const cells = state.cells;
     if (!cells) return;
     // the grey is the drawing's (a hatch reads the value, not the grey)
-    const intensity = Math.max(0, Math.min(1, Number(state.intensity ?? 1)));
-    const mode = (state.mode as 'shape' | 'paint' | undefined) ?? 'shape';
+    const intensity = Math.max(0, Math.min(1, state.intensity));
+    const mode = state.mode;
     // Paint mode: the terrain's colour from the setting
     const fill = mode === 'paint' ? resolveTerrainFill(env.palette, state.terrain) : '';
 
@@ -69,40 +69,13 @@ export const HexNoiseAdapter: LayerAdapter<HexNoiseState> = {
     }
   },
   getInvalidationKey(state) {
-    return `hexnoise:${state.mode ?? ''}:${state.terrain ?? ''}:${state.seed ?? ''}:${state.frequency ?? ''}:${state.offsetX ?? ''}:${state.offsetY ?? ''}:${state.intensity ?? ''}:${state.gamma ?? ''}:${state.min ?? ''}:${state.max ?? ''}:${state.cells?.key ?? ''}`;
-  },
-  deserialize(raw) {
-    const base = typeof raw === 'object' && raw ? (raw as Partial<HexNoiseState>) : {};
-    return {
-      seed: base.seed ?? 'seed',
-      frequency: base.frequency ?? 0.15,
-      offsetX: base.offsetX ?? 0,
-      offsetY: base.offsetY ?? 0,
-      intensity: base.intensity ?? 1,
-      gamma: base.gamma ?? 1,
-      min: base.min ?? 0,
-      max: base.max ?? 1,
-      mode: base.mode ?? 'shape',
-      terrain: base.terrain ?? '',
-    };
+    return `hexnoise:${state.mode}:${state.terrain}:${state.seed}:${state.frequency}:${state.offsetX}:${state.offsetY}:${state.intensity}:${state.gamma}:${state.min}:${state.max}:${state.cells?.key ?? ''}`;
   },
 };
 
 export const HexNoiseType = {
   id: 'hex-noise',
   title: 'Hex Noise',
-  defaultState: {
-    seed: 'seed',
-    frequency: 0.15,
-    offsetX: 0,
-    offsetY: 0,
-    intensity: 1,
-    gamma: 1,
-    min: 0,
-    max: 1,
-    mode: 'shape',
-    terrain: '',
-  },
   adapter: HexNoiseAdapter,
   policy: { canDelete: true, canDuplicate: true },
 } as const;

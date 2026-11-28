@@ -47,11 +47,7 @@ describe('gridEnv', () => {
     expect(env).toEqual({ size: 24, orientation: 'flat' });
   });
 
-  it('defaults to 16 px pointy and never goes under 4 px', () => {
-    expect(gridEnv(frame([{ id: 'g', type: 'hexgrid', visible: true, state: {} }]))).toEqual({
-      size: 16,
-      orientation: 'pointy',
-    });
+  it('never goes under 4 px', () => {
     expect(
       gridEnv(frame([{ id: 'g', type: 'hexgrid', visible: true, state: { size: 1 } }]))?.size,
     ).toBe(4);

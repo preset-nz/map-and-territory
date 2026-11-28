@@ -50,31 +50,31 @@ export type Anchor =
   | 'bottom-right';
 
 export interface TitleState {
-  title?: string;
-  subtitle?: string;
-  credit?: string;
-  frame?: Frame;
-  align?: 'left' | 'centre' | 'right';
-  titleSize?: number;
-  anchor?: Anchor;
-  inset?: number;
-  backing?: boolean;
+  title: string;
+  subtitle: string;
+  credit: string;
+  frame: Frame;
+  align: 'left' | 'centre' | 'right';
+  titleSize: number;
+  anchor: Anchor;
+  inset: number;
+  backing: boolean;
   /** `map` is resolved by the projection, so the adapter sees a face id. */
-  face?: string;
+  face: string;
   /** `map` is resolved by the projection; anything else draws clean. */
-  hand?: string;
+  hand: string;
   /** From the projection: the node's id, so its wobble never moves and a copy's differs. */
-  seed?: string;
+  seed: string;
   /** From the projection: what the title line prints (the override, else the map's name). */
-  resolvedTitle?: string;
+  resolvedTitle: string;
   /** From the projection: the grid's ink as drawn, for the rule and the lines. */
-  ink?: string;
+  ink: string;
   /** From the projection: the title line's ink; muted when nothing names the map. */
-  titleInk?: string;
+  titleInk: string;
   /** From the projection: whether the title is the muted "Untitled map". */
-  titleMuted?: boolean;
+  titleMuted: boolean;
   /** From the projection: the paper's colour, for the backing plate. */
-  paper?: string;
+  paper: string;
 }
 
 interface Line {
@@ -96,14 +96,9 @@ export interface TitleBox {
 
 type Measure = Pick<CanvasRenderingContext2D, 'font' | 'measureText'>;
 
-const DEFAULT_SIZE = 30;
+const sizeOf = (s: TitleState) => s.titleSize;
 
-const sizeOf = (s: TitleState) =>
-  Number.isFinite(s.titleSize) && (s.titleSize as number) > 0
-    ? (s.titleSize as number)
-    : DEFAULT_SIZE;
-
-const frameOf = (s: TitleState): Frame => s.frame ?? 'rule';
+const frameOf = (s: TitleState): Frame => s.frame;
 
 /**
  * The lines the title prints, top to bottom; blank subtitle and credit are left out. On a
@@ -112,10 +107,10 @@ const frameOf = (s: TitleState): Frame => s.frame ?? 'rule';
 export function linesOf(s: TitleState): Line[] {
   const size = sizeOf(s);
   const plate = frameOf(s) === 'plate';
-  const ink = plate ? s.paper || '#ffffff' : s.ink || '#000000';
-  const face = s.face ?? 'condensed';
+  const ink = plate ? s.paper : s.ink;
+  const face = s.face;
   const caps = faceCaps(face);
-  const title = s.resolvedTitle ?? '';
+  const title = s.resolvedTitle;
   const lines: Line[] = [
     {
       text: caps ? title.toUpperCase() : title,
@@ -186,8 +181,8 @@ export function boxOf(
     2 * PAD_Y * size +
     lines.reduce((sum, l) => sum + l.size * LINE_HEIGHT, 0) +
     Math.max(0, lines.length - 1) * LINE_GAP * size;
-  const inset = Number.isFinite(s.inset) ? Math.max(0, s.inset as number) : 24;
-  const [v, hz] = (s.anchor ?? 'top-left').split('-');
+  const inset = Math.max(0, s.inset);
+  const [v, hz] = s.anchor.split('-');
   const x = hz === 'left' ? inset : hz === 'right' ? paper.w - inset - w : (paper.w - w) / 2;
   const y = v === 'bottom' ? paper.h - inset - h : inset;
   return { x, y, w, h };
@@ -226,8 +221,8 @@ function fillBox(ctx: Ctx, x: number, y: number, w: number, h: number, hand: Han
 function drawFrame(ctx: Ctx, s: TitleState, box: TitleBox, size: number) {
   const frame = frameOf(s);
   const hand = handOf(s.hand);
-  const seed = s.seed ?? 'cartouche';
-  const ink = s.ink || '#000000';
+  const seed = s.seed;
+  const ink = s.ink;
   const lw = RULE_WIDTH * size;
   ctx.strokeStyle = ink;
   ctx.fillStyle = ink;
@@ -252,14 +247,14 @@ export const TitleAdapter: LayerAdapter<TitleState> = {
     const box = boxOf(state, widths(ctx, lines), lines, env.size);
     const size = sizeOf(state);
     // a plate is its own backing, and backings stay clean (drawing by hand)
-    if (state.backing !== false && frameOf(state) !== 'plate') {
-      ctx.fillStyle = state.paper || '#ffffff';
+    if (state.backing && frameOf(state) !== 'plate') {
+      ctx.fillStyle = state.paper;
       ctx.fillRect(box.x, box.y, box.w, box.h);
     }
     drawFrame(ctx, state, box, size);
     const hand = handOf(state.hand);
-    const seed = state.seed ?? 'cartouche';
-    const align = state.align ?? 'centre';
+    const seed = state.seed;
+    const align = state.align;
     const padX = PAD_X * size + frameRoom(state, size);
     const x =
       align === 'left'
@@ -296,22 +291,22 @@ export const TitleAdapter: LayerAdapter<TitleState> = {
   getInvalidationKey(s) {
     return [
       'title',
-      s.resolvedTitle ?? '',
-      s.subtitle ?? '',
-      s.credit ?? '',
+      s.resolvedTitle,
+      s.subtitle,
+      s.credit,
       frameOf(s),
-      s.align ?? 'centre',
+      s.align,
       sizeOf(s),
-      s.anchor ?? 'top-left',
-      s.inset ?? 24,
-      s.backing !== false,
-      s.face ?? 'condensed',
+      s.anchor,
+      s.inset,
+      s.backing,
+      s.face,
       handOf(s.hand),
-      s.seed ?? '',
-      s.ink ?? '',
-      s.titleInk ?? '',
-      s.titleMuted === true,
-      s.paper ?? '',
+      s.seed,
+      s.ink,
+      s.titleInk,
+      s.titleMuted,
+      s.paper,
     ]
       .map((p) => JSON.stringify(p))
       .join(':');
@@ -321,18 +316,5 @@ export const TitleAdapter: LayerAdapter<TitleState> = {
 export const TitleType = {
   id: 'title',
   title: 'Title',
-  defaultState: {
-    title: '',
-    subtitle: '',
-    credit: '',
-    frame: 'rule',
-    align: 'centre',
-    titleSize: DEFAULT_SIZE,
-    anchor: 'top-left',
-    inset: 24,
-    backing: true,
-    face: 'map',
-    hand: 'map',
-  } satisfies TitleState,
   adapter: TitleAdapter,
 } as const;

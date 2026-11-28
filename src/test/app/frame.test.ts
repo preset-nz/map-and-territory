@@ -95,8 +95,13 @@ describe('frame from the mirror', () => {
 
   it('draws nothing for no map or a missing map', () => {
     const b = createFrameBuilder(schema);
-    expect(b.build(source(doc()), null, SIZE, 1).layers).toEqual([]);
-    expect(b.build(source(doc()), 'gone', SIZE, 1).layers).toEqual([]);
+    expect(b.build(source(doc()), null, SIZE, 1)).toBeNull();
+    expect(b.build(source(doc()), 'gone', SIZE, 1)).toBeNull();
+  });
+
+  it('waits for the projection: no paper size, no frame', () => {
+    const b = createFrameBuilder(schema);
+    expect(b.build(source(doc(), {}), 'm1', SIZE, 1)).toBeNull();
   });
 
   it('honours a hidden layer', () => {

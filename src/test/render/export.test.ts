@@ -81,7 +81,6 @@ beforeAll(() => {
   registerLayerType({
     id: 'probe',
     title: 'Probe',
-    defaultState: {},
     adapter: {
       title: 'Probe',
       drawMain: (_ctx, _state, env) => {

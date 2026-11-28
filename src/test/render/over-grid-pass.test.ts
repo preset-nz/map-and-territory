@@ -7,7 +7,6 @@ const drawn: string[] = [];
 registerLayerType({
   id: 'probe',
   title: 'Probe',
-  defaultState: {},
   adapter: {
     title: 'Probe',
     drawMain: () => drawn.push('main'),

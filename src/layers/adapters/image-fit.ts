@@ -3,10 +3,7 @@
 
 export type ImageFit = 'cover' | 'contain' | 'repeat';
 
-export const clampScale = (s: unknown): number => {
-  const n = typeof s === 'number' && Number.isFinite(s) ? s : 1;
-  return Math.max(0.05, Math.min(8, n));
-};
+export const clampScale = (s: number): number => Math.max(0.05, Math.min(8, s));
 
 /**
  * Draws `bitmap` over (0,0,w,h) in the context's current space. `repeat` tiles at the image
@@ -18,7 +15,7 @@ export function drawFitted(
   bitmap: ImageBitmap,
   w: number,
   h: number,
-  fit: ImageFit | undefined,
+  fit: ImageFit,
   scale: number,
   bleed = 0,
 ): void {

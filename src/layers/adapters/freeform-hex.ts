@@ -20,16 +20,16 @@ export interface FreeformState {
   brushTerrainId?: string;
   brushColor?: string; // if set, overrides terrain color when painting new cells
   fillMode?: 'auto' | 'same-value' | 'empty-only';
-  renderMode?: FreeformRenderMode;
+  renderMode: FreeformRenderMode;
   /** The image's path as written (epic 18); the bitmap arrives through `env.textures`. */
   texture?: string;
-  textureFillInvert?: boolean;
-  textureOffsetX?: number;
-  textureOffsetY?: number;
-  textureScale?: number;
-  textureRotation?: number; // degrees
-  textureTiling?: TextureTilingMode;
-  textureOverlayMode?: TextureOverlayMode;
+  textureFillInvert: boolean;
+  textureOffsetX: number;
+  textureOffsetY: number;
+  textureScale: number;
+  textureRotation: number; // degrees
+  textureTiling: TextureTilingMode;
+  textureOverlayMode: TextureOverlayMode;
 }
 
 interface PathSink {
@@ -61,6 +61,16 @@ function colorForCell(palette: MapPalette | undefined, cell: FreeformCell): stri
   return resolveTerrainFill(palette, cell.terrainId);
 }
 
+/**
+ * A key for painted cells: every cell's place, terrain and colour, in key order so equal content
+ * gives one key. The host memoises a key per state object, so this runs once per edit.
+ */
+export function cellsKey(cells: Record<string, FreeformCell>): string {
+  const entries = Object.entries(cells).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const hash = fnv1a(entries.flatMap(([k, c]) => [k, c.terrainId ?? '', c.color ?? '']));
+  return `${entries.length}:${hash}`;
+}
+
 export const FreeformAdapter: LayerAdapter<FreeformState> = {
   title: 'Freeform',
   drawMain(ctx, state, env) {
@@ -69,29 +79,22 @@ export const FreeformAdapter: LayerAdapter<FreeformState> = {
     const origin = { x: env.size.w / 2, y: env.size.h / 2 } as const;
     const layout = { size, orientation, origin } as const;
 
-    if ((state.renderMode ?? 'paint') === 'texture-fill') {
-      const cells = Object.entries(state.cells || {});
-      const invert = Boolean(state.textureFillInvert);
+    if (state.renderMode === 'texture-fill') {
+      const cells = Object.entries(state.cells);
+      const invert = state.textureFillInvert;
       if (!state.texture) return;
       if (!invert && cells.length === 0) return;
       const bitmap = env.textures?.get(state.texture) ?? null;
       if (!bitmap) return;
       const width = env.size?.w ?? bitmap.width;
       const height = env.size?.h ?? bitmap.height;
-      const offsetX = Number.isFinite(state.textureOffsetX) ? Number(state.textureOffsetX) : 0;
-      const offsetY = Number.isFinite(state.textureOffsetY) ? Number(state.textureOffsetY) : 0;
-      const scaleRaw = Number.isFinite(state.textureScale) ? Number(state.textureScale) : 1;
-      const scale = Math.max(0.05, Math.min(8, scaleRaw || 1));
-      const rotationDeg = Number.isFinite(state.textureRotation)
-        ? Number(state.textureRotation)
-        : 0;
-      const rotation = (rotationDeg * Math.PI) / 180;
-      const tiling: TextureTilingMode =
-        state.textureTiling === 'fit' || state.textureTiling === 'repeat'
-          ? state.textureTiling
-          : 'stretch';
+      const offsetX = state.textureOffsetX;
+      const offsetY = state.textureOffsetY;
+      const scale = Math.max(0.05, Math.min(8, state.textureScale));
+      const rotation = (state.textureRotation * Math.PI) / 180;
+      const tiling = state.textureTiling;
       ctx.save();
-      const overlayMode = state.textureOverlayMode ?? 'normal';
+      const overlayMode = state.textureOverlayMode;
       const compositeOperation = overlayMode === 'normal' ? 'source-over' : overlayMode;
       ctx.beginPath();
       if (invert) {
@@ -161,7 +164,7 @@ export const FreeformAdapter: LayerAdapter<FreeformState> = {
     }
 
     ctx.save();
-    for (const [key, cell] of Object.entries(state.cells || {})) {
+    for (const [key, cell] of Object.entries(state.cells)) {
       const axial = parseAxialKey(key);
       // Convert axial to pixel center using shared helper (matches grid)
       const center = toPoint(axial, { size, origin, orientation } as const);
@@ -172,45 +175,23 @@ export const FreeformAdapter: LayerAdapter<FreeformState> = {
     ctx.restore();
   },
   getInvalidationKey(state) {
-    // every cell's place, terrain and colour, in key order so equal content gives one key; the
-    // host memoises a key per state object, so this runs once per edit
-    const entries = Object.entries(state.cells || {}).sort(([a], [b]) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    );
-    const count = entries.length;
-    const cells = fnv1a(entries.flatMap(([k, c]) => [k, c.terrainId ?? '', c.color ?? '']));
-    const mode = state.renderMode ?? 'paint';
+    const cells = cellsKey(state.cells);
+    const mode = state.renderMode;
     const textureId = state.texture ?? '-';
     const invert = state.textureFillInvert ? 1 : 0;
-    const offsetX = Number(state.textureOffsetX ?? 0).toFixed(2);
-    const offsetY = Number(state.textureOffsetY ?? 0).toFixed(2);
-    const scale = Number(state.textureScale ?? 1).toFixed(3);
-    const rotation = Number(state.textureRotation ?? 0).toFixed(2);
-    const tiling = state.textureTiling ?? 'stretch';
-    const overlay = state.textureOverlayMode ?? 'normal';
-    return `freeform:${count}:${state.opacity ?? 1}:${cells}:${mode}:${overlay}:${textureId}:${invert}:${offsetX}:${offsetY}:${scale}:${rotation}:${tiling}`;
+    const offsetX = state.textureOffsetX.toFixed(2);
+    const offsetY = state.textureOffsetY.toFixed(2);
+    const scale = state.textureScale.toFixed(3);
+    const rotation = state.textureRotation.toFixed(2);
+    const tiling = state.textureTiling;
+    const overlay = state.textureOverlayMode;
+    return `freeform:${cells}:${state.opacity}:${mode}:${overlay}:${textureId}:${invert}:${offsetX}:${offsetY}:${scale}:${rotation}:${tiling}`;
   },
 };
 
 export const FreeformType = {
   id: 'freeform',
   title: 'Freeform',
-  defaultState: {
-    cells: {},
-    opacity: 1,
-    brushTerrainId: undefined,
-    brushColor: undefined,
-    fillMode: 'auto',
-    renderMode: 'paint',
-    texture: undefined,
-    textureFillInvert: false,
-    textureOffsetX: 0,
-    textureOffsetY: 0,
-    textureScale: 1,
-    textureRotation: 0,
-    textureTiling: 'stretch',
-    textureOverlayMode: 'normal',
-  },
   adapter: FreeformAdapter,
   policy: { canDelete: true, canDuplicate: true },
 } as const;

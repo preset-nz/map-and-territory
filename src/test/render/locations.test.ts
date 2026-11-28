@@ -77,6 +77,9 @@ const env = {
 } as unknown as RenderEnv;
 
 const state: LocationsState = {
+  showLabels: true,
+  labelStyle: 'plain',
+  size: 1,
   face: 'serif',
   ink: '#111111',
   paper: '#eeeeee',
@@ -88,6 +91,7 @@ const state: LocationsState = {
       number: 1,
       marker: 'number',
       hidden: false,
+      size: 1,
     },
     {
       id: 'b',
@@ -96,6 +100,7 @@ const state: LocationsState = {
       number: 2,
       marker: 'number',
       hidden: true,
+      size: 1,
     },
     {
       id: 'c',
@@ -104,6 +109,7 @@ const state: LocationsState = {
       number: null,
       marker: 'dot',
       hidden: false,
+      size: 1,
     },
   ],
 };
@@ -177,6 +183,7 @@ describe('the locations adapter', () => {
           number: 4,
           marker: 'number',
           hidden: false,
+          size: 1,
         },
       ],
     };

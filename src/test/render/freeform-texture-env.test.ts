@@ -18,6 +18,13 @@ const state: FreeformState = {
   opacity: 1,
   renderMode: 'texture-fill',
   texture: '/img/rock.png',
+  textureFillInvert: false,
+  textureOffsetX: 0,
+  textureOffsetY: 0,
+  textureScale: 1,
+  textureRotation: 0,
+  textureTiling: 'stretch',
+  textureOverlayMode: 'normal',
 };
 
 function ctx() {

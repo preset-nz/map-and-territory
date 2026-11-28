@@ -25,20 +25,20 @@ export interface PlacedLocation {
   number: number | null;
   marker: LocationMarker;
   hidden: boolean;
-  /** Its marker and name against the layer's size; 1 when unset. */
-  size?: number;
+  /** Its marker and name against the layer's size. */
+  size: number;
 }
 
 export interface LocationsState {
-  locations?: PlacedLocation[];
-  showLabels?: boolean;
-  labelStyle?: LabelStyle;
-  /** How big markers and names are against the hex; 1 when unset. */
-  size?: number;
+  locations: PlacedLocation[];
+  showLabels: boolean;
+  labelStyle: LabelStyle;
+  /** How big markers and names are against the hex. */
+  size: number;
   /** `map` is resolved by the projection, so the adapter sees a face id. */
-  face?: string;
-  ink?: string;
-  paper?: string;
+  face: string;
+  ink: string;
+  paper: string;
 }
 
 /** Sizes as fractions of the hex size, so the markers grow with the grid. */
@@ -165,14 +165,13 @@ function anchorOf(hexes: readonly Axial[], layout: Layout): Point {
   };
 }
 
-const placesOf = (state: LocationsState) =>
-  (state.locations ?? []).filter((loc) => loc.hexes.length > 0);
+const placesOf = (state: LocationsState) => state.locations.filter((loc) => loc.hexes.length > 0);
 
 export const LocationsAdapter: LayerAdapter<LocationsState> = {
   title: 'Locations',
   drawMain(ctx, state, env) {
     const layout = layoutOf(env);
-    const ink = state.ink || '#000000';
+    const { ink } = state;
     for (const loc of placesOf(state)) {
       if (loc.hexes.length < 2) continue;
       ctx.save();
@@ -183,15 +182,13 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
   },
   drawOverGrid(ctx, state, env) {
     const layout = layoutOf(env);
-    const ink = state.ink || '#000000';
-    const paper = state.paper || '#ffffff';
-    const face = state.face ?? 'condensed';
+    const { ink, paper, face } = state;
     const caps = faceCaps(face);
     for (const loc of placesOf(state)) {
       const area = loc.hexes.length > 1;
       const c = anchorOf(loc.hexes, layout);
       // markers and names scale with the hex, the layer's size and the place's own
-      const s = layout.size * (state.size ?? 1) * (loc.size ?? 1);
+      const s = layout.size * state.size * loc.size;
       ctx.save();
       if (loc.hidden) ctx.globalAlpha *= HIDDEN_ALPHA;
       ctx.fillStyle = ink;
@@ -226,13 +223,13 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
         }
         reach = s * (loc.hidden ? RING : DOT);
       }
-      if (state.showLabels !== false && loc.name) {
+      if (state.showLabels && loc.name) {
         // a point's name sits beside its marker; an area's is centred, under the marker
         const beside = !area && loc.marker !== 'none';
         const x = beside ? c.x + reach + s * 0.15 : c.x;
         ctx.textAlign = beside ? 'left' : 'center';
         ctx.textBaseline = 'middle';
-        const style = state.labelStyle ?? 'plain';
+        const style = state.labelStyle;
         ctx.font = faceFont(face, s * NAME_SIZE);
         const note = loc.note?.trim();
         const middle = area && reach > 0 ? c.y + reach + s * NAME_SIZE * 0.7 : c.y;
@@ -269,13 +266,13 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
   getInvalidationKey(s) {
     return JSON.stringify([
       'locations',
-      s.locations ?? [],
-      s.showLabels !== false,
-      s.labelStyle ?? 'plain',
-      s.size ?? 1,
-      s.face ?? 'condensed',
-      s.ink ?? '',
-      s.paper ?? '',
+      s.locations,
+      s.showLabels,
+      s.labelStyle,
+      s.size,
+      s.face,
+      s.ink,
+      s.paper,
     ]);
   },
 };
@@ -283,11 +280,5 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
 export const LocationsType = {
   id: 'locations',
   title: 'Locations',
-  defaultState: {
-    locations: [],
-    showLabels: true,
-    labelStyle: 'plain',
-    face: 'condensed',
-  } satisfies LocationsState,
   adapter: LocationsAdapter,
 } as const;

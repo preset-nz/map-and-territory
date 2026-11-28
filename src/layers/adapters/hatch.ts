@@ -5,7 +5,7 @@
 // `hatch-raster.ts` and kept here, per layer: the host's delta encoder and prefix planner work
 // per layer and know no dirty boxes, and the hatch sits above its source, so every source edit
 // redraws it. Only this cache can be incremental (a changed hex re-hatches a box, not the map).
-import { FreeformAdapter, type FreeformCell } from '@/layers/adapters/freeform-hex';
+import { cellsKey, type FreeformCell } from '@/layers/adapters/freeform-hex';
 import {
   allocRaster,
   buildRaster,
@@ -22,9 +22,6 @@ import {
 import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { fnv1a } from '@/lib/fnv';
 import { getHatchKernel, type HatchKernel } from '@/lib/hatch-kernel';
-
-/** Variation's default, as Rust's kind gives it (`kinds.rs`). */
-const DEFAULT_VARIATION = 0.5;
 
 /** The patterns the kernel draws. */
 export type HatchPattern = 'lines' | 'dashes' | 'stipple' | 'crosses';
@@ -49,15 +46,15 @@ export type HatchStyles = Record<string, Record<string, HatchStyle>>;
 
 export interface HatchState {
   /** What colour the marks are: each hex's own (default) or the grid's ink. */
-  ink?: 'hex' | 'grid';
+  ink: 'hex' | 'grid';
   /** The grid's ink, from the frame; used when `ink` is 'grid'. */
   gridInk?: string;
   /** How far the ink moves from the hex colour; negative is darker. */
-  inkShade?: number;
+  inkShade: number;
   /** How close the marks sit; 1 is the terrain's own spacing. */
-  density?: number;
+  density: number;
   /** How much each mark's shade differs, 0 to 1; 0 is every mark the same. */
-  variation?: number;
+  variation: number;
   /** The source layer's painted hexes (`frame.ts` gathers them). Empty when it has none or is gone. */
   cells?: Record<string, FreeformCell>;
   /** The map's palette's styles: terrain id to style, from the projection. */
@@ -169,10 +166,10 @@ function inputOf(state: HatchState, env: RenderEnv): RasterInput {
     orientation: env.grid?.orientation === 'flat' ? 'flat' : 'pointy',
     paper: env.size,
     scale: cappedScale(env.size, env.deviceScale / env.zoom),
-    inkShade: state.inkShade ?? -0.2,
+    inkShade: state.inkShade,
     ink: state.ink === 'grid' ? (state.gridInk ?? '#000000') : undefined,
-    density: state.density ?? 1,
-    variation: state.variation ?? DEFAULT_VARIATION,
+    density: state.density,
+    variation: state.variation,
     // the shade's seed is the layer's id, so it holds across save and load
     shadeSeed: Number.parseInt(fnv1a([state.seed ?? '']), 16),
   };
@@ -337,34 +334,16 @@ export const HatchAdapter: LayerAdapter<HatchState> = {
   getInvalidationKey(state) {
     // the source's cells as the freeform layer keys them (its opacity is not the hatch's), then
     // everything else the picture depends on; the host memoises a key per state object
-    const cells = FreeformAdapter.getInvalidationKey({ cells: state.cells ?? {}, opacity: 1 });
+    const cells = cellsKey(state.cells ?? {});
     const styles = fnv1a([JSON.stringify(state.styles ?? {})]);
     const fills = fnv1a([JSON.stringify(state.fills ?? {})]);
-    return `hatch:${state.ink ?? 'hex'}|${state.ink === 'grid' ? (state.gridInk ?? '') : ''}|${state.inkShade ?? -0.2}|${state.density ?? 1}|${state.variation ?? DEFAULT_VARIATION}|${styles}|${fills}|${cells}`;
-  },
-  serialize(state) {
-    return {
-      ink: state.ink ?? 'hex',
-      inkShade: state.inkShade ?? -0.2,
-      density: state.density ?? 1,
-      variation: state.variation ?? DEFAULT_VARIATION,
-    };
-  },
-  deserialize(raw) {
-    const base = (raw ?? {}) as Partial<HatchState>;
-    return {
-      ink: base.ink === 'grid' ? 'grid' : 'hex',
-      inkShade: base.inkShade ?? -0.2,
-      density: base.density ?? 1,
-      variation: base.variation ?? DEFAULT_VARIATION,
-    };
+    return `hatch:${state.ink}|${state.ink === 'grid' ? (state.gridInk ?? '') : ''}|${state.inkShade}|${state.density}|${state.variation}|${styles}|${fills}|${cells}`;
   },
 };
 
 export const HatchType = {
   id: 'hatch',
   title: 'Hatch',
-  defaultState: { ink: 'hex', inkShade: -0.2, density: 1, variation: DEFAULT_VARIATION },
   adapter: HatchAdapter,
   policy: { canDelete: true, canDuplicate: true },
 } as const;

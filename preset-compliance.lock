@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "bf04c3bae390e8ba099889b920ad2a41d5e61272366faa4a66a185098ef69d04"
+sha256 = "79b3e1f396dc6ade025659577983b60a52302710e739c7b30333c8656911eccc"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -1953,7 +1953,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "cargo"
 name = "preset-modifiers"
-version = "0.1.0"
+version = "0.1.1"
 source = "path"
 declared = "MIT"
 scope = "shipped"

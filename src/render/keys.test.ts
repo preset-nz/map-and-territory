@@ -333,8 +333,9 @@ describe('layer invalidation keys', () => {
   }
 
   it('does not depend on the order cells were painted in', () => {
-    const a = { cells: { '0,0': { terrainId: 'a' }, '1,0': { terrainId: 'b' } }, opacity: 1 };
-    const b = { cells: { '1,0': { terrainId: 'b' }, '0,0': { terrainId: 'a' } }, opacity: 1 };
+    const rest = CASES.freeform!.base;
+    const a = { ...rest, cells: { '0,0': { terrainId: 'a' }, '1,0': { terrainId: 'b' } } };
+    const b = { ...rest, cells: { '1,0': { terrainId: 'b' }, '0,0': { terrainId: 'a' } } };
     expect(layerKey('freeform', a)).toBe(layerKey('freeform', b));
   });
 

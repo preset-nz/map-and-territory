@@ -77,11 +77,14 @@ describe('the outline layer in the frame', () => {
         visible: true,
       },
     },
-    map: { id: 'm', type: 'map', orders: { layers: ['o'] }, values: {} },
+    map: { id: 'm', type: 'map', orders: { layers: ['o', 'p'] }, values: {} },
+    paper: { id: 'p', type: 'paper', values: { color: [1, 1, 1, 1] } },
   };
+  const byId: Record<string, unknown> = { o: rows.layer, m: rows.map, p: rows.paper };
   const source = {
-    node: (id: string) => (id === 'o' ? rows.layer : id === 'm' ? rows.map : undefined),
+    node: (id: string) => byId[id] as (typeof rows)['layer'] | undefined,
     nodeAt: () => undefined,
+    projection: { papers: { m: { w: 1200, h: 750 } } },
   };
   const size = { w: 100, h: 100 };
 

@@ -6,7 +6,6 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  createPaperBounds,
   type FloodFillConfig,
   type FloodFillResult,
   floodFill,
@@ -350,48 +349,6 @@ describe('floodFill algorithm', () => {
       expect(result.truncated).toBe(true);
       expect(result.truncationReason).toContain('Maximum cell limit reached');
     });
-  });
-});
-
-describe('createPaperBounds utility', () => {
-  it('should create square bounds', () => {
-    const bounds = createPaperBounds('square', 10);
-
-    expect(bounds.minQ).toBe(-10);
-    expect(bounds.maxQ).toBe(10);
-    expect(bounds.minR).toBe(-10);
-    expect(bounds.maxR).toBe(10);
-  });
-
-  it('should create 4:3 aspect bounds', () => {
-    const bounds = createPaperBounds('4:3', 10);
-
-    expect(bounds.minQ).toBeLessThan(0);
-    expect(bounds.maxQ).toBeGreaterThan(0);
-    expect(bounds.minR).toBeLessThan(0);
-    expect(bounds.maxR).toBeGreaterThan(0);
-    // Should be wider than tall
-    expect(bounds.maxQ - bounds.minQ).toBeGreaterThan(bounds.maxR - bounds.minR);
-  });
-
-  it('should create 16:10 aspect bounds', () => {
-    const bounds = createPaperBounds('16:10', 10);
-
-    expect(bounds.minQ).toBeLessThan(0);
-    expect(bounds.maxQ).toBeGreaterThan(0);
-    expect(bounds.minR).toBeLessThan(0);
-    expect(bounds.maxR).toBeGreaterThan(0);
-    // Should be much wider than tall
-    expect(bounds.maxQ - bounds.minQ).toBeGreaterThan(bounds.maxR - bounds.minR);
-  });
-
-  it('should handle default radius', () => {
-    const bounds = createPaperBounds('square');
-
-    expect(bounds.minQ).toBeLessThan(0);
-    expect(bounds.maxQ).toBeGreaterThan(0);
-    expect(bounds.minR).toBeLessThan(0);
-    expect(bounds.maxR).toBeGreaterThan(0);
   });
 });
 

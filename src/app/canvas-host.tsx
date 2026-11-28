@@ -53,6 +53,8 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
     let builder: FrameBuilder = createFrameBuilder(schema);
     let lastSize = { w: 0, h: 0, dpr: 0 };
     let lastFrame: SceneFrame | null = null;
+    // the last frame sent to the renderer, so a map or paper that goes away clears the canvas once
+    let drawn: SceneFrame | null = null;
 
     const draw = () => {
       const size = { w: wrap.clientWidth, h: wrap.clientHeight };
@@ -70,6 +72,15 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
         preview: outlineDraft.get(),
         camera: camera.get(),
       });
+      if (!lastFrame) {
+        // no map (or no paper yet): the canvas is cleared and nothing else, no paper edge
+        if (drawn && drawn.layers.length > 0) {
+          drawn = { ...drawn, layers: [] };
+          svc.render(drawn);
+        }
+        return;
+      }
+      drawn = lastFrame;
       // the camera is clamped to the paper, in paper px: its size is the projection's
       camera.setPaper(paperView(size, lastFrame.paper.size).size);
       textures.want(lastFrame);
@@ -88,7 +99,7 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
         if (lastSize.w < 1 || lastSize.h < 1) return null;
         const size = { w: lastSize.w, h: lastSize.h };
         const frame = builder.build(mirror, mapId, size, lastSize.dpr, { print: true });
-        if (frame.layers.length === 0) return null;
+        if (!frame) return null;
         return { mapId, ...exportFrame(frame) };
       },
       prepare: (frame) => textures.ready(frame),

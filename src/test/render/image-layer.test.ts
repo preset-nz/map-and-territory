@@ -14,7 +14,16 @@ const env = (textures?: Map<string, ImageBitmap>): RenderEnv => ({
   textures,
 });
 
-const base: ImageState = { file: '/img/scan.png' };
+const base: ImageState = {
+  file: '/img/scan.png',
+  fit: 'cover',
+  scale: 1,
+  offsetX: 0,
+  offsetY: 0,
+  rotation: 0,
+  opacity: 1,
+  blend: 'normal',
+};
 const bitmap = { width: 50, height: 100 } as ImageBitmap;
 const loaded = () => env(new Map([['/img/scan.png', bitmap]]));
 

@@ -31,7 +31,11 @@ type Rows = Record<string, FrameRow & { path: string }>;
 
 function source(rows: Rows, projection?: unknown): RowSource {
   const byPath = new Map(Object.values(rows).map((r) => [r.path, r]));
-  return { node: (id) => rows[id], nodeAt: (p) => byPath.get(p), projection };
+  return {
+    node: (id) => rows[id],
+    nodeAt: (p) => byPath.get(p),
+    projection: { papers: { m: { w: 1200, h: 750 } }, ...(projection as object) },
+  };
 }
 
 function doc(): Rows {

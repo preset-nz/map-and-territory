@@ -51,7 +51,8 @@ describe('a freeform layer in the frame', () => {
   };
   const rows = (extra: Record<string, FrameRow>): RowSource => {
     const all: Record<string, FrameRow & { path?: string }> = {
-      m: { id: 'm', type: 'map', path: '/maps/map', orders: { layers: ['f'] } },
+      m: { id: 'm', type: 'map', path: '/maps/map', orders: { layers: ['f', 'p'] } },
+      p: { id: 'p', type: 'paper', path: '/maps/map/paper', values: { color: [1, 1, 1, 1] } },
       f: {
         id: 'f',
         type: 'freeform',
@@ -63,7 +64,11 @@ describe('a freeform layer in the frame', () => {
       c2: chunk('c2', '1_0', 'water'),
       ...extra,
     };
-    return { node: (id) => all[id], nodeAt: (p) => Object.values(all).find((r) => r.path === p) };
+    return {
+      node: (id) => all[id],
+      nodeAt: (p) => Object.values(all).find((r) => r.path === p),
+      projection: { papers: { m: { w: 1200, h: 750 } } },
+    };
   };
 
   it('gathers its chunks into cells, and keeps the state while no chunk changes', () => {

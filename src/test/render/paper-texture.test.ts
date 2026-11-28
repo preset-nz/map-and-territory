@@ -14,7 +14,15 @@ const env = (textures?: Map<string, ImageBitmap>): RenderEnv => ({
   textures,
 });
 
-const base: PaperState = { aspect: '16:10', color: '#ffffff', texture: '/img/scan.png' };
+const base: PaperState = {
+  aspect: '16:10',
+  orientation: 'landscape',
+  color: '#ffffff',
+  texture: '/img/scan.png',
+  textureBlend: 'multiply',
+  textureFit: 'cover',
+  textureScale: 1,
+};
 const bitmap = { width: 50, height: 100 } as ImageBitmap;
 const loaded = () => env(new Map([['/img/scan.png', bitmap]]));
 

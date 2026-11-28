@@ -43,56 +43,49 @@ export type Anchor =
   | 'bottom-right';
 
 export interface CompassState {
-  style?: CompassStyle;
-  labels?: string;
-  labelN?: string;
-  labelE?: string;
-  labelS?: string;
-  labelW?: string;
+  style: CompassStyle;
+  labels: string;
+  labelN: string;
+  labelE: string;
+  labelS: string;
+  labelW: string;
   /** Degrees clockwise from up. */
-  north?: number;
+  north: number;
   /** The disc's diameter, in paper px. */
-  size?: number;
+  size: number;
   /** How far the points reach, as a share of the disc's radius. */
-  points?: number;
-  anchor?: Anchor;
-  inset?: number;
-  backing?: boolean;
+  points: number;
+  anchor: Anchor;
+  inset: number;
+  backing: boolean;
   /** A line round the backing disc, drawn in the compass's hand. */
-  ring?: boolean;
+  ring: boolean;
   /** `map` is resolved by the projection, so the adapter sees a face id. */
-  face?: string;
+  face: string;
   /** `map` is resolved by the projection; anything else draws clean. */
-  hand?: string;
+  hand: string;
   /** From the projection: the node's id, so its wobble never moves and a copy's differs. */
-  seed?: string;
+  seed: string;
   /** From the projection: the words for north, east, south and west; blank prints nothing. */
-  resolvedLabels?: string[];
+  resolvedLabels: string[];
   /** From the projection: the grid's ink as drawn. */
-  ink?: string;
+  ink: string;
   /** From the projection: the paper's colour, for the backing and the paper halves. */
-  paper?: string;
+  paper: string;
 }
 
 type Ctx = CanvasRenderingContext2D;
 type Measure = Pick<CanvasRenderingContext2D, 'font' | 'measureText'>;
 
-/** At the defaults the points are 120 px across, as on the examples page. */
-const DEFAULT_SIZE = 160;
-const DEFAULT_POINTS = 0.75;
-
 /** The disc's diameter. */
-const discOf = (s: CompassState) =>
-  Number.isFinite(s.size) && (s.size as number) > 0 ? (s.size as number) : DEFAULT_SIZE;
+const discOf = (s: CompassState) => s.size;
 
-const shareOf = (s: CompassState) =>
-  Number.isFinite(s.points) && (s.points as number) > 0 ? (s.points as number) : DEFAULT_POINTS;
+const shareOf = (s: CompassState) => s.points;
 
 /** The points' diameter: the disc's, times their share. Lines and words scale with it. */
 const sizeOf = (s: CompassState) => discOf(s) * shareOf(s);
 
-const northOf = (s: CompassState) =>
-  Number.isFinite(s.north) ? ((s.north as number) / 180) * Math.PI : 0;
+const northOf = (s: CompassState) => (s.north / 180) * Math.PI;
 
 /** A word placed about the compass's centre: where its middle sits, and its size. */
 export interface Label {
@@ -124,10 +117,10 @@ export function inkPast(s: CompassState): number {
 export function labelsOf(ctx: Measure, s: CompassState, c: Pt): Label[] {
   const size = sizeOf(s);
   const r = size / 2 + inkPast(s);
-  const face = s.face ?? 'condensed';
+  const face = s.face;
   const caps = faceCaps(face);
   const out: Label[] = [];
-  for (const [dir, word] of (s.resolvedLabels ?? []).entries()) {
+  for (const [dir, word] of s.resolvedLabels.entries()) {
     if (!word) continue;
     const text = caps ? word.toUpperCase() : word;
     const px = (text.length > 2 ? WORD_SIZE : LETTER_SIZE) * size;
@@ -157,8 +150,8 @@ export function reachOf(s: CompassState, labels: Label[]): number {
 
 /** Where the compass's centre sits: its reach at `anchor`, `inset` in from the paper's edges. */
 export function centreOf(s: CompassState, reach: number, paper: { w: number; h: number }): Pt {
-  const inset = Number.isFinite(s.inset) ? Math.max(0, s.inset as number) : 24;
-  const [v, hz] = (s.anchor ?? 'top-right').split('-');
+  const inset = Math.max(0, s.inset);
+  const [v, hz] = s.anchor.split('-');
   const x = hz === 'left' ? inset + reach : hz === 'right' ? paper.w - inset - reach : paper.w / 2;
   const y = v === 'bottom' ? paper.h - inset - reach : inset + reach;
   return { x, y };
@@ -170,8 +163,7 @@ export function centreOf(s: CompassState, reach: number, paper: { w: number; h: 
  */
 function drawShape(ctx: Ctx, s: CompassState, c: Pt, hand: Hand, seed: string) {
   const size = sizeOf(s);
-  const ink = s.ink || '#000000';
-  const paper = s.paper || '#ffffff';
+  const { ink, paper } = s;
   const outline = outlineWidth(size);
   for (const shape of compassShape(styleOf(s.style), c, size, northOf(s))) {
     ctx.strokeStyle = ink;
@@ -214,21 +206,21 @@ export const CompassAdapter: LayerAdapter<CompassState> = {
     const placed = labelsOf(ctx, state, origin);
     const c = centreOf(state, reachOf(state, placed), env.size);
     const hand = handOf(state.hand);
-    const seed = state.seed ?? 'compass';
+    const seed = state.seed;
     // backings stay clean (drawing by hand)
-    if (state.backing !== false) {
-      ctx.fillStyle = state.paper || '#ffffff';
+    if (state.backing) {
+      ctx.fillStyle = state.paper;
       ctx.beginPath();
       ctx.arc(c.x, c.y, discOf(state) / 2, 0, 2 * Math.PI);
       ctx.fill();
     }
-    if (state.ring !== false) {
-      ctx.strokeStyle = state.ink || '#000000';
+    if (state.ring) {
+      ctx.strokeStyle = state.ink;
       ctx.lineJoin = 'round';
       strokeRing(ctx, c, discOf(state) / 2, hand, `${seed}:ring`, outlineWidth(sizeOf(state)));
     }
     drawShape(ctx, state, c, hand, seed);
-    ctx.fillStyle = state.ink || '#000000';
+    ctx.fillStyle = state.ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const l of placed) {
@@ -253,20 +245,20 @@ export const CompassAdapter: LayerAdapter<CompassState> = {
     return [
       'compass',
       styleOf(s.style),
-      s.labels ?? '',
-      s.resolvedLabels ?? [],
-      s.north ?? 0,
+      s.labels,
+      s.resolvedLabels,
+      s.north,
       discOf(s),
       shareOf(s),
-      s.anchor ?? 'top-right',
-      s.inset ?? 24,
-      s.backing !== false,
-      s.ring !== false,
-      s.face ?? 'condensed',
+      s.anchor,
+      s.inset,
+      s.backing,
+      s.ring,
+      s.face,
       handOf(s.hand),
-      s.seed ?? '',
-      s.ink ?? '',
-      s.paper ?? '',
+      s.seed,
+      s.ink,
+      s.paper,
     ]
       .map((p) => JSON.stringify(p))
       .join(':');
@@ -276,22 +268,5 @@ export const CompassAdapter: LayerAdapter<CompassState> = {
 export const CompassType = {
   id: 'compass',
   title: 'Compass',
-  defaultState: {
-    style: 'mark',
-    labels: 'north-only',
-    labelN: '',
-    labelE: '',
-    labelS: '',
-    labelW: '',
-    north: 0,
-    size: DEFAULT_SIZE,
-    points: DEFAULT_POINTS,
-    anchor: 'top-right',
-    inset: 24,
-    backing: true,
-    ring: true,
-    face: 'map',
-    hand: 'map',
-  } satisfies CompassState,
   adapter: CompassAdapter,
 } as const;
