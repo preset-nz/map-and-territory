@@ -48,6 +48,8 @@ interface FrameProjection {
   hatch?: HatchStyles;
   /** The hexes each Hex Noise layer covers, by layer id (Rust's `noise.rs`). */
   noise?: Record<string, NoiseCells>;
+  /** Each compass's four words, north, east, south, west, by node id (Rust's `compass.rs`). */
+  compass?: Record<string, string[]>;
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {
@@ -89,10 +91,8 @@ export function withAlpha(css: string, alpha: number): string {
  * follows the palette, else its own colour. Furniture prints in it until palette roles exist
  * (epic 23, "Ink").
  */
-export function gridInk(grid: Record<string, unknown> | undefined, palette: MapPalette): string {
-  const line = palette.grid.line || '#000000';
-  if (!grid || grid.usePaletteColor) return line;
-  return typeof grid.color === 'string' && grid.color.length > 0 ? grid.color : line;
+export function gridInk(grid: Record<string, unknown>, palette: MapPalette): string {
+  return grid.usePaletteColor ? palette.grid.line : (grid.color as string);
 }
 
 /**
@@ -105,38 +105,9 @@ export function resolveTitle(title: unknown, mapName: unknown): { text: string; 
   return { text: UNTITLED_MAP, muted: true };
 }
 
-/** A compass label set's words, north, east, south, west; a direction it leaves out is blank. */
-const COMPASS_SETS: Record<string, readonly string[]> = {
-  cardinal: ['N', 'E', 'S', 'W'],
-  'north-only': ['N', '', '', ''],
-  none: ['', '', '', ''],
-};
-/** Compass styles that point one way, so show only the north word of any set (disco-02). */
-const ONE_WAY = new Set(['mark', 'arrow']);
-const COMPASS_WORDS = ['labelN', 'labelE', 'labelS', 'labelW'] as const;
-
-/**
- * A compass's words (map furniture §4, epic 24): north, east, south and west, each the node's
- * override when not blank, else the set's word. A direction the set or the style leaves out is
- * blank, override or not.
- */
-export function resolveCompassLabels(values: Record<string, unknown>): string[] {
-  const set = COMPASS_SETS[String(values.labels)] ?? COMPASS_SETS['north-only'];
-  const oneWay = ONE_WAY.has(String(values.style));
-  return COMPASS_WORDS.map((key, i) => {
-    if (set[i] === '' || (oneWay && i > 0)) return '';
-    const own = values[key];
-    return typeof own === 'string' && own.trim() !== '' ? own : set[i];
-  });
-}
-
-/**
- * A furniture value that may follow the map's sheet style (map furniture §3): `map` (or unset)
- * takes the map's, and a map without one takes `fallback`.
- */
-export function sheetStyle(own: unknown, map: unknown, fallback: string): string {
-  if (typeof own === 'string' && own !== '' && own !== 'map') return own;
-  return typeof map === 'string' && map !== '' ? map : fallback;
+/** A furniture value that may follow the map's sheet style (map furniture §3): `map` takes the map's. */
+export function sheetStyle(own: unknown, map: unknown): string {
+  return (own === 'map' ? map : own) as string;
 }
 
 /** Each kind's colour-valued keys, from the schema the view carries. */
@@ -489,13 +460,14 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     map: FrameRow,
     ink: string,
     paper: string,
+    compass: Record<string, string[]> | undefined,
   ): Record<string, unknown> => {
     const base = stateOf(row);
     const resolved = row.type === 'title' ? resolveTitle(base.title, map.values?.name) : undefined;
     const titleInk = resolved?.muted ? withAlpha(ink, MUTED_INK_ALPHA) : ink;
-    const labels = row.type === 'compass' ? resolveCompassLabels(base) : undefined;
-    const face = sheetStyle(base.face, map.values?.face, 'condensed');
-    const hand = sheetStyle(base.hand, map.values?.hand, 'clean');
+    const labels = row.type === 'compass' ? compass?.[row.id] : undefined;
+    const face = sheetStyle(base.face, map.values?.face);
+    const hand = sheetStyle(base.hand, map.values?.hand);
     const key = JSON.stringify([resolved?.text, labels, titleInk, ink, paper, face, hand]);
     const known = furnitureStates.get(row);
     if (known && known.key === key) return known.state;
@@ -534,7 +506,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   ): Record<string, unknown> => {
     const children = locationRows(rows, row);
     const base = stateOf(row);
-    const face = sheetStyle(base.face, map.values?.face, 'condensed');
+    const face = sheetStyle(base.face, map.values?.face);
     const key = JSON.stringify([children.map((c) => numbers?.[c.id] ?? null), ink, paper, face]);
     const known = locationsStates.get(row);
     if (
@@ -545,17 +517,16 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     ) {
       return known.state;
     }
-    const layerMarker = (base.marker as LocationMarker | undefined) ?? 'number';
+    const layerMarker = base.marker as LocationMarker;
     const locations: PlacedLocation[] = children.map((c) => {
       const v = c.values ?? {};
-      const own = v.marker as string | undefined;
       return {
         id: c.id,
-        name: typeof v.name === 'string' ? v.name : '',
-        note: typeof v.note === 'string' ? v.note : '',
-        hexes: Array.isArray(v.hexes) ? (v.hexes as { q: number; r: number }[]) : [],
+        name: v.name as string,
+        note: v.note as string,
+        hexes: v.hexes as { q: number; r: number }[],
         number: numbers?.[c.id] ?? null,
-        marker: own === 'number' || own === 'dot' || own === 'none' ? own : layerMarker,
+        marker: layerMarker,
         hidden: v.hidden === true,
         size: v.size as number,
       };
@@ -576,10 +547,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const order = map.orders?.layers ?? [];
       const gridRow = order.map((id) => rows.node(id)).find((r) => r?.type === 'hexgrid');
       const paperRow = order.map((id) => rows.node(id)).find((r) => r?.type === 'paper');
-      const ink = gridInk(gridRow ? stateOf(gridRow) : undefined, palette);
       const derived = projectionOf(rows);
       const paperSize = derived.papers?.[map.id];
-      if (!paperRow || !paperSize) return null;
+      if (!gridRow || !paperRow || !paperSize) return null;
+      const ink = gridInk(stateOf(gridRow), palette);
       const paper: PaperSpec = { size: paperSize, color: stateOf(paperRow).color as string };
       const paperColour = paper.color;
       // the second entry of each layer whose kind declares `drawOverGrid` (epic 28)
@@ -629,7 +600,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       for (const id of map.orders?.furniture ?? []) {
         const row = rows.node(id);
         if (!row) continue;
-        const state = furnitureState(row, map, ink, paper.color);
+        const state = furnitureState(row, map, ink, paper.color, derived.compass);
         layers.push({ id, type: row.type, visible: state.visible !== false, state });
       }
       return { size, pixelRatio, paper, camera, layers, palette };

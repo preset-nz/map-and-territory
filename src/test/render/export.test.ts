@@ -1,4 +1,5 @@
 // Epic 07 story 3: the map at print size, through the same backend and adapters.
+
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   exportActiveMap,
@@ -11,6 +12,7 @@ import { registerBuiltinLayers } from '@/layers/builtin';
 import { resetInkMask } from '@/layers/ink-noise';
 import { registerLayerType } from '@/layers/registry';
 import type { RenderEnv } from '@/layers/types';
+import { DefaultPalette } from '@/palettes/defaults';
 import { Canvas2DBackend } from '@/render/backends/canvas2d';
 import { renderExportPng } from '@/render/export';
 import RenderService from '@/render/service';
@@ -104,6 +106,7 @@ const frame = (over: Partial<SceneFrame> = {}): SceneFrame => ({
   pixelRatio: 2,
   paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera: { x: 120, y: 40, zoom: 3 },
+  palette: DefaultPalette,
   layers: [
     { id: 'paper', type: 'paper', visible: true, state: { color: '#f4ecd8', aspect: '16:10' } },
     { id: 'probe', type: 'probe', visible: true, state: {} },

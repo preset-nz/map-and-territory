@@ -74,8 +74,7 @@ export function cellsKey(cells: Record<string, FreeformCell>): string {
 export const FreeformAdapter: LayerAdapter<FreeformState> = {
   title: 'Freeform',
   drawMain(ctx, state, env) {
-    const size = Math.max(4, env.grid?.size ?? 16);
-    const orientation = env.grid?.orientation === 'flat' ? 'flat' : 'pointy';
+    const { size, orientation } = env.grid;
     const origin = { x: env.size.w / 2, y: env.size.h / 2 } as const;
     const layout = { size, orientation, origin } as const;
 

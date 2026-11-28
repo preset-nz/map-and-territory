@@ -51,7 +51,13 @@ describe('a freeform layer in the frame', () => {
   };
   const rows = (extra: Record<string, FrameRow>): RowSource => {
     const all: Record<string, FrameRow & { path?: string }> = {
-      m: { id: 'm', type: 'map', path: '/maps/map', orders: { layers: ['f', 'p'] } },
+      m: { id: 'm', type: 'map', path: '/maps/map', orders: { layers: ['f', 'p', 'g'] } },
+      g: {
+        id: 'g',
+        type: 'hexgrid',
+        path: '/maps/map/hexgrid',
+        values: { size: 24, orientation: 'pointy', usePaletteColor: true },
+      },
       p: { id: 'p', type: 'paper', path: '/maps/map/paper', values: { color: [1, 1, 1, 1] } },
       f: {
         id: 'f',

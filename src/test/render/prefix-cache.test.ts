@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DefaultPalette } from '@/palettes/defaults';
 import { PrefixPlanner } from '@/render/prefixCache';
 import type { SceneFrame } from '@/render/types';
 
@@ -9,7 +10,11 @@ const frame = (over: Partial<SceneFrame> = {}, layers = states): SceneFrame => (
   pixelRatio: 1,
   paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera: { x: 0, y: 0, zoom: 1 },
-  layers: layers.map((state, i) => ({ id: `l${i}`, type: 'image', visible: true, state })),
+  palette: DefaultPalette,
+  layers: [
+    ...layers.map((state, i) => ({ id: `l${i}`, type: 'image', visible: true, state })),
+    { id: 'grid', type: 'hexgrid', visible: true, state: { size: 24, orientation: 'pointy' } },
+  ],
   ...over,
 });
 const edited = (k: number) => states.map((s, i) => (i === k ? { file: `edited${k}.png` } : s));
@@ -48,15 +53,15 @@ describe('PrefixPlanner', () => {
   });
 
   it('invalidates when the hex grid changes size, though the grid is the top layer', () => {
-    const grid = (size: number) => ({
-      id: 'grid',
-      type: 'hexgrid',
-      visible: true,
-      state: { size },
-    });
     const withGrid = (size: number, layers = edited(2)): SceneFrame => {
       const f = frame({}, layers);
-      return { ...f, layers: [...f.layers, grid(size)] };
+      const top = f.layers.length - 1;
+      return {
+        ...f,
+        layers: f.layers.map((l, i) =>
+          i === top ? { ...l, state: { ...(l.state as object), size } } : l,
+        ),
+      };
     };
     const p = new PrefixPlanner();
     p.plan(withGrid(16, states));
@@ -106,6 +111,6 @@ describe('PrefixPlanner', () => {
     p.plan(at());
     p.snapshotTaken();
     // the same id and state, but as the over-grid entry: not the same layer
-    expect(p.plan(at('over-grid')).snapshotAt).toBe(4);
+    expect(p.plan(at('over-grid')).snapshotAt).toBe(5);
   });
 });

@@ -61,9 +61,15 @@ function doc(): Rows {
       path: '/maps/map',
       values: { name: 'The Sallow Fen' },
       refs: { palette: { node: 'pal' } },
-      orders: { layers: ['p', 'f', 'h'] },
+      orders: { layers: ['p', 'f', 'h', 'g'] },
     },
     p: { id: 'p', type: 'paper', path: '/maps/map/paper', values: { color: [1, 1, 1, 1] } },
+    g: {
+      id: 'g',
+      type: 'hexgrid',
+      path: '/maps/map/hexgrid',
+      values: { size: 24, orientation: 'pointy', usePaletteColor: true },
+    },
     f: {
       id: 'f',
       type: 'freeform',
@@ -145,7 +151,7 @@ describe('a hatch layer in the frame', () => {
   it('has no cells when its source is gone, and keeps one state for it', () => {
     const rows = doc();
     delete rows.f;
-    rows.m.orders = { layers: ['p', 'h'] };
+    rows.m.orders = { layers: ['p', 'h', 'g'] };
     const b = createFrameBuilder(schema);
     const a = hatchOf(b.build(source(rows), 'm', SIZE, 1));
     expect(a.cells).toEqual({});
@@ -292,7 +298,7 @@ describe('a disconnected hatch layer in the frame', () => {
     const gone = { ...rows };
     delete gone.f;
     delete gone.c;
-    gone.m = { ...rows.m, orders: { layers: ['p', 'h'] } };
+    gone.m = { ...rows.m, orders: { layers: ['p', 'h', 'g'] } };
     expect(hatchOf(b.build(source(gone), 'm', SIZE, 1))).toBe(first);
   });
 
@@ -368,7 +374,7 @@ describe('a hatch layer over a hex noise layer in the frame', () => {
       path: '/maps/map/hex-noise',
       values: { mode, terrain: '' },
     };
-    rows.m.orders = { layers: ['p', 'n', 'h'] };
+    rows.m.orders = { layers: ['p', 'n', 'h', 'g'] };
     rows.h = { ...rows.h, refs: { source: { node: 'n' } } };
     return rows;
   }

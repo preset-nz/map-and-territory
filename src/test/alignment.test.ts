@@ -4,6 +4,7 @@ import { HexNoiseAdapter, type HexNoiseState } from '@/layers/adapters/hex-noise
 import { HexgridAdapter, type HexgridState } from '@/layers/adapters/hexgrid';
 import type { RenderEnv } from '@/layers/types';
 import { corners } from '@/lib/hex/layout';
+import { DefaultPalette } from '@/palettes/defaults';
 
 type Pt = { x: number; y: number };
 
@@ -62,7 +63,7 @@ function makeEnv(
     paperRect: { x: 0, y: 0, w, h },
     camera: { x: 0, y: 0, zoom: 1 },
     grid,
-    palette: undefined,
+    palette: DefaultPalette,
   };
 }
 

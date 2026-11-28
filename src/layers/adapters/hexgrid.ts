@@ -77,8 +77,8 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
     const { w, h } = env.size;
     const { size, orientation, color, alpha, lineWidth, usePaletteColor } = state;
     const style = state.lineStyle;
-    const r = Math.max(4, size || 16);
-    const paletteStroke = env.palette?.grid.line || '#000000';
+    const r = size;
+    const paletteStroke = env.palette.grid.line;
     const stroke = usePaletteColor
       ? paletteStroke
       : color && color.length > 0

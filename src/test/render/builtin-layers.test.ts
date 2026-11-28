@@ -46,14 +46,4 @@ describe('gridEnv', () => {
     );
     expect(env).toEqual({ size: 24, orientation: 'flat' });
   });
-
-  it('never goes under 4 px', () => {
-    expect(
-      gridEnv(frame([{ id: 'g', type: 'hexgrid', visible: true, state: { size: 1 } }]))?.size,
-    ).toBe(4);
-  });
-
-  it('is undefined without a hexgrid layer', () => {
-    expect(gridEnv(frame([]))).toBeUndefined();
-  });
 });

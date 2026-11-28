@@ -1,12 +1,12 @@
 import type { RenderEnv } from '@/layers/types';
 import type { SceneFrame } from '@/render/types';
 
-/** The hex grid's size and orientation, from the frame's hexgrid layer, for every layer to draw on. */
+/**
+ * The hex grid's size and orientation, from the frame's hexgrid layer, for every layer to draw
+ * on. A map always has one hexgrid (its kind's check) and the frame builder returns no frame
+ * without it, so this is never absent.
+ */
 export function gridEnv(frame: SceneFrame): RenderEnv['grid'] {
-  const layer = frame.layers.find((l) => l.type === 'hexgrid');
-  if (!layer) return undefined;
-  const st = (layer.state ?? {}) as Record<string, unknown>;
-  const size = Math.max(4, Number(st.size));
-  const orientation = st.orientation === 'flat' ? 'flat' : 'pointy';
-  return { size, orientation };
+  const st = frame.layers.find((l) => l.type === 'hexgrid')?.state as Record<string, unknown>;
+  return { size: st.size as number, orientation: st.orientation as 'pointy' | 'flat' };
 }

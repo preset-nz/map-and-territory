@@ -48,7 +48,7 @@ export interface HatchState {
   /** What colour the marks are: each hex's own (default) or the grid's ink. */
   ink: 'hex' | 'grid';
   /** The grid's ink, from the frame; used when `ink` is 'grid'. */
-  gridInk?: string;
+  gridInk: string;
   /** How far the ink moves from the hex colour; negative is darker. */
   inkShade: number;
   /** How close the marks sit; 1 is the terrain's own spacing. */
@@ -162,12 +162,12 @@ function inputOf(state: HatchState, env: RenderEnv): RasterInput {
     styles: state.styles ?? {},
     fills: state.fills ?? {},
     // as the freeform layer lays the grid out
-    hexSize: Math.max(4, env.grid?.size ?? 16),
-    orientation: env.grid?.orientation === 'flat' ? 'flat' : 'pointy',
+    hexSize: env.grid.size,
+    orientation: env.grid.orientation,
     paper: env.size,
     scale: cappedScale(env.size, env.deviceScale / env.zoom),
     inkShade: state.inkShade,
-    ink: state.ink === 'grid' ? (state.gridInk ?? '#000000') : undefined,
+    ink: state.ink === 'grid' ? state.gridInk : undefined,
     density: state.density,
     variation: state.variation,
     // the shade's seed is the layer's id, so it holds across save and load

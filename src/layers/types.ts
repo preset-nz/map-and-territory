@@ -16,9 +16,9 @@ export interface RenderEnv {
   /** Where the paper sits in the canvas, in CSS px; no adapter reads it. */
   paperRect: { x: number; y: number; w: number; h: number };
   camera: { x: number; y: number; zoom: number };
-  // Optional hints derived by render host (e.g., for layers that coordinate with grid)
-  grid?: { size: number; orientation: 'pointy' | 'flat' };
-  palette?: MapPalette;
+  /** The map's hex grid, the hexgrid layer's size and orientation: every map has one. */
+  grid: { size: number; orientation: 'pointy' | 'flat' };
+  palette: MapPalette;
   /** Decoded images by the path a layer refers to; the host loads them (epic 18). */
   textures?: ReadonlyMap<string, ImageBitmap>;
   /**

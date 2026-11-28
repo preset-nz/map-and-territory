@@ -39,8 +39,8 @@ export interface HexNoiseState {
 export const HexNoiseAdapter: LayerAdapter<HexNoiseState> = {
   title: 'Hex Noise',
   drawMain(ctx, state, env) {
-    const gridSize = Math.max(4, env.grid?.size ?? 16);
-    const orientation: 'pointy' | 'flat' = env.grid?.orientation === 'flat' ? 'flat' : 'pointy';
+    const gridSize = env.grid.size;
+    const { orientation } = env.grid;
     const cells = state.cells;
     if (!cells) return;
     // the grey is the drawing's (a hatch reads the value, not the grey)

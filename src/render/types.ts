@@ -33,7 +33,7 @@ export interface SceneFrame {
   paper: PaperSpec;
   camera: Camera;
   layers: SceneLayer[];
-  palette?: MapPalette;
+  palette: MapPalette;
 }
 
 /** A layer on the wire: `state` is present only when it differs from the last one posted. */
@@ -45,14 +45,14 @@ export interface WireLayer {
   pass?: LayerPass;
 }
 
-/** `palette`: absent means unchanged, `null` means none. */
+/** `palette`: absent means unchanged. */
 export interface WireFrame {
   size: { w: number; h: number };
   pixelRatio: number;
   paper: PaperSpec;
   camera: Camera;
   layers: WireLayer[];
-  palette?: MapPalette | null;
+  palette?: MapPalette;
 }
 
 export interface RenderBackend {

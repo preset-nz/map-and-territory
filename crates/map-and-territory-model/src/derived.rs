@@ -13,7 +13,7 @@ use serde::Serialize;
 use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
 use super::print::PaperSize;
-use super::{locations, print};
+use super::{compass, locations, print};
 
 /// The campaign's derived values, by node id.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
@@ -28,6 +28,8 @@ pub struct Derived {
     /// The hexes each Hex Noise layer covers and their values, by layer node id, whatever its
     /// mode (epic 35 story 11): the adapter draws them and a hatch reads them.
     pub noise: BTreeMap<String, HexNoise>,
+    /// Each compass's four words, north, east, south, west, by node id (`compass::labels_of`).
+    pub compass: BTreeMap<String, [String; 4]>,
 }
 
 impl Derived {
@@ -54,6 +56,12 @@ impl Derived {
                 let mut cells = kept.unwrap_or_else(|| noise::derive(inputs));
                 cells.terrain = noise::terrain_of(tree, &layer, &map);
                 out.noise.insert(id, cells);
+            }
+            for node in map.order("furniture") {
+                if node.type_name() == "compass" {
+                    out.compass
+                        .insert(node.id().to_string(), compass::labels_of(&node));
+                }
             }
             out.papers.insert(
                 map.id().to_string(),

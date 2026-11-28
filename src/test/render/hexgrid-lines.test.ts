@@ -19,6 +19,7 @@ import {
   resetInkMask,
 } from '@/layers/ink-noise';
 import type { RenderEnv } from '@/layers/types';
+import { DefaultPalette } from '@/palettes/defaults';
 
 const env = (w = 120, h = 100): RenderEnv => ({
   zoom: 1,
@@ -27,6 +28,8 @@ const env = (w = 120, h = 100): RenderEnv => ({
   size: { w, h },
   paperRect: { x: 0, y: 0, w, h },
   camera: { x: 0, y: 0, zoom: 1 },
+  grid: { size: 24, orientation: 'pointy' },
+  palette: DefaultPalette,
 });
 
 function ctx() {

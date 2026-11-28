@@ -61,7 +61,7 @@ export function createDeltaEncoder(): DeltaEncoder {
         layers,
       };
       if (!havePalette || palette !== frame.palette) {
-        wire.palette = frame.palette ?? null;
+        wire.palette = frame.palette;
         palette = frame.palette;
         havePalette = true;
         changed = true;
@@ -94,14 +94,15 @@ export function createDeltaDecoder(): DeltaDecoder {
         return layer;
       });
       states = next; // ids that disappeared are dropped
-      if (wire.palette !== undefined) palette = wire.palette ?? undefined;
+      if (wire.palette) palette = wire.palette;
       return {
         size: wire.size,
         pixelRatio: wire.pixelRatio,
         paper: wire.paper,
         camera: wire.camera,
         layers,
-        palette,
+        // the first wire frame always carries it
+        palette: palette as MapPalette,
       };
     },
   };

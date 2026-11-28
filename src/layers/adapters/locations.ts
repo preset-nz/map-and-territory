@@ -58,8 +58,7 @@ export const AREA_TINT = 0.1;
 export const HIDDEN_ALPHA = 0.45;
 
 function layoutOf(env: RenderEnv): Layout {
-  const size = Math.max(4, env.grid?.size ?? 16);
-  const orientation = env.grid?.orientation === 'flat' ? 'flat' : 'pointy';
+  const { size, orientation } = env.grid;
   return { size, orientation, origin: { x: env.size.w / 2, y: env.size.h / 2 } };
 }
 

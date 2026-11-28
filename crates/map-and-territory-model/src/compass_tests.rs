@@ -170,3 +170,35 @@ fn set_style_is_refused_off_a_compass_or_for_an_unknown_style() {
     assert!(enabled("cross"));
     assert!(enabled("rose"));
 }
+
+fn words(d: &Doc) -> Vec<String> {
+    let at = d.tree().at(AT).unwrap();
+    super::compass::labels_of(&at).to_vec()
+}
+
+#[test]
+fn the_words_follow_the_set_the_overrides_and_the_style() {
+    let mut d = doc_with_compass();
+    set(&mut d, "style", json!("cross")).unwrap();
+    // north-only prints nothing at E, even with an east word typed
+    set(&mut d, "labels", json!("north-only")).unwrap();
+    set(&mut d, "labelE", json!("Dawn")).unwrap();
+    assert_eq!(words(&d), ["N", "", "", ""]);
+    // a typed word replaces the letter; a blank one gives it back
+    set(&mut d, "labels", json!("cardinal")).unwrap();
+    set(&mut d, "labelN", json!("Throne")).unwrap();
+    assert_eq!(words(&d), ["Throne", "Dawn", "S", "W"]);
+    set(&mut d, "labelN", json!("  ")).unwrap();
+    assert_eq!(words(&d)[0], "N");
+    // a style that points one way names only north
+    for style in ["mark", "arrow"] {
+        set(&mut d, "style", json!(style)).unwrap();
+        set(&mut d, "labels", json!("cardinal")).unwrap();
+        assert_eq!(words(&d), ["N", "", "", ""], "{style}");
+    }
+    // none names nothing, whatever is typed
+    set(&mut d, "style", json!("cross")).unwrap();
+    set(&mut d, "labels", json!("none")).unwrap();
+    set(&mut d, "labelN", json!("Throne")).unwrap();
+    assert_eq!(words(&d), ["", "", "", ""]);
+}

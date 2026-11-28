@@ -1,7 +1,9 @@
 // Epic 07 story 6: line widths are paper px, and a hairline is one device pixel, through the
 // backend's own transform (pixel ratio × fit × zoom).
+
 import { beforeAll, describe, expect, it } from 'vitest';
 import { registerBuiltinLayers } from '@/layers/builtin';
+import { DefaultPalette } from '@/palettes/defaults';
 import { Canvas2DBackend } from '@/render/backends/canvas2d';
 import { paperView } from '@/render/geometry';
 import type { SceneFrame } from '@/render/types';
@@ -50,6 +52,7 @@ const frame = (grid: Record<string, unknown>, zoom: number, pixelRatio: number):
   pixelRatio,
   paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera: { x: 0, y: 0, zoom },
+  palette: DefaultPalette,
   layers: [
     {
       id: 'grid',

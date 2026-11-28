@@ -53,8 +53,7 @@ function drawWithRoughness(
 }
 
 function buildLayout(env: RenderEnv): Layout {
-  const size = Math.max(4, env.grid?.size ?? 16);
-  const orientation = env.grid?.orientation === 'flat' ? 'flat' : 'pointy';
+  const { size, orientation } = env.grid;
   const origin = { x: env.size.w / 2, y: env.size.h / 2 };
   return { size, orientation, origin };
 }
@@ -70,7 +69,7 @@ export const OutlineAdapter: LayerAdapter<OutlineState> = {
     if (!state.paths.length) return;
     const layout = buildLayout(env);
     ctx.save();
-    ctx.strokeStyle = state.strokeColor || '#ffffff';
+    ctx.strokeStyle = state.strokeColor;
     ctx.lineWidth = Math.max(0.5, state.strokeWidth);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -101,7 +100,7 @@ export const OutlineAdapter: LayerAdapter<OutlineState> = {
         ctx.save();
         ctx.beginPath();
         ctx.setLineDash([6, 6]);
-        ctx.strokeStyle = state.strokeColor || '#ffffff';
+        ctx.strokeStyle = state.strokeColor;
         ctx.lineWidth = Math.max(0.5, state.strokeWidth);
         const previewCorners = [lastCorner, ...steps];
         const startPreview = jitterPoint(

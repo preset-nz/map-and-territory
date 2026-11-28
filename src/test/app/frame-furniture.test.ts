@@ -4,7 +4,6 @@ import {
   type FrameSchema,
   MUTED_INK_ALPHA,
   type RowSource,
-  resolveCompassLabels,
   UNTITLED_MAP,
   withAlpha,
 } from '@/app/scene/frame';
@@ -46,7 +45,7 @@ function doc(): Rows {
       id: 'm',
       type: 'map',
       path: '/maps/map',
-      values: { name: 'The Sallow Fen' },
+      values: { name: 'The Sallow Fen', face: 'condensed', hand: 'clean' },
       orders: { layers: ['p', 'f', 'g'], furniture: ['t'] },
     },
     p: {
@@ -66,7 +65,7 @@ function doc(): Rows {
       id: 't',
       type: 'title',
       path: '/maps/map/title',
-      values: { title: '', visible: true, frame: 'rule' },
+      values: { title: '', visible: true, frame: 'rule', face: 'map', hand: 'map' },
     },
   };
 }
@@ -146,7 +145,7 @@ describe('furniture in the frame', () => {
 
   it("follows the map's face and hand while left on map, and keeps its own otherwise", () => {
     const rows = doc();
-    // a map without a sheet style yet draws condensed and clean
+    // the map's own style while the title is left on map
     expect(title(rows)).toMatchObject({ face: 'condensed', hand: 'clean' });
     rows.m = { ...rows.m, values: { ...rows.m.values, face: 'marker', hand: 'scratched' } };
     rows.t = { ...rows.t, values: { ...rows.t.values, face: 'map', hand: 'map' } };
@@ -194,27 +193,8 @@ describe('withAlpha', () => {
   });
 });
 
-describe('the compass words', () => {
-  const words = (v: Record<string, unknown>) => resolveCompassLabels({ style: 'cross', ...v });
-
-  it('prints nothing at E for north-only, even with an east word typed', () => {
-    expect(words({ labels: 'north-only', labelE: 'Dawn' })).toEqual(['N', '', '', '']);
-  });
-
-  it('prints a typed north word instead of N, and N again once it is cleared', () => {
-    expect(words({ labels: 'cardinal', labelN: 'Throne' })).toEqual(['Throne', 'E', 'S', 'W']);
-    expect(words({ labels: 'cardinal', labelN: '  ' })).toEqual(['N', 'E', 'S', 'W']);
-    expect(words({ labels: 'cardinal', labelN: '' })).toEqual(['N', 'E', 'S', 'W']);
-  });
-
-  it('prints only north on a style that points one way, and nothing for none', () => {
-    for (const style of ['mark', 'arrow']) {
-      expect(words({ style, labels: 'cardinal', labelW: 'Dusk' })).toEqual(['N', '', '', '']);
-    }
-    expect(words({ labels: 'none', labelN: 'Throne' })).toEqual(['', '', '', '']);
-  });
-
-  it('reach the compass state with the map’s sheet style and the node’s id', () => {
+describe('the compass in the frame', () => {
+  it("reaches the compass state with the projection's words, the map’s sheet style and the node’s id with the map’s sheet style and the node’s id", () => {
     const rows = doc();
     rows.m = {
       ...rows.m,
@@ -229,7 +209,9 @@ describe('the compass words', () => {
     };
     const b = createFrameBuilder(schema);
     const state = () =>
-      build(rows, b).layers.find((l) => l.type === 'compass')?.state as Record<string, unknown>;
+      b
+        .build(source(rows, { compass: { k: ['Throne', '', '', ''] } }), 'm', SIZE, 1)
+        .layers.find((l) => l.type === 'compass')?.state as Record<string, unknown>;
     const s = state();
     expect(s).toMatchObject({
       resolvedLabels: ['Throne', '', '', ''],
@@ -240,8 +222,6 @@ describe('the compass words', () => {
     });
     // the same rows give the same state, so nothing is posted
     expect(state()).toBe(s);
-    rows.k = { ...rows.k, values: { ...rows.k.values, labelN: '' } };
-    expect(state().resolvedLabels).toEqual(['N', '', '', '']);
   });
 });
 

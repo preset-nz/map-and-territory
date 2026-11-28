@@ -77,10 +77,15 @@ describe('the outline layer in the frame', () => {
         visible: true,
       },
     },
-    map: { id: 'm', type: 'map', orders: { layers: ['o', 'p'] }, values: {} },
+    map: { id: 'm', type: 'map', orders: { layers: ['o', 'p', 'g'] }, values: {} },
+    grid: {
+      id: 'g',
+      type: 'hexgrid',
+      values: { size: 24, orientation: 'pointy', usePaletteColor: true },
+    },
     paper: { id: 'p', type: 'paper', values: { color: [1, 1, 1, 1] } },
   };
-  const byId: Record<string, unknown> = { o: rows.layer, m: rows.map, p: rows.paper };
+  const byId: Record<string, unknown> = { o: rows.layer, m: rows.map, p: rows.paper, g: rows.grid };
   const source = {
     node: (id: string) => byId[id] as (typeof rows)['layer'] | undefined,
     nodeAt: () => undefined,

@@ -1,5 +1,6 @@
 import { hitTest } from '@/app/scene/pointer';
 import { toPoint } from '@/lib/hex/layout';
+import { DefaultPalette } from '@/palettes/defaults';
 import { paperView } from '@/render/geometry';
 import type { SceneFrame } from '@/render/types';
 
@@ -13,6 +14,7 @@ const frame = (
   pixelRatio: 1,
   paper: { size: { w: 1200, h: 750 }, color: '#fff' },
   camera,
+  palette: DefaultPalette,
   layers: [
     { id: 'p', type: 'paper', visible: true, state: {} },
     { id: 'g', type: 'hexgrid', visible: true, state: { size, orientation } },
@@ -61,12 +63,5 @@ describe('pointer to hex', () => {
 
   it('is nothing off the paper', () => {
     expect(hitTest(frame('pointy'), 1, 1)).toBeNull();
-  });
-
-  it('gives a point but no hex when the map has no grid', () => {
-    const f = { ...frame('pointy'), layers: [] };
-    const hit = hitTest(f, 500, 350);
-    expect(hit?.hex).toBeNull();
-    expect(hit?.point).toBeTruthy();
   });
 });
