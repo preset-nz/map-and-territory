@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "79b3e1f396dc6ade025659577983b60a52302710e739c7b30333c8656911eccc"
+sha256 = "c91c13344de8c07030e60b602a9735bf8fce55b42e228de71d3caaea3db7269a"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -14,7 +14,7 @@ sha256 = "130adf517a308a148949acf0ac560cff0e91548ad0a8d6ca88d713edcfa8740d"
 
 [[inputs]]
 path = "crates/map-and-territory-hatch/Cargo.toml"
-sha256 = "ddf76aeb7f68aeae2074b32ea75b4d8640fe2df7327dc5cc47ffd17b65d731a2"
+sha256 = "f6a26bbc0d2e4cfe944b8a2e19d713529c181d35396bbe9005b9e6d39a470534"
 
 [[inputs]]
 path = "crates/map-and-territory-model/Cargo.toml"
@@ -1954,7 +1954,7 @@ scope = "shipped"
 ecosystem = "cargo"
 name = "preset-modifiers"
 version = "0.1.1"
-source = "path"
+source = "registry"
 declared = "MIT"
 scope = "shipped"
 

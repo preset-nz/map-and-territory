@@ -10,6 +10,6 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# No rayon: one thread per render worker. The path is until preset-modifiers is published.
+# No rayon: one thread per render worker.
 [dependencies]
-preset-modifiers = { path = "../../../../packages/modifiers", default-features = false }
+preset-modifiers = { version = "0.1.1", default-features = false }
