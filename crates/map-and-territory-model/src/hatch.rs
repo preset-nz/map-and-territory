@@ -14,9 +14,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use super::commands::add_layer;
-use super::freeform::CHUNKS;
+use super::freeform::{chunk_name, locate, CHUNKS};
 use super::kinds::{BASE_TYPES, HATCH};
+use super::noise;
 use super::palette::TerrainState;
+use super::voxels;
 use super::MapAndTerritory;
 
 type Doc = Document<MapAndTerritory>;
@@ -30,14 +32,16 @@ pub const SOURCE: &str = "source";
 /// layer's own chunks once it is disconnected.
 pub const EXCLUDED: &str = "excluded";
 
-/// A hatch layer's source is a freeform layer on the same map. Unresolved (deleted, or not
-/// set) is fine: the layer stays and draws nothing.
+/// A hatch layer's source is a freeform layer or a Hex Noise layer on the same map. Unresolved
+/// (deleted, or not set) is fine: the layer stays and draws nothing. A noise layer in shape mode
+/// is allowed to stay as a source (switching its mode must not break the hatch layer), but it
+/// hatches nothing; only a paint-mode one can be picked as a new source (`can_source`).
 pub fn check(n: &Node<'_>) -> Result<(), String> {
     let Some(source) = n.resolve(SOURCE) else {
         return Ok(());
     };
-    if source.type_name() != "freeform" {
-        return Err("a hatch layer hatches a freeform layer".into());
+    if !matches!(source.type_name(), "freeform" | "hex-noise") {
+        return Err("a hatch layer hatches a freeform or hex noise layer".into());
     }
     match (source.parent(), n.parent()) {
         (Some(a), Some(b)) if a.id() == b.id() => Ok(()),
@@ -50,8 +54,18 @@ struct AtArgs {
     at: String,
 }
 
-fn is_freeform(d: &Doc, at: &str) -> bool {
-    d.tree().at(at).is_some_and(|n| n.type_name() == "freeform")
+/// Whether a layer is one a hatch layer can be given as a new source: a freeform layer, or a Hex
+/// Noise layer in paint mode (shape mode paints no terrain, so there is nothing to hatch).
+fn can_source(n: &Node<'_>) -> bool {
+    match n.type_name() {
+        "freeform" => true,
+        "hex-noise" => noise::is_paint(n),
+        _ => false,
+    }
+}
+
+fn is_source(d: &Doc, at: &str) -> bool {
+    d.tree().at(at).is_some_and(|n| can_source(&n))
 }
 
 #[derive(Deserialize)]
@@ -138,10 +152,38 @@ fn declare_brush(
     );
 }
 
+/// The chunks a hatch layer copies from its source: a freeform layer's voxels cloned whole
+/// (terrain and colour) in its chunk order, so the copy matches cell for cell; a rhizome paste
+/// would remap here-references and re-id nodes for nothing. A paint-mode Hex Noise layer's are
+/// the hexes it covers, from the same derivation the projection uses, each in the noise's
+/// resolved terrain (`noise::terrain_of`). A noise layer in shape mode hatches nothing, so
+/// copies nothing.
+fn chunks_of(tree: &Tree, source: &Node<'_>) -> Vec<(String, Value)> {
+    if source.type_name() != "hex-noise" {
+        return source
+            .order(CHUNKS)
+            .iter()
+            .filter_map(|c| Some((c.name().to_string(), c.value("voxels")?)))
+            .collect();
+    }
+    let Some(map) = source.parent().filter(|_| noise::is_paint(source)) else {
+        return Vec::new();
+    };
+    let cells = noise::derive(noise::inputs_of(source, &map));
+    let voxel = serde_json::json!({ "terrainId": noise::terrain_of(tree, source, &map) });
+    let mut grids: BTreeMap<(i64, i64), voxels::Grid> = BTreeMap::new();
+    for (&q, &r) in cells.q.iter().zip(&cells.r) {
+        let (chunk, slot) = locate(i64::from(q), i64::from(r));
+        grids.entry(chunk).or_insert_with(voxels::empty_grid)[slot] = Some(voxel.clone());
+    }
+    grids
+        .into_iter()
+        .map(|((cq, cr), grid)| (chunk_name(cq, cr), Value::Shaped(voxels::encode(&grid))))
+        .collect()
+}
+
 /// `hatch.disconnect { at }`: copies the source's painted hexes into chunks of the hatch layer's
-/// own and clears `source`, in one edit. Each chunk's voxels value is cloned whole (terrain and
-/// colour), in the source's chunk order, so the copy matches cell for cell; a rhizome paste would
-/// remap here-references and re-id nodes for nothing. `excluded` stays as it is. Only a layer
+/// own (`chunks_of`) and clears `source`, in one edit. `excluded` stays as it is. Only a layer
 /// whose source resolves can be disconnected.
 fn declare_disconnect(c: &mut Commands<MapAndTerritory>) {
     c.add(
@@ -165,11 +207,7 @@ fn declare_disconnect(c: &mut Commands<MapAndTerritory>) {
                 .ok_or_else(not_linked)?;
             let source = layer.resolve(SOURCE).ok_or_else(not_linked)?;
             let layer_id = layer.id();
-            let copies: Vec<(String, Value)> = source
-                .order(CHUNKS)
-                .iter()
-                .filter_map(|c| Some((c.name().to_string(), c.value("voxels")?)))
-                .collect();
+            let copies = chunks_of(d.tree(), &source);
             Ok(Outcome::from(
                 d.edit("Disconnect Hatch Layer", |tx| {
                     for (name, voxels) in copies {
@@ -192,8 +230,8 @@ struct LinkArgs {
     source: String,
 }
 
-/// `hatch.link { at, source }` (story 10): points a hatch layer at a freeform layer of its own
-/// map and drops the layer's own chunks (the ones Disconnect copied in), in one edit.
+/// `hatch.link { at, source }` (story 10): points a hatch layer at a freeform layer (or, story
+/// 11b, a paint-mode Hex Noise layer) of its own map and drops the layer's own chunks (the ones Disconnect copied in), in one edit.
 /// `excluded` stays as it is, so the hexes taken out survive a re-link. Linking to the source
 /// it already has is accepted and changes nothing, so it is no undo step.
 fn declare_link(c: &mut Commands<MapAndTerritory>) {
@@ -206,8 +244,11 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
         let source = d
             .tree()
             .at(a.source.as_str())
-            .filter(|n| n.type_name() == "freeform")
-            .ok_or_else(|| "a hatch layer hatches a freeform layer".to_string())?;
+            .filter(can_source)
+            .ok_or_else(|| {
+                "a hatch layer hatches a freeform layer or a hex noise layer in paint mode"
+                    .to_string()
+            })?;
         match (source.parent(), layer.parent()) {
             (Some(x), Some(y)) if x.id() == y.id() => Ok(()),
             _ => Err("a hatch layer and its source are on the same map".into()),
@@ -241,8 +282,8 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
     );
 }
 
-/// `hatch.add { at }`: a hatch layer straight above the freeform layer at `at`, with it as
-/// the source, in one edit.
+/// `hatch.add { at }`: a hatch layer straight above the freeform (or paint-mode Hex Noise) layer
+/// at `at`, with it as the source, in one edit.
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
     declare_brush(c, "hatch.exclude", "Erase Hatch", true);
     declare_brush(c, "hatch.include", "Paint Hatch", false);
@@ -251,16 +292,14 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
     c.add(
         "hatch.add",
         |_| "Add Hatch Layer".into(),
-        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| is_freeform(d, &a.at)),
+        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| is_source(d, &a.at)),
         |d: &mut Doc, p: &Json| {
             let a: AtArgs = payload(p)?;
             let source = d
                 .tree()
                 .at(a.at.as_str())
-                .filter(|n| n.type_name() == "freeform")
-                .ok_or_else(|| {
-                    rhizome_pom::Error::Payload(format!("{} isn't a freeform layer", a.at))
-                })?;
+                .filter(can_source)
+                .ok_or_else(|| rhizome_pom::Error::Payload(format!("{} can't be hatched", a.at)))?;
             let map = source
                 .parent()
                 .map(|m| m.path().to_string())

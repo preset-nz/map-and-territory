@@ -156,9 +156,17 @@ describe('the setting field in the inspector scope', () => {
 
 describe("the hatch layer's Source field", () => {
   const rows: Record<string, unknown> = {
-    m: { type: 'map', orders: { layers: ['p', 'f', 'n', 'f2', 'h', 'g'] } },
+    m: { type: 'map', orders: { layers: ['p', 'f', 'n', 'f2', 'np', 'h', 'hn', 'g'] } },
     f: { type: 'freeform', parent: 'm', path: '/maps/map/freeform', values: { name: 'Hills' } },
-    n: { type: 'hex-noise', parent: 'm', values: { name: 'Noise' } },
+    n: { type: 'hex-noise', parent: 'm', values: { name: 'Noise', mode: 'shape' } },
+    np: { type: 'hex-noise', parent: 'm', values: { name: 'Marsh noise', mode: 'paint' } },
+    hn: {
+      type: 'hatch',
+      parent: 'm',
+      path: '/maps/map/hatch-3',
+      values: {},
+      refs: { source: { node: 'n' } },
+    },
     f2: { type: 'freeform', parent: 'm', path: '/maps/map/freeform-2', values: { name: 'Rivers' } },
     h: {
       type: 'hatch',
@@ -192,8 +200,9 @@ describe("the hatch layer's Source field", () => {
     expect(field).toMatchObject({ kind: 'select', id: 'source', label: 'Source' });
   });
 
-  it("offers the map's freeform layers by name, top first, and no None while linked", () => {
+  it("offers the map's freeform and paint-mode hex noise layers by name, top first, and no None while linked", () => {
     expect(optionsFor('h')).toEqual([
+      { value: 'np', label: 'Marsh noise' },
       { value: 'f2', label: 'Rivers' },
       { value: 'f', label: 'Hills' },
     ]);
@@ -202,9 +211,20 @@ describe("the hatch layer's Source field", () => {
   it('offers None, first, on a disconnected layer', () => {
     expect(optionsFor('hd')).toEqual([
       { value: '__none__', label: 'None' },
+      { value: 'np', label: 'Marsh noise' },
       { value: 'f2', label: 'Rivers' },
       { value: 'f', label: 'Hills' },
     ]);
+  });
+
+  it('keeps a linked noise layer listed after it is switched to shape mode', () => {
+    expect(optionsFor('hn')).toEqual([
+      { value: 'np', label: 'Marsh noise' },
+      { value: 'f2', label: 'Rivers' },
+      { value: 'n', label: 'Noise' },
+      { value: 'f', label: 'Hills' },
+    ]);
+    expect(scope.read({ id: 'hn' }, { mirror, channel })).toMatchObject({ source: 'n' });
   });
 
   it('reads the linked layer, or None; a deleted source reads as None', () => {

@@ -280,6 +280,26 @@ describe('the scene panel', () => {
     expect(free.title).toBe('');
   });
 
+  it('indents a hatch layer linked to a hex noise layer and names it in the tooltip', async () => {
+    const rows = doc().map((r) =>
+      r.id === 'm' ? { ...r, orders: { layers: ['p', 'f', 'n', 'h', 'g'] } } : r,
+    );
+    rows.push(
+      row('h', '/maps/map/hatch', 'hatch', {
+        parent: 'm',
+        values: { name: 'Hatch 01' },
+        refs: { source: { node: 'n' } },
+      }),
+    );
+    const { view, mirror } = mount(rows);
+    await act(async () => {
+      await mirror.start();
+    });
+    const item = (name: string) =>
+      view.getAllByRole('treeitem').find((el) => el.textContent === name) as HTMLElement;
+    expect(item('Hatch 01').title).toBe('Hatches Hex Noise 01');
+  });
+
   it('lists the campaign, its map and the layers top first, and selects on click', async () => {
     const { view, mirror } = mount();
     await act(async () => {

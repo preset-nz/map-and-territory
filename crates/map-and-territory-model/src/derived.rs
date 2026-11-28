@@ -50,8 +50,9 @@ impl Derived {
                 let inputs = noise::inputs_of(&layer, &map);
                 let id = layer.id().to_string();
                 let kept = before.noise.remove(&id).filter(|h| h.inputs() == &inputs);
-                out.noise
-                    .insert(id, kept.unwrap_or_else(|| noise::derive(inputs)));
+                let mut cells = kept.unwrap_or_else(|| noise::derive(inputs));
+                cells.terrain = noise::terrain_of(tree, &layer, &map);
+                out.noise.insert(id, cells);
             }
             out.aspects.insert(
                 map.id().to_string(),

@@ -96,14 +96,18 @@ const SETTING_REFS: Record<string, { help: string; after: string; follows: boole
  * map's layers of one type by name. `command` is what a pick runs, with `{ at, source: <path> }`.
  * Keyed `type.key`; it leads the panel.
  */
-const LAYER_REFS: Record<string, { command: string; label: string; help: string; of: string }> = {
+const LAYER_REFS: Record<string, { command: string; label: string; help: string; of: string[] }> = {
   'hatch.source': {
     command: 'hatch.link',
     label: 'Source',
-    help: 'The Freeform layer this one hatches. Picking another re-links it, and drops the hexes a disconnected layer holds of its own.',
-    of: 'freeform',
+    help: 'The Freeform or Hex Noise layer this one hatches. Picking another re-links it, and drops the hexes a disconnected layer holds of its own. A Hex Noise layer hatches only in paint mode.',
+    of: ['freeform', 'hex-noise'],
   },
 };
+
+/** Whether a layer can be picked in a layer reference: a Hex Noise layer only in paint mode. */
+const pickable = (row: { type?: string; values?: Record<string, unknown> }): boolean =>
+  row.type !== 'hex-noise' || row.values?.mode === 'paint';
 
 /** The select's value for a layer that has no source: shown only while that is so. */
 export const NONE = '__none__';
@@ -143,10 +147,13 @@ export function layerOptions(
   const map = node.parent ? rows.node(node.parent) : undefined;
   const options = [...(map?.orders?.layers ?? [])].reverse().flatMap((layer) => {
     const row = rows.node(layer);
-    if (row?.type !== ref.of) return [];
+    if (!row?.type || !ref.of.includes(row.type)) return [];
+    // the layer already linked stays listed even when it no longer can be picked (a noise layer
+    // since switched to shape mode): it is what the select shows
+    if (!pickable(row) && layer !== node.refs?.[key]?.node) return [];
     const name = row.values?.name;
     return [
-      { value: layer, label: typeof name === 'string' && name.trim() ? name : title(ref.of) },
+      { value: layer, label: typeof name === 'string' && name.trim() ? name : title(row.type) },
     ];
   });
   return linkedLayer(rows, node.refs?.[key]?.node)

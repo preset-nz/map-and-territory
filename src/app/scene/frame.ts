@@ -284,7 +284,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
    * edit leaves this state alone); `styles` are the projection's table for the map's palette,
    * Rust's and never re-derived here; `fills` are the palette's colours by terrain id, for the
    * ink, with the five base types as keys too for cells that carry one (until epic 26's
-   * resolver). A source that is gone or isn't a freeform layer hatches nothing.
+   * resolver). A source that is gone, or is neither a freeform layer nor a paint-mode Hex Noise
+   * layer, hatches nothing. A noise source's cells are the projection's hexes (Rust's `noise.rs`)
+   * in the terrain Rust resolved for it.
    */
   const hatches = new WeakMap<
     FrameRow,
@@ -299,6 +301,29 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     }
   >();
   const stylesText = new WeakMap<object, string>();
+  // the cells a paint-mode Hex Noise source hatches, kept by layer while the noise's key and its
+  // resolved terrain hold: a seed, frequency or threshold change gives new cells
+  const noiseCells = new Map<
+    string,
+    { key: string; terrain: string | undefined; cells: Record<string, Voxel> }
+  >();
+  const noiseSourceCells = (
+    source: FrameRow,
+    carried: NoiseCells | undefined,
+  ): Record<string, Voxel> => {
+    // shape mode paints no terrain, so it hatches nothing, as a missing source does
+    if (source.values?.mode !== 'paint' || !carried) return NO_CELLS;
+    const known = noiseCells.get(source.id);
+    if (known && known.key === carried.key && known.terrain === carried.terrain) return known.cells;
+    const cells: Record<string, Voxel> = {};
+    for (let i = 0; i < carried.q.length; i++) {
+      cells[`${carried.q[i]},${carried.r[i]}`] =
+        carried.terrain === undefined ? {} : { terrainId: carried.terrain };
+    }
+    noiseCells.set(source.id, { key: carried.key, terrain: carried.terrain, cells });
+    return cells;
+  };
+
   const hatchState = (
     rows: RowSource,
     row: FrameRow,
@@ -306,6 +331,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     palette: MapPalette,
     table: HatchStyles | undefined,
     gridInk: string,
+    noise: Record<string, NoiseCells> | undefined,
   ): Record<string, unknown> => {
     const source = rows.node(row.refs?.source?.node ?? '');
     // linked: the source's cells, as they are now. Disconnected (no `source`): the layer's own
@@ -313,7 +339,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     const sourceCells: Record<string, Voxel> = source
       ? source.type === 'freeform'
         ? (freeformState(rows, source).cells as Record<string, Voxel>)
-        : NO_CELLS
+        : source.type === 'hex-noise'
+          ? noiseSourceCells(source, noise?.[source.id])
+          : NO_CELLS
       : ownCells(rows, row);
     // the hexes the brush took out (Rust's `excluded` value) are left out of the cells the
     // adapter gets, so the adapter's own diff sees taking one out as that hex going
@@ -360,9 +388,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   };
 
   /**
-   * A hex noise layer's adapter state: in paint mode its `terrain` (a setting terrain id, empty
-   * for the setting's first) as the base type the palette paints, as a stroke paints a cell
-   * until cells hold ids (epic 26). Kept while the row and that base type are unchanged.
+   * A hex noise layer's adapter state: in paint mode the terrain the projection resolved for it
+   * (Rust's `noise::terrain_of`, never resolved here) as the base type the palette paints, as a
+   * stroke paints a cell until cells hold ids (epic 26). Kept while the row and that base type
+   * are unchanged.
    */
   const noiseStates = new WeakMap<
     FrameRow,
@@ -376,9 +405,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   ): Record<string, unknown> => {
     const own = stateOf(row);
     let base: string | undefined;
-    if (own.mode === 'paint') {
-      const swatches = mapTerrains(rows, map.id);
-      base = (swatches.find((t) => t.id === own.terrain) ?? swatches[0])?.baseType;
+    if (own.mode === 'paint' && carried?.terrain !== undefined) {
+      base = mapTerrains(rows, map.id).find((t) => t.id === carried.terrain)?.baseType;
     }
     const known = noiseStates.get(row);
     // the cells Rust derived are keyed by what they depend on: the same key is the same hexes,
@@ -576,7 +604,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                 : row.type === 'image'
                   ? imageState(row)
                   : row.type === 'hatch'
-                    ? hatchState(rows, row, map, palette, derived.hatch, ink)
+                    ? hatchState(rows, row, map, palette, derived.hatch, ink, derived.noise)
                     : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean

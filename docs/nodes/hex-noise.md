@@ -38,6 +38,8 @@ Seed is the text the noise grows from. The same Seed always gives the same patte
 
 Mode picks what the hexes are filled with. In Shape mode each is a grey from black to white by its noise value, and Intensity dims it; 0 is black. In Paint mode each takes the colour of a terrain from the setting. Select the layer and click a terrain in the strip under the inspector to pick it; until you do, it paints the setting's first terrain. Paint mode follows the setting: choose a different Setting for the campaign or the map and the layer repaints in the new colours. Shape mode uses no setting, and Hex Noise has no Face or Hand to follow.
 
+A Hatch layer can use a Hex Noise layer in Paint mode as its source: select the noise layer and choose Layer ▸ Add Hatch Layer, and the hexes it covers are hatched in its terrain.
+
 Tip: for an island, raise Minimum so only the high ground is filled and the rest stays empty.
 
 ## Recipes

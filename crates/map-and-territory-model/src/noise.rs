@@ -12,9 +12,11 @@
 //! draw, they don't change which hexes are covered, so the adapter reads them from the row and
 //! the cells stay put when they change.
 
-use rhizome_core::{Node, Value};
+use rhizome_core::{Node, Tree, Value};
 use serde::Serialize;
 
+use super::kinds::BASE_TYPES;
+use super::palette::TerrainState;
 use super::print;
 
 /// The paper's long side in paper px: the tiling covers the paper at this size. The webview's
@@ -50,6 +52,10 @@ pub struct HexNoise {
     pub q: Vec<i32>,
     pub r: Vec<i32>,
     pub v: Vec<f32>,
+    /// The terrain a paint-mode layer paints, resolved (`terrain_of`): the layer's setting
+    /// terrain id, or the setting's first when it names none. Not part of `key`: it comes from
+    /// the setting, not the noise, and `derive` leaves it empty for the projection to fill.
+    pub terrain: String,
     #[serde(skip)]
     pub(crate) inputs: Inputs,
 }
@@ -66,6 +72,46 @@ impl HexNoise {
     pub fn is_empty(&self) -> bool {
         self.v.is_empty()
     }
+}
+
+/// Whether a Hex Noise layer is in paint mode, the one a hatch layer can hatch.
+pub fn is_paint(layer: &Node<'_>) -> bool {
+    matches!(layer.value("mode"), Some(Value::Choice(c)) if c == "paint")
+}
+
+/// The setting a map draws with, by the cascade: the map's own `palette` reference, else the
+/// campaign's.
+fn palette_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {
+    map.resolve(super::palette::REF)
+        .or_else(|| tree.at(super::CAMPAIGN)?.resolve(super::palette::REF))
+}
+
+/// The terrain id a Hex Noise layer paints: its `terrain` when the map's setting has it, else
+/// the setting's first. With no setting at all (the code fallback) the terrains are the five base
+/// types. The one place this is resolved: the projection carries it (`HexNoise::terrain`) and
+/// `hatch.disconnect` calls it.
+pub fn terrain_of(tree: &Tree, layer: &Node<'_>, map: &Node<'_>) -> String {
+    let want = match layer.value("terrain") {
+        Some(Value::Text(t)) => t,
+        _ => String::new(),
+    };
+    let Some(palette) = palette_of(tree, map) else {
+        return if BASE_TYPES.contains(&want.as_str()) {
+            want
+        } else {
+            BASE_TYPES[0].to_string()
+        };
+    };
+    let terrains: Vec<TerrainState> = match palette.value("terrains") {
+        Some(Value::Shaped(j)) => serde_json::from_value(j).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    terrains
+        .iter()
+        .find(|t| t.id == want)
+        .or(terrains.first())
+        .map(|t| t.id.clone())
+        .unwrap_or_default()
 }
 
 /// A hex noise layer's inputs on its map: its own values, the map's paper and its grid.

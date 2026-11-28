@@ -242,24 +242,28 @@ describe('the compass words', () => {
 });
 
 describe('a hex noise layer in the frame', () => {
-  const noise = (terrain: string, mode = 'paint') => {
+  // `resolved` is the terrain id Rust's projection carries for the layer (`noise::terrain_of`)
+  const noise = (terrain: string, mode = 'paint', resolved?: string) => {
     const rows = doc();
     rows.n = { id: 'n', type: 'hex-noise', path: '/maps/map/hex-noise', values: { mode, terrain } };
     rows.m = { ...rows.m, orders: { ...rows.m.orders, layers: ['p', 'n', 'f', 'g'] } };
-    return build(rows).layers.find((l) => l.id === 'n')?.state as Record<string, unknown>;
+    const carried =
+      resolved === undefined
+        ? {}
+        : { noise: { n: { key: 'k', q: [], r: [], v: [], terrain: resolved } } };
+    return createFrameBuilder(schema)
+      .build(source(rows, carried), 'm', SIZE, 1)
+      .layers.find((l) => l.id === 'n')?.state as Record<string, unknown>;
   };
 
-  it('paints the base type of the setting terrain it names', () => {
-    expect(noise('hills').terrain).toBe('hills');
-  });
-
-  it('paints the setting’s first terrain when it names none, or one that is gone', () => {
-    expect(noise('').terrain).toBe('water');
-    expect(noise('gone').terrain).toBe('water');
+  it('paints the base type of the terrain the projection resolved for it', () => {
+    expect(noise('', 'paint', 'hills').terrain).toBe('hills');
+    // whatever the layer's own value says: the frame does not resolve it again
+    expect(noise('gone', 'paint', 'hills').terrain).toBe('hills');
   });
 
   it('leaves shape mode alone', () => {
-    expect(noise('hills', 'shape').terrain).toBe('hills');
+    expect(noise('hills', 'shape', 'water').terrain).toBe('hills');
   });
 
   describe('its hexes, derived in Rust', () => {

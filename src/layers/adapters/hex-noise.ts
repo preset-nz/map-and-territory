@@ -13,6 +13,11 @@ export interface NoiseCells {
   q: number[];
   r: number[];
   v: number[];
+  /**
+   * The setting terrain id a paint-mode layer paints, resolved in Rust (`noise::terrain_of`): the
+   * layer's own, or the setting's first when it names none. A hatch layer reads it too.
+   */
+  terrain?: string;
 }
 
 export interface HexNoiseState {

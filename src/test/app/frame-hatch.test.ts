@@ -10,6 +10,7 @@ import {
 import type { HatchStyles } from '@/layers/adapters/hatch';
 import { buildRaster, type RasterInput, type RasterStyle } from '@/layers/hatch-raster';
 import { layerKey } from '@/render/keys';
+import { expectGolden } from '../render/hatch-golden';
 import { testKernel } from '../render/hatch-wasm';
 
 const schema: FrameSchema = {
@@ -86,9 +87,13 @@ function doc(): Rows {
   };
 }
 
-const source = (rows: Rows, hatch: HatchStyles = table()): RowSource => {
+const source = (
+  rows: Rows,
+  hatch: HatchStyles = table(),
+  noise?: Record<string, unknown>,
+): RowSource => {
   const byPath = new Map(Object.values(rows).map((r) => [r.path, r]));
-  return { node: (id) => rows[id], nodeAt: (p) => byPath.get(p), projection: { hatch } };
+  return { node: (id) => rows[id], nodeAt: (p) => byPath.get(p), projection: { hatch, noise } };
 };
 
 const SIZE = { w: 800, h: 600 };
@@ -333,5 +338,120 @@ describe('a disconnected hatch layer in the frame', () => {
       values: { voxels: { palette: [{ terrainId: 'water' }], cells: '1 0*255' } },
     };
     expect(raster(edited)).toEqual(linked);
+  });
+});
+
+// Epic 35 story 11b: a Hex Noise layer as the source reads the projection's hexes
+const state_ = (rows: Rows, noise: unknown, b = createFrameBuilder(schema)) =>
+  hatchOf(b.build(source(rows, table(), { n: noise }), 'm', SIZE, 1));
+
+describe('a hatch layer over a hex noise layer in the frame', () => {
+  // a different key is a different set of hexes: here the key is its first hex's column
+  const cells = (key: string, terrain = 'bog') => ({
+    key,
+    q: [key === 'a' ? 0 : 5, 1, -2],
+    r: [0, 0, 3],
+    v: [0.2, 0.5, 0.9],
+    terrain,
+  });
+  function noiseDoc(mode = 'paint'): Rows {
+    const rows = doc();
+    delete rows.f;
+    delete rows.c;
+    rows.n = {
+      id: 'n',
+      type: 'hex-noise',
+      path: '/maps/map/hex-noise',
+      values: { mode, terrain: '' },
+    };
+    rows.m.orders = { layers: ['p', 'n', 'h'] };
+    rows.h = { ...rows.h, refs: { source: { node: 'n' } } };
+    return rows;
+  }
+  const state = state_;
+
+  it("hatches the projection's hexes in the terrain Rust resolved", () => {
+    const s = state(noiseDoc(), cells('a', 'water'));
+    expect(s.cells).toEqual({
+      '0,0': { terrainId: 'water' },
+      '1,0': { terrainId: 'water' },
+      '-2,3': { terrainId: 'water' },
+    });
+  });
+
+  it('hatches nothing in shape mode, or before the projection arrives', () => {
+    expect(state(noiseDoc('shape'), cells('a'))).toMatchObject({ cells: {} });
+    expect(state(noiseDoc(), undefined)).toMatchObject({ cells: {} });
+  });
+
+  it('keeps the same cells while the noise key and terrain hold, and re-hatches when they move', () => {
+    const rows = noiseDoc();
+    const b = createFrameBuilder(schema);
+    const first = state(rows, cells('a'), b);
+    // the mirror hands over a new object for the same hexes
+    expect(state(rows, cells('a'), b)).toBe(first);
+    const reseeded = state(rows, cells('b'), b);
+    expect(reseeded).not.toBe(first);
+    expect(reseeded.cells).not.toBe(first.cells);
+    expect(layerKey('hatch', reseeded)).not.toBe(layerKey('hatch', first));
+    const retargeted = state(rows, cells('b', 'water'), b);
+    expect(retargeted.cells).not.toBe(reseeded.cells);
+  });
+
+  it('leaves excluded hexes out', () => {
+    const rows = noiseDoc();
+    rows.h = { ...rows.h, values: { ...rows.h.values, excluded: [{ q: 1, r: 0 }] } };
+    expect(Object.keys(state(rows, cells('a')).cells as object).sort()).toEqual(['-2,3', '0,0']);
+  });
+
+  it('matches the golden of the hatching over a noise layer, with the source hidden', async () => {
+    const kernel = await testKernel();
+    // the hexes a paint-mode noise layer might cover: a patch about the middle of the paper, in
+    // axial coordinates as Rust gives them
+    const patch = (skip: number) => {
+      const q: number[] = [];
+      const r: number[] = [];
+      for (let rr = -2; rr <= 2; rr++) {
+        for (let qq = -3; qq <= 3; qq++) {
+          if (Math.abs(qq) + Math.abs(rr) + Math.abs(-qq - rr) > 6 || (qq + rr * 3) % 5 === skip) {
+            continue;
+          }
+          q.push(qq);
+          r.push(rr);
+        }
+      }
+      return { key: `k${skip}`, q, r, v: q.map(() => 0.5), terrain: 'water' };
+    };
+    const raster = (noise: unknown) => {
+      const state = state_(noiseDoc(), noise);
+      const inp: RasterInput = {
+        cells: state.cells as RasterInput['cells'],
+        styles: state.styles as Record<string, RasterStyle>,
+        fills: state.fills as Record<string, string>,
+        hexSize: 24,
+        orientation: 'pointy',
+        paper: { w: 240, h: 160 },
+        scale: 2,
+        inkShade: -0.2,
+        density: 1,
+        variation: 0.35,
+        shadeSeed: 7,
+      };
+      return buildRaster(kernel, inp);
+    };
+    const a = raster(patch(0));
+    expect(a.rgba.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
+    // over the paper's colour, so the golden is the hatching alone
+    const over = new Uint8ClampedArray(a.rgba.length);
+    for (let i = 0; i < over.length; i += 4) {
+      const al = a.rgba[i + 3] / 255;
+      const paper = [0xf4, 0xef, 0xe1];
+      for (let k = 0; k < 3; k++)
+        over[i + k] = Math.round(paper[k] * (1 - al) + a.rgba[i + k] * al);
+      over[i + 3] = 255;
+    }
+    expectGolden('hatch-over-noise', over, a.w, a.h);
+    // another seed covers other hexes, so the hatching changes
+    expect(Buffer.from(raster(patch(1)).rgba).equals(Buffer.from(a.rgba))).toBe(false);
   });
 });

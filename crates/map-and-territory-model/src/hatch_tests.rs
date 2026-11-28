@@ -194,12 +194,15 @@ fn the_source_must_be_a_freeform_on_the_same_map() {
     let other = d.tree().at("/maps/map-2/freeform").unwrap().id();
     let noise = d.tree().at("/maps/map/hex-noise").unwrap().id();
     let hatch = d.tree().at("/maps/map/hatch").unwrap().id();
-    for target in [other, noise] {
-        let result = d.edit("Point", |tx| {
-            tx.set_ref(hatch, "source", rhizome_core::Ref::here(target))
-        });
-        assert!(result.is_err());
-    }
+    let result = d.edit("Point", |tx| {
+        tx.set_ref(hatch, "source", rhizome_core::Ref::here(other))
+    });
+    assert!(result.is_err());
+    // a hex noise layer on the same map is a source the check accepts, in either mode
+    d.edit("Point", |tx| {
+        tx.set_ref(hatch, "source", rhizome_core::Ref::here(noise))
+    })
+    .unwrap();
 }
 
 /// Probe (story 3a): does a copy of a map remap the here-references inside it?
@@ -906,4 +909,179 @@ fn duplicating_a_disconnected_layer_keeps_its_own_chunks() {
     for n in d.tree().at(copy).unwrap().order("chunks") {
         assert!(ids.contains(&n.id()));
     }
+}
+
+// ---- story 11b: a Hex Noise layer as the source ----
+
+const NOISE: &str = "/maps/map/hex-noise";
+
+fn set_value(d: &mut Doc, at: &str, key: &str, value: Json) {
+    run(
+        d,
+        "value.set",
+        json!({ "at": at, "key": key, "value": value }),
+    )
+    .unwrap();
+}
+
+/// The doc with the noise layer in paint mode and a hatch layer over it.
+fn noise_hatched() -> Doc {
+    let mut d = doc();
+    set_value(&mut d, NOISE, "mode", json!("paint"));
+    run(&mut d, "hatch.add", json!({ "at": NOISE })).unwrap();
+    d
+}
+
+/// The hexes a layer's own chunks hold, with each one's terrain id.
+fn held(d: &Doc, layer: &str) -> std::collections::BTreeMap<(i64, i64), String> {
+    let mut out = std::collections::BTreeMap::new();
+    for name in chunk_names(d, layer) {
+        let (cq, cr) = name.split_once('_').unwrap();
+        let (cq, cr): (i64, i64) = (cq.parse().unwrap(), cr.parse().unwrap());
+        let grid = super::voxels::decode(&chunk_voxels(d, layer, &name).unwrap()).unwrap();
+        for (slot, v) in grid.iter().enumerate() {
+            if let Some(v) = v {
+                let (q, r) = (cq * 16 + (slot as i64 % 16), cr * 16 + (slot as i64 / 16));
+                out.insert((q, r), v["terrainId"].as_str().unwrap().to_string());
+            }
+        }
+    }
+    out
+}
+
+fn covered(d: &Doc) -> (std::collections::BTreeSet<(i64, i64)>, String) {
+    let id = d.tree().at(NOISE).unwrap().id().to_string();
+    let n = &d.projection().noise[&id];
+    let cells =
+        n.q.iter()
+            .zip(&n.r)
+            .map(|(&q, &r)| (i64::from(q), i64::from(r)))
+            .collect();
+    (cells, n.terrain.clone())
+}
+
+#[test]
+fn add_takes_a_paint_mode_noise_layer_and_refuses_a_shape_mode_one() {
+    let mut d = doc();
+    assert!(!enabled(&d, NOISE));
+    assert!(run(&mut d, "hatch.add", json!({ "at": NOISE })).is_err());
+    assert_eq!(layer_types(&d).len(), 4);
+    set_value(&mut d, NOISE, "mode", json!("paint"));
+    assert!(enabled(&d, NOISE));
+    run(&mut d, "hatch.add", json!({ "at": NOISE })).unwrap();
+    assert_eq!(
+        layer_types(&d),
+        ["paper", "hex-noise", "hatch", "freeform", "hexgrid"]
+    );
+    let hatch = d.tree().at(HATCH).unwrap();
+    assert_eq!(hatch.resolve("source").unwrap().path().to_string(), NOISE);
+    assert_eq!(d.tree().undo_label(), Some("Add Hatch Layer"));
+    d.undo().unwrap();
+    assert!(d.tree().at(HATCH).is_none());
+}
+
+#[test]
+fn link_takes_a_paint_mode_noise_layer_and_drops_the_layers_own_chunks() {
+    let mut d = painted();
+    disconnect(&mut d).unwrap();
+    assert!(!chunk_names(&d, HATCH).is_empty());
+    assert!(!link_enabled(&d, HATCH, NOISE), "shape mode is refused");
+    assert!(link(&mut d, HATCH, NOISE).is_err());
+    assert!(
+        !chunk_names(&d, HATCH).is_empty(),
+        "a refusal changes nothing"
+    );
+    set_value(&mut d, NOISE, "mode", json!("paint"));
+    assert!(link_enabled(&d, HATCH, NOISE));
+    link(&mut d, HATCH, NOISE).unwrap();
+    assert_eq!(
+        d.tree()
+            .at(HATCH)
+            .unwrap()
+            .resolve("source")
+            .unwrap()
+            .path()
+            .to_string(),
+        NOISE
+    );
+    assert!(chunk_names(&d, HATCH).is_empty());
+    assert_eq!(d.tree().undo_label(), Some("Set Hatch Source"));
+}
+
+#[test]
+fn a_linked_noise_layer_switched_to_shape_mode_stays_linked() {
+    let mut d = noise_hatched();
+    set_value(&mut d, NOISE, "mode", json!("shape"));
+    assert!(linked(&d));
+    // the chunks it would copy are none: nothing is hatched
+    disconnect(&mut d).unwrap();
+    assert!(chunk_names(&d, HATCH).is_empty());
+    assert!(!linked(&d));
+}
+
+#[test]
+fn disconnect_from_noise_copies_its_hexes_in_the_resolved_terrain() {
+    let mut d = noise_hatched();
+    let second = setting_terrains(&d)[1].clone();
+    set_value(&mut d, NOISE, "terrain", json!(second));
+    let (cells, terrain) = covered(&d);
+    assert_eq!(terrain, second);
+    assert!(cells.len() > 100);
+    disconnect(&mut d).unwrap();
+    assert!(!linked(&d));
+    let copy = held(&d, HATCH);
+    assert_eq!(
+        copy.keys()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>(),
+        cells
+    );
+    assert!(copy.values().all(|t| *t == second));
+    assert_eq!(d.tree().undo_label(), Some("Disconnect Hatch Layer"));
+    d.undo().unwrap();
+    assert!(linked(&d));
+    assert!(chunk_names(&d, HATCH).is_empty());
+}
+
+fn setting_terrains(d: &Doc) -> Vec<String> {
+    let palette = d
+        .tree()
+        .at("/campaign/campaign")
+        .unwrap()
+        .resolve("palette")
+        .unwrap();
+    match palette.value("terrains") {
+        Some(Value::Shaped(j)) => j
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().to_string())
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_empty_terrain_disconnects_as_the_settings_first() {
+    let mut d = noise_hatched();
+    // the map follows the campaign's setting
+    let first = setting_terrains(&d)[0].clone();
+    assert_eq!(covered(&d).1, first);
+    set_value(&mut d, NOISE, "terrain", json!("no-such-terrain"));
+    assert_eq!(
+        covered(&d).1,
+        first,
+        "an unknown terrain falls back to the first"
+    );
+    disconnect(&mut d).unwrap();
+    assert!(held(&d, HATCH).values().all(|t| *t == first));
+}
+
+#[test]
+fn the_noise_changing_after_disconnect_changes_nothing() {
+    let mut d = noise_hatched();
+    disconnect(&mut d).unwrap();
+    let before = held(&d, HATCH);
+    set_value(&mut d, NOISE, "seed", json!("another"));
+    assert_eq!(held(&d, HATCH), before);
 }

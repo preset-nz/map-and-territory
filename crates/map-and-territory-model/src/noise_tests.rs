@@ -144,8 +144,23 @@ fn a_noise_layer_is_derived_with_its_maps_paper_and_grid() {
     // the grey, the mode and the terrain draw; the hexes stay where they were
     set(&mut d, layer, "intensity", json!(0.5));
     set(&mut d, layer, "mode", json!("paint"));
-    set(&mut d, layer, "terrain", json!("forest"));
-    assert_eq!(noise(&d), before);
+    let second = {
+        let palette = d
+            .tree()
+            .at("/campaign/campaign")
+            .unwrap()
+            .resolve("palette")
+            .unwrap();
+        match palette.value("terrains") {
+            Some(rhizome_core::Value::Shaped(j)) => j[1]["id"].as_str().unwrap().to_string(),
+            other => panic!("{other:?}"),
+        }
+    };
+    set(&mut d, layer, "terrain", json!(second));
+    let mut same = noise(&d);
+    assert_eq!(same.terrain, second);
+    same.terrain = before.terrain.clone();
+    assert_eq!(same, before);
 
     set(&mut d, layer, "seed", json!("another"));
     let seeded = noise(&d);
