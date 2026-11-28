@@ -20,6 +20,7 @@ import {
   actionsFor,
   displayName,
   furnitureTopFirst,
+  hatchLink,
   isBooklet,
   layersTopFirst,
   mapsOffPages,
@@ -208,12 +209,15 @@ function LayerItem({
   depth?: number;
 }) {
   const row = useNode(id);
+  const source = useNode(row?.type === 'hatch' ? (row.refs?.source?.node ?? null) : null);
   if (!row) return null;
+  const link = hatchLink(row, source);
   return (
     <>
       <Item
         row={row}
-        depth={depth}
+        depth={link ? depth + 1 : depth}
+        title={link?.title}
         selected={isSelected(selected, 'layer', id)}
         onSelect={() => selection.selectLayer(id)}
         icon={row.type === 'locations' ? <Icons.MapPinArea /> : icon}
@@ -265,6 +269,8 @@ interface ItemProps {
   heading?: boolean;
   /** More context-menu items, after Delete. */
   menu?: React.ReactNode;
+  /** The row's tooltip. */
+  title?: string;
 }
 
 function Item({
@@ -277,6 +283,7 @@ function Item({
   onToggleExpanded,
   heading,
   menu,
+  title,
 }: ItemProps) {
   const run = useRun();
   const actions = actionsFor(row);
@@ -299,6 +306,7 @@ function Item({
         render={
           <div
             role="treeitem"
+            title={title}
             aria-selected={selected}
             aria-expanded={expanded}
             tabIndex={selected ? 0 : -1}

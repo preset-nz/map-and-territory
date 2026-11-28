@@ -255,6 +255,31 @@ describe('the scene panel', () => {
 
   beforeEach(() => selection.clear());
 
+  it('indents a linked hatch layer one step and names its source in the tooltip', async () => {
+    const rows = doc().map((r) =>
+      r.id === 'm' ? { ...r, orders: { layers: ['p', 'f', 'h', 'h2', 'n', 'g'] } } : r,
+    );
+    rows.push(
+      row('h', '/maps/map/hatch', 'hatch', {
+        parent: 'm',
+        values: { name: 'Hatch 01' },
+        refs: { source: { node: 'f' } },
+      }),
+      row('h2', '/maps/map/hatch-2', 'hatch', { parent: 'm', values: { name: 'Hatch 02' } }),
+    );
+    const { view, mirror } = mount(rows);
+    await act(async () => {
+      await mirror.start();
+    });
+    const item = (name: string) =>
+      view.getAllByRole('treeitem').find((el) => el.textContent === name) as HTMLElement;
+    const linked = item('Hatch 01');
+    const free = item('Hatch 02');
+    expect(linked.title).toBe('Hatches Freeform 01');
+    expect(linked.style.paddingLeft).toBe(`${Number.parseInt(free.style.paddingLeft, 10) + 12}px`);
+    expect(free.title).toBe('');
+  });
+
   it('lists the campaign, its map and the layers top first, and selects on click', async () => {
     const { view, mirror } = mount();
     await act(async () => {

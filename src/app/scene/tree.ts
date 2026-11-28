@@ -55,6 +55,16 @@ export function displayName(row: TreeRow): string {
   return typeof name === 'string' && name.trim() !== '' ? name : (TITLES[row.type] ?? row.type);
 }
 
+/**
+ * What a hatch layer's row shows of its link (epic 35 story 10): the source's name for the
+ * tooltip, `null` when the layer is not hatching an existing node (a disconnected layer, or one
+ * whose source was deleted). A linked row is indented one step under its place in the list.
+ */
+export function hatchLink(row: TreeRow, source: TreeRow | undefined): { title: string } | null {
+  if (row.type !== 'hatch' || !row.refs?.source?.node || !source) return null;
+  return { title: `Hatches ${displayName(source)}` };
+}
+
 /** A map's layers as the panel lists them: top first, the reverse of the stored z-order. */
 export function layersTopFirst(map: TreeRow | undefined): string[] {
   return [...(map?.orders?.layers ?? [])].reverse();

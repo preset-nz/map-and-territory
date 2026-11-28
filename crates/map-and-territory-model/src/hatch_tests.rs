@@ -732,6 +732,113 @@ fn disconnect_needs_a_linked_hatch_layer() {
     assert!(!command_enabled(&d, "/maps/map/hatch-2", id));
 }
 
+fn link(d: &mut Doc, at: &str, source: &str) -> rhizome_pom::Result<rhizome_pom::Outcome> {
+    run(d, "hatch.link", json!({ "at": at, "source": source }))
+}
+
+fn link_enabled(d: &Doc, at: &str, source: &str) -> bool {
+    d.commands(&json!({ "at": at, "source": source }))
+        .into_iter()
+        .find(|(c, _, _)| c == "hatch.link")
+        .unwrap()
+        .2
+}
+
+#[test]
+fn link_points_a_disconnected_layer_at_a_source_and_drops_its_chunks() {
+    let mut d = painted();
+    run(
+        &mut d,
+        "hatch.exclude",
+        json!({ "at": HATCH, "hexes": hexes(&[(1, 0)]) }),
+    )
+    .unwrap();
+    disconnect(&mut d).unwrap();
+    assert!(!chunk_names(&d, HATCH).is_empty());
+    assert!(link_enabled(&d, HATCH, FREEFORM));
+    link(&mut d, HATCH, FREEFORM).unwrap();
+    assert!(linked(&d));
+    let source = d.tree().at(FREEFORM).unwrap().id();
+    assert_eq!(
+        d.tree().at(HATCH).unwrap().resolve("source").unwrap().id(),
+        source
+    );
+    assert!(chunk_names(&d, HATCH).is_empty());
+    assert!(d.tree().at(HATCH).unwrap().children().next().is_none());
+    assert_eq!(excluded(&d), [(1, 0)], "the hexes taken out are kept");
+}
+
+#[test]
+fn link_is_one_undo_step() {
+    let mut d = painted();
+    disconnect(&mut d).unwrap();
+    let names = chunk_names(&d, HATCH);
+    link(&mut d, HATCH, FREEFORM).unwrap();
+    assert_eq!(d.tree().undo_label(), Some("Set Hatch Source"));
+    d.undo().unwrap();
+    assert!(!linked(&d));
+    assert_eq!(chunk_names(&d, HATCH), names);
+    assert_eq!(d.tree().undo_label(), Some("Disconnect Hatch Layer"));
+    d.redo().unwrap();
+    assert!(linked(&d));
+    assert!(chunk_names(&d, HATCH).is_empty());
+}
+
+#[test]
+fn link_moves_a_linked_layer_to_another_freeform_layer() {
+    let mut d = painted();
+    add(&mut d, "freeform");
+    let other = "/maps/map/freeform-2";
+    link(&mut d, HATCH, other).unwrap();
+    assert_eq!(
+        d.tree().at(HATCH).unwrap().resolve("source").unwrap().id(),
+        d.tree().at(other).unwrap().id()
+    );
+}
+
+#[test]
+fn linking_to_the_source_it_has_changes_nothing() {
+    let mut d = painted();
+    let label = d.tree().undo_label().map(str::to_string);
+    link(&mut d, HATCH, FREEFORM).unwrap();
+    assert_eq!(d.tree().undo_label().map(str::to_string), label);
+    assert!(linked(&d));
+}
+
+#[test]
+fn link_refuses_a_non_freeform_or_another_maps_layer() {
+    let mut d = painted();
+    disconnect(&mut d).unwrap();
+    let noise = "/maps/map/hex-noise";
+    assert!(link(&mut d, HATCH, noise).is_err());
+    assert!(!link_enabled(&d, HATCH, noise));
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps", "type": "map" }),
+    )
+    .unwrap();
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps/map-2", "type": "freeform" }),
+    )
+    .unwrap();
+    let foreign = "/maps/map-2/freeform";
+    assert!(link(&mut d, HATCH, foreign).is_err());
+    assert!(!link_enabled(&d, HATCH, foreign));
+    assert!(
+        link(&mut d, FREEFORM, FREEFORM).is_err(),
+        "not a hatch layer"
+    );
+    assert!(link(&mut d, HATCH, "/maps/map/nothing").is_err());
+    assert!(!linked(&d));
+    assert!(
+        !chunk_names(&d, HATCH).is_empty(),
+        "a refusal changes nothing"
+    );
+}
+
 fn disconnect_at(d: &mut Doc, at: &str) -> rhizome_pom::Result<rhizome_pom::Outcome> {
     run(d, "hatch.disconnect", json!({ "at": at }))
 }

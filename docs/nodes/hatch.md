@@ -41,6 +41,8 @@ To hatch fewer hexes, select the Hatch layer and use the Erase tool to take hexe
 
 Layer ▸ Disconnect Hatch Layer copies the Freeform layer's hexes into the Hatch layer and ends the link. After that, painting, hiding or deleting the Freeform layer leaves the marks as they were.
 
+The link shows in the layer list: a Hatch layer that follows a Freeform layer is indented one step, and hovering its row says which layer it hatches. The Source field, first in the Hatch layer's panel, names the Freeform layer too. Pick another layer there to follow it instead, or to link a disconnected layer again; the hexes the layer copied in are dropped and the ones you took out stay out. A disconnected layer shows None, which is not offered once it is linked.
+
 ## Examples
 
 <!-- examples:begin — `just examples` rewrites this block; write outside it -->

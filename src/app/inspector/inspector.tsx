@@ -19,7 +19,10 @@ import {
   FOLLOW,
   fileRefCommand,
   labelOf,
+  layerOptions,
+  layerRefCommand,
   messageOf,
+  NONE,
   readRefs,
   readValues,
   schemaFor,
@@ -36,6 +39,8 @@ interface Ctx {
   channel: Channel;
   /** The campaign file's folder: a change to it re-reads the file fields' Missing check. */
   folder?: string | null;
+  /** The node the panel shows, for a field whose options depend on it (a layer reference). */
+  target?: string | null;
 }
 interface Target {
   id: string;
@@ -99,7 +104,10 @@ export function scopeOf(
   const byKey = new Map(info.map((v) => [v.key, v]));
   const pathOf = (id: string, ctx: Ctx) => ctx.mirror.node(id)?.path;
   return {
-    schema: schemaFor(info, refs, type, settings, campaignSettingName),
+    schema: schemaFor(info, refs, type, settings, campaignSettingName, (ctx, key) => {
+      const c = ctx as Ctx | undefined;
+      return c ? layerOptions(c.mirror, c.target ?? undefined, type, key) : [];
+    }),
     read: (t, ctx: Ctx) => {
       const node = ctx.mirror.node(t.id);
       return { ...readValues(node?.values, info), ...readRefs(node?.refs, refs, type, ctx.mirror) };
@@ -114,6 +122,17 @@ export function scopeOf(
           .run('palette.use', args)
           .catch((e) => console.error('[inspector] palette.use refused', e));
         return;
+      }
+      const layerCommand = layerRefCommand(type, key);
+      if (layerCommand) {
+        // A layer field: the command checks the layer (a freeform one on the same map), and its
+        // refusal comes back as the field's message. None is only ever the shown value.
+        const source = value === NONE ? undefined : pathOf(String(value), ctx);
+        if (!source) return;
+        return ctx.channel.run(layerCommand, { at, source }).then(
+          () => undefined,
+          (e) => ({ error: messageOf(e) }),
+        );
       }
       const command = fileRefCommand(type, key);
       if (command) {
@@ -163,8 +182,8 @@ export function Inspector() {
   const documentPath = useDocument()?.path ?? null;
   setDocumentFolder(documentPath);
   const ctx = useMemo<Ctx>(
-    () => ({ mirror, channel, folder: documentPath }),
-    [mirror, channel, documentPath],
+    () => ({ mirror, channel, folder: documentPath, target: id }),
+    [mirror, channel, documentPath, id],
   );
 
   const settings = useSettingNames(channel);

@@ -91,6 +91,76 @@ const SETTING_REFS: Record<string, { help: string; after: string; follows: boole
   },
 };
 
+/**
+ * A reference to another layer on the same map (epic 35 story 10), drawn as a `select` of the
+ * map's layers of one type by name. `command` is what a pick runs, with `{ at, source: <path> }`.
+ * Keyed `type.key`; it leads the panel.
+ */
+const LAYER_REFS: Record<string, { command: string; label: string; help: string; of: string }> = {
+  'hatch.source': {
+    command: 'hatch.link',
+    label: 'Source',
+    help: 'The Freeform layer this one hatches. Picking another re-links it, and drops the hexes a disconnected layer holds of its own.',
+    of: 'freeform',
+  },
+};
+
+/** The select's value for a layer that has no source: shown only while that is so. */
+export const NONE = '__none__';
+
+/** The command a change to a layer reference runs, when the type has one at that key. */
+export function layerRefCommand(type: string, key: string): string | undefined {
+  return LAYER_REFS[`${type}.${key}`]?.command;
+}
+
+/** The mirror, as far as a layer reference needs it: a node's parent, order and name. */
+export interface LayerRows {
+  node(id: string):
+    | {
+        type?: string;
+        parent?: string | null;
+        values?: Record<string, unknown>;
+        orders?: Record<string, readonly string[]>;
+        refs?: Record<string, { node?: string }>;
+      }
+    | undefined;
+}
+
+/**
+ * The options of a layer reference on node `id`: the map's layers of the wanted type, by name, in
+ * the layer list's order (top first). A node with no layer behind its reference also offers
+ * "None", as the value it shows; a linked one never does (Disconnect is the way to unlink).
+ */
+export function layerOptions(
+  rows: LayerRows,
+  id: string | undefined,
+  type: string,
+  key: string,
+): { value: string; label: string }[] {
+  const ref = LAYER_REFS[`${type}.${key}`];
+  const node = id ? rows.node(id) : undefined;
+  if (!ref || !node) return [];
+  const map = node.parent ? rows.node(node.parent) : undefined;
+  const options = [...(map?.orders?.layers ?? [])].reverse().flatMap((layer) => {
+    const row = rows.node(layer);
+    if (row?.type !== ref.of) return [];
+    const name = row.values?.name;
+    return [
+      { value: layer, label: typeof name === 'string' && name.trim() ? name : title(ref.of) },
+    ];
+  });
+  return linkedLayer(rows, node.refs?.[key]?.node)
+    ? options
+    : [{ value: NONE, label: 'None' }, ...options];
+}
+
+const linkedLayer = (rows: LayerRows, id: string | undefined): string | undefined =>
+  id && rows.node(id) ? id : undefined;
+
+/** The select's value for a layer reference: the linked layer's id, or None. */
+export const layerRefValue = (rows: LayerRows, id: string | undefined): string =>
+  linkedLayer(rows, id) ?? NONE;
+
 /** The select's value for a map that follows the campaign's setting. */
 export const FOLLOW = '__follow__';
 
@@ -274,8 +344,24 @@ export function schemaFor(
   type = '',
   settings: readonly string[] = [],
   campaignSetting: (ctx: unknown) => string | null = () => null,
+  layerChoices: (ctx: unknown, key: string) => { value: string; label: string }[] = () => [],
 ): PropertySchema {
   const rows: FieldDef[] = [];
+  const layerFields = refs.flatMap((key): FieldDef[] => {
+    const ref = LAYER_REFS[`${type}.${key}`];
+    if (!ref) return [];
+    return [
+      {
+        kind: 'select',
+        id: key,
+        path: key,
+        label: ref.label,
+        help: ref.help,
+        optionsProvider: (ctx) => layerChoices(ctx, key),
+      },
+    ];
+  });
+  rows.push(...layerFields);
   const settingFields = settings.length
     ? refs.flatMap((key) => {
         const ref = SETTING_REFS[`${type}.${key}`];
@@ -355,11 +441,12 @@ export function readRefs(
   refs: Record<string, { file?: string; node?: string }> | undefined,
   keys: readonly string[],
   type: string,
-  rows?: ThemeNames,
+  rows?: ThemeNames & LayerRows,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const key of keys) {
     if (FILE_REFS[`${type}.${key}`]) out[key] = refs?.[key]?.file ?? null;
+    if (LAYER_REFS[`${type}.${key}`] && rows) out[key] = layerRefValue(rows, refs?.[key]?.node);
     const setting = SETTING_REFS[`${type}.${key}`];
     if (setting) {
       const id = refs?.[key]?.node;

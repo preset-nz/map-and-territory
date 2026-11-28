@@ -153,3 +153,90 @@ describe('the setting field in the inspector scope', () => {
     expect(channel.run).toHaveBeenLastCalledWith('palette.use', { at: '/map' });
   });
 });
+
+describe("the hatch layer's Source field", () => {
+  const rows: Record<string, unknown> = {
+    m: { type: 'map', orders: { layers: ['p', 'f', 'n', 'f2', 'h', 'g'] } },
+    f: { type: 'freeform', parent: 'm', path: '/maps/map/freeform', values: { name: 'Hills' } },
+    n: { type: 'hex-noise', parent: 'm', values: { name: 'Noise' } },
+    f2: { type: 'freeform', parent: 'm', path: '/maps/map/freeform-2', values: { name: 'Rivers' } },
+    h: {
+      type: 'hatch',
+      parent: 'm',
+      path: '/maps/map/hatch',
+      values: {},
+      refs: { source: { node: 'f' } },
+    },
+    hd: { type: 'hatch', parent: 'm', path: '/maps/map/hatch-2', values: {}, refs: {} },
+    other: {
+      type: 'freeform',
+      parent: 'm2',
+      path: '/maps/map-2/freeform',
+      values: { name: 'Elsewhere' },
+    },
+    m2: { type: 'map', orders: { layers: ['other'] } },
+  };
+  const mirror = { node: (id: string) => rows[id] } as unknown as Mirror;
+  const run = vi.fn(async () => 'nothing');
+  const channel = { run } as unknown as Channel;
+  const scope = scopeOf('hatch', [], ['source']);
+  const field = scope.schema.groups[0]?.rows[0];
+  const optionsFor = (target: string) =>
+    (field as { optionsProvider: (c: unknown) => unknown }).optionsProvider({
+      mirror,
+      channel,
+      target,
+    });
+
+  it('leads the panel as a select named Source', () => {
+    expect(field).toMatchObject({ kind: 'select', id: 'source', label: 'Source' });
+  });
+
+  it("offers the map's freeform layers by name, top first, and no None while linked", () => {
+    expect(optionsFor('h')).toEqual([
+      { value: 'f2', label: 'Rivers' },
+      { value: 'f', label: 'Hills' },
+    ]);
+  });
+
+  it('offers None, first, on a disconnected layer', () => {
+    expect(optionsFor('hd')).toEqual([
+      { value: '__none__', label: 'None' },
+      { value: 'f2', label: 'Rivers' },
+      { value: 'f', label: 'Hills' },
+    ]);
+  });
+
+  it('reads the linked layer, or None; a deleted source reads as None', () => {
+    expect(scope.read({ id: 'h' }, { mirror, channel })).toMatchObject({ source: 'f' });
+    expect(scope.read({ id: 'hd' }, { mirror, channel })).toMatchObject({ source: '__none__' });
+    const gone = { node: (id: string) => (id === 'f' ? undefined : rows[id]) } as unknown as Mirror;
+    expect(scope.read({ id: 'h' }, { mirror: gone, channel })).toMatchObject({
+      source: '__none__',
+    });
+  });
+
+  it("runs hatch.link with the layer's path and the source's path", async () => {
+    expect(await scope.write?.('source', 'f2', { id: 'hd' }, { mirror, channel })).toBeUndefined();
+    expect(run).toHaveBeenLastCalledWith('hatch.link', {
+      at: '/maps/map/hatch-2',
+      source: '/maps/map/freeform-2',
+    });
+  });
+
+  it('hands a refusal back as the field message, and never runs for None', async () => {
+    const refusing = {
+      run: vi.fn(async () => {
+        throw 'a hatch layer and its source are on the same map';
+      }),
+    } as unknown as Channel;
+    expect(
+      await scope.write?.('source', 'other', { id: 'hd' }, { mirror, channel: refusing }),
+    ).toEqual({
+      error: 'a hatch layer and its source are on the same map',
+    });
+    run.mockClear();
+    await scope.write?.('source', '__none__', { id: 'hd' }, { mirror, channel });
+    expect(run).not.toHaveBeenCalled();
+  });
+});

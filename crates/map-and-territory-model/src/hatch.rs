@@ -185,12 +185,69 @@ fn declare_disconnect(c: &mut Commands<MapAndTerritory>) {
     );
 }
 
+#[derive(Deserialize)]
+struct LinkArgs {
+    at: String,
+    /// The path of the freeform layer to hatch.
+    source: String,
+}
+
+/// `hatch.link { at, source }` (story 10): points a hatch layer at a freeform layer of its own
+/// map and drops the layer's own chunks (the ones Disconnect copied in), in one edit.
+/// `excluded` stays as it is, so the hexes taken out survive a re-link. Linking to the source
+/// it already has is accepted and changes nothing, so it is no undo step.
+fn declare_link(c: &mut Commands<MapAndTerritory>) {
+    fn ok(d: &Doc, a: &LinkArgs) -> Result<(), String> {
+        let layer = d
+            .tree()
+            .at(a.at.as_str())
+            .filter(|n| n.type_name() == "hatch")
+            .ok_or_else(|| format!("{} isn't a hatch layer", a.at))?;
+        let source = d
+            .tree()
+            .at(a.source.as_str())
+            .filter(|n| n.type_name() == "freeform")
+            .ok_or_else(|| "a hatch layer hatches a freeform layer".to_string())?;
+        match (source.parent(), layer.parent()) {
+            (Some(x), Some(y)) if x.id() == y.id() => Ok(()),
+            _ => Err("a hatch layer and its source are on the same map".into()),
+        }
+    }
+    c.add(
+        "hatch.link",
+        |_| "Set Hatch Source".into(),
+        |d: &Doc, p: &Json| payload::<LinkArgs>(p).is_ok_and(|a| ok(d, &a).is_ok()),
+        |d: &mut Doc, p: &Json| {
+            let a: LinkArgs = payload(p)?;
+            ok(d, &a).map_err(rhizome_pom::Error::Payload)?;
+            let layer = d.tree().at(a.at.as_str()).expect("checked");
+            let source = d.tree().at(a.source.as_str()).expect("checked").id();
+            let layer_id = layer.id();
+            let same = layer.resolve(SOURCE).is_some_and(|s| s.id() == source);
+            let own: Vec<_> = layer.order(CHUNKS).iter().map(|c| c.id()).collect();
+            if same && own.is_empty() {
+                return Ok(Outcome::from(d.edit("Set Hatch Source", |_| Ok(()))?.1));
+            }
+            Ok(Outcome::from(
+                d.edit("Set Hatch Source", |tx| {
+                    for id in own {
+                        tx.remove(id)?;
+                    }
+                    tx.set_ref(layer_id, SOURCE, Ref::here(source))
+                })?
+                .1,
+            ))
+        },
+    );
+}
+
 /// `hatch.add { at }`: a hatch layer straight above the freeform layer at `at`, with it as
 /// the source, in one edit.
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
     declare_brush(c, "hatch.exclude", "Erase Hatch", true);
     declare_brush(c, "hatch.include", "Paint Hatch", false);
     declare_disconnect(c);
+    declare_link(c);
     c.add(
         "hatch.add",
         |_| "Add Hatch Layer".into(),
