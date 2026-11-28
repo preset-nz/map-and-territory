@@ -182,6 +182,23 @@ covers = "every kind on one map (crates/map-and-territory-model/tests/one_of_eve
 # or delete it: the hatch layer keeps every mark it had, and Erase and Paint still take hexes out
 # and put them back on it. Undo brings the link back: the hatch follows the terrain layer again
 # and the item is enabled again. Layer > Disconnect Hatch Layer is greyed on a disconnected layer.
+# Epic 35 story 9, Grid ink: set the hatch layer's Ink to Grid ink: every mark takes the grid's
+# colour whatever the terrain, varied lighter and darker about it; change the hexgrid's colour
+# and the hatching follows. Back to Hex colour restores the per-band ink.
+# Epic 35 story 10, Source: the hatch layer's inspector starts with Source, naming the terrain
+# layer. Pick another freeform layer: the hatching moves to its hexes in one undo step; on a
+# disconnected layer Source reads None.
+# Epic 35 stories 11b and 12, a noise source: set the Hex Noise layer to paint mode and pick it as
+# Source: its hexes hatch in their terrain's patterns and re-hatch when its seed or thresholds
+# change. Switch it to shape mode: the marks become diagonal shading, dense where the noise is
+# dark and sparse where it is light; Disconnect is greyed while it is the source.
+# Two hatches on one source: select the terrain layer and Add Hatch Layer again: both hatch it,
+# and both rows' tooltips say "Hatches <terrain layer>".
+# Epic 35 story 13, the Hatching section: under the layer list (which stays flat), Hatching lists
+# each hatch layer with its source folded under it, joined by the └ line; folding hides the
+# source row. The toggle at the right of the heading switches to by source: the terrain layer
+# once, both hatches under it. Clicking any row selects that layer in the list too. Delete every
+# hatch layer and the section goes.
 steps = [
   { open = "fixtures/one-of-everything.campaign" },
   { window_title = "one-of-everything.campaign" },
