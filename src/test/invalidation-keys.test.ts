@@ -49,5 +49,15 @@ describe('Layer Adapter Invalidation Keys', () => {
     expect(HexNoiseAdapter.getInvalidationKey({ ...base, offsetX: 1 })).not.toEqual(kBase);
     expect(HexNoiseAdapter.getInvalidationKey({ ...base, terrain: 'hills' })).not.toEqual(kBase);
     expect(HexNoiseAdapter.getInvalidationKey({ ...base, mode: 'paint' })).not.toEqual(kBase);
+    // the hexes Rust derived: a new key is a new drawing
+    const cells = { key: 'a', q: [0], r: [0], v: [0.5] };
+    const kCells = HexNoiseAdapter.getInvalidationKey({ ...base, cells });
+    expect(kCells).not.toEqual(kBase);
+    expect(
+      HexNoiseAdapter.getInvalidationKey({ ...base, cells: { ...cells, key: 'b' } }),
+    ).not.toEqual(kCells);
+    expect(HexNoiseAdapter.getInvalidationKey({ ...base, cells: { ...cells, v: [0.6] } })).toEqual(
+      kCells,
+    );
   });
 });

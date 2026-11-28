@@ -14,6 +14,7 @@ mod freeform;
 mod hatch;
 mod kinds;
 pub mod locations;
+mod noise;
 mod outline;
 mod palette;
 pub mod print;
@@ -39,6 +40,8 @@ mod hatch_tests;
 mod layer_tests;
 #[cfg(test)]
 mod locations_tests;
+#[cfg(test)]
+mod noise_tests;
 #[cfg(test)]
 mod outline_tests;
 #[cfg(test)]
@@ -79,7 +82,8 @@ impl ObjectModel for MapAndTerritory {
     }
 
     fn project(tree: &Tree, into: &mut Derived, _: Option<&Changeset>) {
-        *into = Derived::of(tree);
+        // the noise layers whose inputs held keep the hexes they had
+        *into = Derived::reusing(tree, std::mem::take(into));
     }
 
     fn mirrored(derived: &Derived) -> Option<serde_json::Value> {

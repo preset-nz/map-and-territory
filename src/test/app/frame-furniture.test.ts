@@ -29,9 +29,9 @@ const schema: FrameSchema = {
 
 type Rows = Record<string, FrameRow & { path: string }>;
 
-function source(rows: Rows): RowSource {
+function source(rows: Rows, projection?: unknown): RowSource {
   const byPath = new Map(Object.values(rows).map((r) => [r.path, r]));
-  return { node: (id) => rows[id], nodeAt: (p) => byPath.get(p) };
+  return { node: (id) => rows[id], nodeAt: (p) => byPath.get(p), projection };
 }
 
 function doc(): Rows {
@@ -260,5 +260,50 @@ describe('a hex noise layer in the frame', () => {
 
   it('leaves shape mode alone', () => {
     expect(noise('hills', 'shape').terrain).toBe('hills');
+  });
+
+  describe('its hexes, derived in Rust', () => {
+    const cells = (key: string) => ({ key, q: [0, 1], r: [0, 0], v: [0.25, 0.75] });
+    const withCells = (values: Record<string, unknown>, carried?: ReturnType<typeof cells>) => {
+      const rows = doc();
+      rows.n = { id: 'n', type: 'hex-noise', path: '/maps/map/hex-noise', values };
+      rows.m = { ...rows.m, orders: { ...rows.m.orders, layers: ['p', 'n', 'f', 'g'] } };
+      const b = createFrameBuilder(schema);
+      const state = (c = carried) =>
+        b
+          .build(source(rows, c ? { noise: { n: c } } : {}), 'm', SIZE, 1)
+          .layers.find((l) => l.id === 'n')?.state as Record<string, unknown>;
+      return { rows, state };
+    };
+
+    it('reach the adapter state, in either mode, from the projection by layer id', () => {
+      expect(withCells({ mode: 'shape' }, cells('a')).state().cells).toEqual(cells('a'));
+      expect(withCells({ mode: 'paint', terrain: 'hills' }, cells('a')).state().cells).toEqual(
+        cells('a'),
+      );
+    });
+
+    it('are absent before the mirror has the projection', () => {
+      expect(withCells({ mode: 'shape' }).state().cells).toBeUndefined();
+    });
+
+    it('keep the same cells object while their key holds, and change with it', () => {
+      const { state } = withCells({ mode: 'paint', terrain: 'hills' }, cells('a'));
+      const first = state();
+      // the mirror hands over a new object for the same hexes: the state stays put
+      expect(state(cells('a'))).toBe(first);
+      const seeded = state(cells('b'));
+      expect(seeded).not.toBe(first);
+      expect((seeded.cells as { key: string }).key).toBe('b');
+    });
+
+    it('are not touched by the layer’s intensity', () => {
+      const { rows, state } = withCells({ mode: 'shape', intensity: 1 }, cells('a'));
+      const before = state();
+      rows.n = { ...rows.n, values: { mode: 'shape', intensity: 0.5 } };
+      const after = state(cells('a'));
+      expect(after.intensity).toBe(0.5);
+      expect(after.cells).toEqual(before.cells);
+    });
   });
 });

@@ -174,6 +174,8 @@ describe('Alignment with master grid', () => {
           max: 1,
           mode: 'shape',
           terrain: 'plains',
+          // the middle hex, as Rust's projection would carry it
+          cells: { key: 'k', q: [0], r: [0], v: [0.5] },
         };
         HexNoiseAdapter.drawMain?.(ctx as unknown as CanvasRenderingContext2D, state, env);
         expect(ctx.filled.length).toBeGreaterThan(0);

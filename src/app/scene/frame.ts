@@ -3,6 +3,7 @@
 // projects/map-and-territory/design/object-model.md, "The mirror and the SceneFrame".
 
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
+import type { NoiseCells } from '@/layers/adapters/hex-noise';
 import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
@@ -44,6 +45,8 @@ interface FrameProjection {
   aspects?: Record<string, string>;
   /** How each terrain hatches: palette node id, then terrain id (Rust's `hatch::styles`). */
   hatch?: HatchStyles;
+  /** The hexes each Hex Noise layer covers, by layer id (Rust's `noise.rs`). */
+  noise?: Record<string, NoiseCells>;
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {
@@ -363,17 +366,28 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
    */
   const noiseStates = new WeakMap<
     FrameRow,
-    { base: string | undefined; state: Record<string, unknown> }
+    { base: string | undefined; cells: NoiseCells | undefined; state: Record<string, unknown> }
   >();
-  const noiseState = (rows: RowSource, map: FrameRow, row: FrameRow): Record<string, unknown> => {
+  const noiseState = (
+    rows: RowSource,
+    map: FrameRow,
+    row: FrameRow,
+    carried: NoiseCells | undefined,
+  ): Record<string, unknown> => {
     const own = stateOf(row);
-    if (own.mode !== 'paint') return own;
-    const swatches = mapTerrains(rows, map.id);
-    const base = (swatches.find((t) => t.id === own.terrain) ?? swatches[0])?.baseType;
+    let base: string | undefined;
+    if (own.mode === 'paint') {
+      const swatches = mapTerrains(rows, map.id);
+      base = (swatches.find((t) => t.id === own.terrain) ?? swatches[0])?.baseType;
+    }
     const known = noiseStates.get(row);
-    if (known && known.base === base) return known.state;
-    const state = base ? { ...own, terrain: base } : own;
-    noiseStates.set(row, { base, state });
+    // the cells Rust derived are keyed by what they depend on: the same key is the same hexes,
+    // whatever object the mirror holds them in
+    const cells = known?.cells && known.cells.key === carried?.key ? known.cells : carried;
+    if (known && known.base === base && known.cells === cells) return known.state;
+    const painted = base ? { ...own, terrain: base } : own;
+    const state = cells ? { ...painted, cells } : painted;
+    noiseStates.set(row, { base, cells, state });
     return state;
   };
 
@@ -558,7 +572,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
             : row.type === 'paper'
               ? paperState(row)
               : row.type === 'hex-noise'
-                ? noiseState(rows, map, row)
+                ? noiseState(rows, map, row, derived.noise?.[row.id])
                 : row.type === 'image'
                   ? imageState(row)
                   : row.type === 'hatch'

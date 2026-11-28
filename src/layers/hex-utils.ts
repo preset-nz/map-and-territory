@@ -115,6 +115,34 @@ export function* hexTiles(config: HexTilingConfig): Generator<HexTilePosition> {
   }
 }
 
+/**
+ * The centre of the hex at `axial` on the tiling `hexTiles` lays out: the same arithmetic, so a
+ * hex drawn from its axial coordinates lands on the pixels the tiling put it on. The tiling's
+ * own coordinates are offset ones (odd rows shifted in pointy, odd columns in flat).
+ */
+export function offsetCenter(
+  axial: Axial,
+  size: number,
+  orientation: 'pointy' | 'flat',
+  center: Point,
+): Point {
+  const sqrt3 = Math.sqrt(3);
+  if (orientation === 'flat') {
+    const colStep = 1.5 * size;
+    const rowStep = sqrt3 * size;
+    const c = axial.q;
+    const rr = axial.r + ((c - (c & 1)) >> 1);
+    const yOffset = c & 1 ? rowStep / 2 : 0;
+    return { x: c * colStep + center.x, y: rr * rowStep + yOffset + center.y };
+  }
+  const colStep = sqrt3 * size;
+  const rowStep = 1.5 * size;
+  const rr = axial.r;
+  const c = axial.q + ((rr - (rr & 1)) >> 1);
+  const xOffset = rr & 1 ? colStep / 2 : 0;
+  return { x: c * colStep + xOffset + center.x, y: rr * rowStep + center.y };
+}
+
 // Shared layout creation helper
 export function createHexLayout(
   size: number,

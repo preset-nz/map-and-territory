@@ -1,8 +1,19 @@
-import { createHexLayout, hexPath, hexTiles } from '@/layers/hex-utils';
+import { createHexLayout, hexPath, offsetCenter } from '@/layers/hex-utils';
 import type { LayerAdapter } from '@/layers/types';
-import { createPerlinNoise } from '@/lib/noise';
 import { resolveTerrainFill } from '@/palettes/terrain-fill';
-// (no direct adapter drawing; rendering handled elsewhere)
+
+/**
+ * The hexes a Hex Noise layer covers, derived in Rust (`noise.rs`, carried by the frame's
+ * projection): hex `i` is axial `(q[i], r[i])` with the noise's value `v[i]` after gamma. The
+ * adapter never works the noise out; `key` changes when the seed, frequency, offsets, gamma,
+ * thresholds, paper or grid do.
+ */
+export interface NoiseCells {
+  key: string;
+  q: number[];
+  r: number[];
+  v: number[];
+}
 
 export interface HexNoiseState {
   seed: string | number;
@@ -16,6 +27,8 @@ export interface HexNoiseState {
   mode?: 'shape' | 'paint';
   /** The setting terrain painted in paint mode; empty paints the setting's first. */
   terrain?: string;
+  /** Absent until the mirror has the projection: nothing is drawn for that frame. */
+  cells?: NoiseCells;
 }
 
 export const HexNoiseAdapter: LayerAdapter<HexNoiseState> = {
@@ -23,51 +36,35 @@ export const HexNoiseAdapter: LayerAdapter<HexNoiseState> = {
   drawMain(ctx, state, env) {
     const gridSize = Math.max(4, env.grid?.size ?? 16);
     const orientation: 'pointy' | 'flat' = env.grid?.orientation === 'flat' ? 'flat' : 'pointy';
-    const perlin = createPerlinNoise(state.seed ?? 'seed');
-    const freq = Math.max(0, Number(state.frequency ?? 0.15));
-    const ox = Number(state.offsetX ?? 0);
-    const oy = Number(state.offsetY ?? 0);
+    const cells = state.cells;
+    if (!cells) return;
+    // the grey is the drawing's (a hatch reads the value, not the grey)
     const intensity = Math.max(0, Math.min(1, Number(state.intensity ?? 1)));
-    const gamma = Math.max(0.0001, Number(state.gamma ?? 1));
-    const clampMin = Math.max(0, Math.min(1, Number(state.min ?? 0)));
-    const clampMax = Math.max(0, Math.min(1, Number(state.max ?? 1)));
+    const mode = (state.mode as 'shape' | 'paint' | undefined) ?? 'shape';
+    // Paint mode: the terrain's colour from the setting
+    const fill = mode === 'paint' ? resolveTerrainFill(env.palette, state.terrain) : '';
 
-    // Use shared hex utilities for tiling and drawing
     const layout = createHexLayout(gridSize, orientation);
-    const tilingConfig = {
-      size: gridSize,
-      orientation,
-      center: { x: env.size.w / 2, y: env.size.h / 2 },
-      bounds: env.size,
-      padding: 2,
-    };
-
-    for (const tile of hexTiles(tilingConfig)) {
-      // Apply noise calculation using axial coordinates
-      let v = perlin.normalized2D(tile.axial.q * freq + ox, tile.axial.r * freq + oy);
-      v = v ** gamma;
-      if (v < clampMin || v > clampMax) continue;
-
-      const mode = (state.mode as 'shape' | 'paint' | undefined) ?? 'shape';
+    const centre = { x: env.size.w / 2, y: env.size.h / 2 };
+    for (let i = 0; i < cells.v.length; i++) {
+      const at = offsetCenter(
+        { q: cells.q[i] ?? 0, r: cells.r[i] ?? 0 },
+        gridSize,
+        orientation,
+        centre,
+      );
+      hexPath(ctx as CanvasRenderingContext2D, at, layout);
       if (mode === 'shape') {
-        const g = Math.floor(v * 255 * intensity);
-        hexPath(ctx as CanvasRenderingContext2D, tile.center, layout);
+        const g = Math.floor((cells.v[i] ?? 0) * 255 * intensity);
         ctx.fillStyle = `rgb(${g},${g},${g})`;
-        ctx.fill();
-        continue;
+      } else {
+        ctx.fillStyle = fill;
       }
-
-      // Paint mode: the terrain's colour from the setting
-      const fill = resolveTerrainFill(env.palette, state.terrain);
-
-      hexPath(ctx as CanvasRenderingContext2D, tile.center, layout);
-      ctx.fillStyle = fill;
       ctx.fill();
     }
   },
-  // Note: main renderers draw this layer explicitly; adapter kept for parity/future bridge
   getInvalidationKey(state) {
-    return `hexnoise:${state.mode ?? ''}:${state.terrain ?? ''}:${state.seed ?? ''}:${state.frequency ?? ''}:${state.offsetX ?? ''}:${state.offsetY ?? ''}:${state.intensity ?? ''}:${state.gamma ?? ''}:${state.min ?? ''}:${state.max ?? ''}`;
+    return `hexnoise:${state.mode ?? ''}:${state.terrain ?? ''}:${state.seed ?? ''}:${state.frequency ?? ''}:${state.offsetX ?? ''}:${state.offsetY ?? ''}:${state.intensity ?? ''}:${state.gamma ?? ''}:${state.min ?? ''}:${state.max ?? ''}:${state.cells?.key ?? ''}`;
   },
   deserialize(raw) {
     const base = typeof raw === 'object' && raw ? (raw as Partial<HexNoiseState>) : {};

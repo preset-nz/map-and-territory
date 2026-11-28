@@ -481,7 +481,7 @@ pub fn paper_of<'a>(map: &Node<'a>) -> Option<Node<'a>> {
 /// The shape a map is drawn at, as width and height: its paper's `aspect`, turned over by its
 /// `orientation` (a square has no way up). The window reads this from the projection
 /// (`derived.rs`) and the print from [`sheet`]; nothing else works it out.
-fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
+pub(super) fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
     let choice = |key: &str| match paper.and_then(|p| p.value(key)) {
         Some(Value::Choice(c)) => Some(c),
         _ => None,

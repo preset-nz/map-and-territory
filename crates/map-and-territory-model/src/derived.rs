@@ -11,6 +11,7 @@ use rhizome_core::Tree;
 use serde::Serialize;
 
 use super::hatch::{self, HatchStyle};
+use super::noise::{self, HexNoise};
 use super::{locations, print};
 
 /// The campaign's derived values, by node id.
@@ -23,15 +24,35 @@ pub struct Derived {
     pub aspects: BTreeMap<String, String>,
     /// How each terrain hatches: palette node id, then terrain id (and the five base types).
     pub hatch: BTreeMap<String, BTreeMap<String, HatchStyle>>,
+    /// The hexes each Hex Noise layer covers and their values, by layer node id, whatever its
+    /// mode (epic 35 story 11): the adapter draws them and a hatch reads them.
+    pub noise: BTreeMap<String, HexNoise>,
 }
 
 impl Derived {
     pub fn of(tree: &Tree) -> Self {
+        Self::reusing(tree, Self::default())
+    }
+
+    /// [`Derived::of`], taking from `before` the hexes of every noise layer whose inputs are
+    /// unchanged: working them out is the one costly part, and most edits don't touch them.
+    pub fn reusing(tree: &Tree, mut before: Self) -> Self {
         let mut out = Self {
             hatch: hatch::styles(tree),
             ..Self::default()
         };
         for map in tree.nodes().into_iter().filter(|n| n.type_name() == "map") {
+            for layer in map
+                .order("layers")
+                .into_iter()
+                .filter(|n| n.type_name() == "hex-noise")
+            {
+                let inputs = noise::inputs_of(&layer, &map);
+                let id = layer.id().to_string();
+                let kept = before.noise.remove(&id).filter(|h| h.inputs() == &inputs);
+                out.noise
+                    .insert(id, kept.unwrap_or_else(|| noise::derive(inputs)));
+            }
             out.aspects.insert(
                 map.id().to_string(),
                 print::drawn_aspect(print::paper_of(&map).as_ref()),
