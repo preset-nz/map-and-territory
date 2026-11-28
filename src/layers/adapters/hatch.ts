@@ -48,6 +48,10 @@ export interface HatchStyle {
 export type HatchStyles = Record<string, Record<string, HatchStyle>>;
 
 export interface HatchState {
+  /** What colour the marks are: each hex's own (default) or the grid's ink. */
+  ink?: 'hex' | 'grid';
+  /** The grid's ink, from the frame; used when `ink` is 'grid'. */
+  gridInk?: string;
   /** How far the ink moves from the hex colour; negative is darker. */
   inkShade?: number;
   /** How close the marks sit; 1 is the terrain's own spacing. */
@@ -166,6 +170,7 @@ function inputOf(state: HatchState, env: RenderEnv): RasterInput {
     paper: env.size,
     scale: cappedScale(env.size, env.deviceScale / env.zoom),
     inkShade: state.inkShade ?? -0.2,
+    ink: state.ink === 'grid' ? (state.gridInk ?? '#000000') : undefined,
     density: state.density ?? 1,
     variation: state.variation ?? DEFAULT_VARIATION,
     // the shade's seed is the layer's id, so it holds across save and load
@@ -181,6 +186,7 @@ const paramsKey = (state: HatchState, i: RasterInput) =>
     i.orientation,
     i.scale,
     i.inkShade,
+    i.ink ?? '',
     i.density,
     i.variation,
     fnv1a([JSON.stringify(i.styles)]),
@@ -334,10 +340,11 @@ export const HatchAdapter: LayerAdapter<HatchState> = {
     const cells = FreeformAdapter.getInvalidationKey({ cells: state.cells ?? {}, opacity: 1 });
     const styles = fnv1a([JSON.stringify(state.styles ?? {})]);
     const fills = fnv1a([JSON.stringify(state.fills ?? {})]);
-    return `hatch:${state.inkShade ?? -0.2}|${state.density ?? 1}|${state.variation ?? DEFAULT_VARIATION}|${styles}|${fills}|${cells}`;
+    return `hatch:${state.ink ?? 'hex'}|${state.ink === 'grid' ? (state.gridInk ?? '') : ''}|${state.inkShade ?? -0.2}|${state.density ?? 1}|${state.variation ?? DEFAULT_VARIATION}|${styles}|${fills}|${cells}`;
   },
   serialize(state) {
     return {
+      ink: state.ink ?? 'hex',
       inkShade: state.inkShade ?? -0.2,
       density: state.density ?? 1,
       variation: state.variation ?? DEFAULT_VARIATION,
@@ -346,6 +353,7 @@ export const HatchAdapter: LayerAdapter<HatchState> = {
   deserialize(raw) {
     const base = (raw ?? {}) as Partial<HatchState>;
     return {
+      ink: base.ink === 'grid' ? 'grid' : 'hex',
       inkShade: base.inkShade ?? -0.2,
       density: base.density ?? 1,
       variation: base.variation ?? DEFAULT_VARIATION,
@@ -356,7 +364,7 @@ export const HatchAdapter: LayerAdapter<HatchState> = {
 export const HatchType = {
   id: 'hatch',
   title: 'Hatch',
-  defaultState: { inkShade: -0.2, density: 1, variation: DEFAULT_VARIATION },
+  defaultState: { ink: 'hex', inkShade: -0.2, density: 1, variation: DEFAULT_VARIATION },
   adapter: HatchAdapter,
   policy: { canDelete: true, canDuplicate: true },
 } as const;

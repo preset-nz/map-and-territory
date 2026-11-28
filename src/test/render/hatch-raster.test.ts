@@ -21,7 +21,7 @@ import {
   updateRaster,
 } from '@/layers/hatch-raster';
 import type { HatchKernel } from '@/lib/hatch-kernel';
-import { parseHex } from '@/lib/oklab';
+import { lightness, parseHex } from '@/lib/oklab';
 import { expectGolden } from './hatch-golden';
 import { testKernel } from './hatch-wasm';
 
@@ -154,6 +154,36 @@ describe('the hatch raster', () => {
     expectGolden('hatch-varied-hidden', composite(r, inp, false), r.w, r.h);
     const flat = buildRaster(kernel, input(AREA));
     expect(Buffer.from(r.rgba).equals(Buffer.from(flat.rgba))).toBe(false);
+  });
+
+  it('gives hexes of different terrains one ink with a grid ink, at Variation 0', () => {
+    const r = buildRaster(kernel, input(AREA, { ink: '#3a2d1f', variation: 0 }));
+    const seen = new Set<string>();
+    for (let i = 0; i < r.rgba.length; i += 4) {
+      if (r.rgba[i + 3] > 0) seen.add(`${r.rgba[i]},${r.rgba[i + 1]},${r.rgba[i + 2]}`);
+    }
+    expect(seen).toEqual(new Set(['58,45,31']));
+  });
+
+  it('never marks darker than a black ink, and varies it lighter', () => {
+    const ink = '#000000';
+    const floor = lightness(ink) - 0.01;
+    const r = buildRaster(kernel, input(AREA, { ink, variation: 1, shadeSeed: 5 }));
+    const shades = new Set<number>();
+    for (let i = 0; i < r.rgba.length; i += 4) {
+      if (r.rgba[i + 3] === 0) continue;
+      expect(lightness([r.rgba[i], r.rgba[i + 1], r.rgba[i + 2]])).toBeGreaterThanOrEqual(floor);
+      shades.add(r.rgba[i + 1]);
+    }
+    // marks are not all clamped to black: some are lighter
+    expect(shades.size).toBeGreaterThan(3);
+    expect(Math.max(...shades)).toBeGreaterThan(40);
+  });
+
+  it('matches the golden with the grid ink and the source hidden', () => {
+    const inp = input(AREA, { ink: '#2b3a4a', variation: 0.5, shadeSeed: 1234 });
+    const r = buildRaster(kernel, inp);
+    expectGolden('hatch-grid-ink', composite(r, inp, false), r.w, r.h);
   });
 
   it('gives Variation 0 exactly the raster without one', () => {

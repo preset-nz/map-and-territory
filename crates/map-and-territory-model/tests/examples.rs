@@ -498,26 +498,33 @@ fn freeform_page(d: &mut Doc, tmp: &Path) -> Vec<Example> {
     ]
 }
 
-/// The hatch page: a hatch layer over the terrain, with the terrain shown and hidden.
+/// The hatch page: a hatch layer over the terrain, with the terrain shown and hidden, and in the grid's ink.
 fn hatch_page(d: &mut Doc, _: &Path) -> Vec<Example> {
-    for (name, source_shown) in [("Behind", true), ("In the marks", false)] {
+    for (name, source_shown, grid_ink) in [
+        ("Behind", true, false),
+        ("In the marks", false, false),
+        ("Grid ink", false, true),
+    ] {
         let m = map(d, name);
         let t = terrain(d, &m, every_terrain);
         run(d, "hatch.add", json!({ "at": t }));
         if !source_shown {
             set(d, &t, "visible", json!(false));
         }
+        if grid_ink {
+            set(d, &format!("{m}/hatch"), "ink", json!("grid"));
+        }
     }
 
     vec![Example {
-        maps: &["Behind", "In the marks"],
+        maps: &["Behind", "In the marks", "Grid ink"],
         crop: Some([0.0, 0.0, 0.6, 0.75]),
         thumb: Some([0.3, 0.2, 0.4]),
         ..ex(
             "hatch",
             "",
             "hatch-looks",
-            "A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. On the right it is hidden, and the colour is in the marks.",
+            "A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. In the middle it is hidden, and the colour is in the marks. On the right it is hidden and Ink is Grid ink: every mark is the grid's colour.",
         )
     }]
 }

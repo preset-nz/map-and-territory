@@ -145,6 +145,7 @@ pub fn compass_default_labels(style: &str) -> &'static str {
     }
 }
 
+pub const HATCH_INKS: &[&str] = &["hex", "grid"];
 pub const FRAMES: &[&str] = &["none", "rule", "double", "plate"];
 pub const ALIGNS: &[&str] = &["left", "centre", "right"];
 pub const ANCHORS: &[&str] = &[
@@ -811,8 +812,11 @@ pub fn declare(k: &mut Kinds) {
             .label("Hatch")
             .summary("Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or crosses by terrain.")
             .category("painting")
+            .choice("ink", HATCH_INKS, "hex")
+            .described("Ink", "What colour the marks are: each hex's own colour, moved by Ink shade, or the grid's ink, as the title and compass print in.")
+            .choice_labels(&[("hex", "Hex colour"), ("grid", "Grid ink")])
             .float("inkShade", -0.5..=0.5, -0.2)
-            .described("Ink shade", "How far the ink moves from the hex colour: negative is darker, positive lighter.")
+            .described("Ink shade", "How far the ink moves from the hex colour: negative is darker, positive lighter. Applies when Ink is Hex colour.")
             .float("density", 0.25..=4.0, 1.0)
             .described("Density", "How close the marks sit; 1 is the terrain's own spacing, 2 is twice as many.")
             .float("variation", 0.0..=1.0, 0.5)

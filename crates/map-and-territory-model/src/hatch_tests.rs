@@ -155,6 +155,7 @@ fn values_default_and_stay_in_range() {
     let mut d = doc();
     run(&mut d, "hatch.add", json!({ "at": "/maps/map/freeform" })).unwrap();
     let h = d.tree().at("/maps/map/hatch").unwrap();
+    assert_eq!(h.value("ink"), Some(Value::Choice("hex".into())));
     assert_eq!(h.value("inkShade"), Some(Value::Float(-0.2)));
     assert_eq!(h.value("density"), Some(Value::Float(1.0)));
     assert_eq!(h.value("variation"), Some(Value::Float(0.5)));

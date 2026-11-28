@@ -16,6 +16,7 @@ const schema: FrameSchema = {
   types: [
     { name: 'paper', values: [{ key: 'color', kind: 'colour' }] },
     { name: 'palette', values: [{ key: 'gridLine', kind: 'colour' }] },
+    { name: 'hexgrid', values: [{ key: 'color', kind: 'colour' }] },
   ],
 };
 
@@ -108,6 +109,28 @@ describe('a hatch layer in the frame', () => {
     }
     expect(state.seed).toBe('h');
     expect(state.inkShade).toBe(-0.2);
+  });
+
+  it("carries the grid's ink, and a new state when the grid's colour changes", () => {
+    const rows = doc();
+    rows.m.orders = { layers: ['p', 'f', 'h', 'g'] };
+    rows.g = {
+      id: 'g',
+      type: 'hexgrid',
+      path: '/maps/map/hexgrid',
+      values: { usePaletteColor: false, color: [0, 0, 1, 1] },
+    };
+    const b = createFrameBuilder(schema);
+    const a = hatchOf(b.build(source(rows), 'm', SIZE, 1));
+    expect(a.gridInk).toMatch(/^#0000ff/i);
+    expect(hatchOf(b.build(source(rows), 'm', SIZE, 1))).toBe(a);
+    const recoloured = {
+      ...rows,
+      g: { ...rows.g, values: { usePaletteColor: false, color: [1, 0, 0, 1] } },
+    };
+    const c = hatchOf(b.build(source(recoloured), 'm', SIZE, 1));
+    expect(c).not.toBe(a);
+    expect(c.gridInk).toMatch(/^#ff0000/i);
   });
 
   it('has no cells when its source is gone, and keeps one state for it', () => {

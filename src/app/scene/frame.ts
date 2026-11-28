@@ -291,6 +291,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       cells: object;
       styles: string;
       fills: string;
+      gridInk: string;
       state: Record<string, unknown>;
     }
   >();
@@ -301,6 +302,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     map: FrameRow,
     palette: MapPalette,
     table: HatchStyles | undefined,
+    gridInk: string,
   ): Record<string, unknown> => {
     const source = rows.node(row.refs?.source?.node ?? '');
     // linked: the source's cells, as they are now. Disconnected (no `source`): the layer's own
@@ -329,19 +331,26 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     for (const t of mapTerrains(rows, map.id)) fills[t.id] = t.fill;
     for (const [base, t] of Object.entries(palette.terrain)) fills[base] ??= t.fill;
     const fillsKey = JSON.stringify(fills);
-    if (known && known.cells === cells && known.styles === stylesKey && known.fills === fillsKey) {
+    if (
+      known &&
+      known.cells === cells &&
+      known.styles === stylesKey &&
+      known.fills === fillsKey &&
+      known.gridInk === gridInk
+    ) {
       if (known.source !== sourceCells || known.excluded !== excluded) {
         hatches.set(row, { ...known, source: sourceCells, excluded });
       }
       return known.state;
     }
-    const state = { ...stateOf(row), cells, styles: styles ?? {}, fills, seed: row.id };
+    const state = { ...stateOf(row), cells, styles: styles ?? {}, fills, gridInk, seed: row.id };
     hatches.set(row, {
       source: sourceCells,
       excluded,
       cells,
       styles: stylesKey,
       fills: fillsKey,
+      gridInk,
       state,
     });
     return state;
@@ -553,7 +562,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                 : row.type === 'image'
                   ? imageState(row)
                   : row.type === 'hatch'
-                    ? hatchState(rows, row, map, palette, derived.hatch)
+                    ? hatchState(rows, row, map, palette, derived.hatch, ink)
                     : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean

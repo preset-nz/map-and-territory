@@ -138,7 +138,7 @@
     "page": "freeform"
   },
   {
-    "caption": "A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. On the right it is hidden, and the colour is in the marks.",
+    "caption": "A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. In the middle it is hidden, and the colour is in the marks. On the right it is hidden and Ink is Grid ink: every mark is the grid's colour.",
     "crop": {
       "h": 0.75,
       "w": 0.6,
@@ -146,7 +146,7 @@
       "y": 0.0
     },
     "image": "hatch-looks",
-    "maps": ["Behind", "In the marks"],
+    "maps": ["Behind", "In the marks", "Grid ink"],
     "page": "hatch",
     "thumb": {
       "w": 0.4,

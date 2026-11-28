@@ -18,7 +18,8 @@ Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or 
 | Visible | on or off | on | Whether the layer is drawn. |
 | Opacity | 0 to 1 | 1 | How much of the layer shows through; 0 hides it, 1 draws it in full. |
 | Blend | Normal (`normal`), Multiply (`multiply`), Screen (`screen`), Overlay (`overlay`), Darken (`darken`), Lighten (`lighten`) | Normal (`normal`) | How the layer mixes with the layers beneath it. |
-| Ink shade | -0.5 to 0.5 | -0.2 | How far the ink moves from the hex colour: negative is darker, positive lighter. |
+| Ink | Hex colour (`hex`), Grid ink (`grid`) | Hex colour (`hex`) | What colour the marks are: each hex's own colour, moved by Ink shade, or the grid's ink, as the title and compass print in. |
+| Ink shade | -0.5 to 0.5 | -0.2 | How far the ink moves from the hex colour: negative is darker, positive lighter. Applies when Ink is Hex colour. |
 | Density | 0.25 to 4 | 1 | How close the marks sit; 1 is the terrain's own spacing, 2 is twice as many. |
 | Variation | 0 to 1 | 0.5 | How much each line, cross or dot differs in shade from the next, as if inked one by one: 0 is every mark the same. |
 | Hexes taken out | structured | empty | Hexes the Erase tool took out of the hatching; Paint puts them back. Empty hatches every painted hex. |
@@ -34,6 +35,8 @@ Each terrain gets marks by its base type. Water takes horizontal lines, plains s
 
 Where the colour goes depends on the Freeform layer. While it shows, its colour stays behind the marks and the marks are a shade of it, set by Ink shade. Hide it and only the marks are drawn, in the terrain's colour, with the paper or the layer below showing between them.
 
+Set Ink to Grid ink to draw every mark in the grid's colour, the one the title and compass print in. Ink shade then has no effect, and Variation still lightens or darkens each mark; on a near-black grid ink the marks vary lighter, so they don't all go to black.
+
 To hatch fewer hexes, select the Hatch layer and use the Erase tool to take hexes out. The Paint tool puts them back. A hex taken out stays out if the Freeform layer is painted there later.
 
 Layer ▸ Disconnect Hatch Layer copies the Freeform layer's hexes into the Hatch layer and ends the link. After that, painting, hiding or deleting the Freeform layer leaves the marks as they were.
@@ -41,7 +44,7 @@ Layer ▸ Disconnect Hatch Layer copies the Freeform layer's hexes into the Hatc
 ## Examples
 
 <!-- examples:begin — `just examples` rewrites this block; write outside it -->
-![A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. On the right it is hidden, and the colour is in the marks.](img/hatch-looks.webp)
+![A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. In the middle it is hidden, and the colour is in the marks. On the right it is hidden and Ink is Grid ink: every mark is the grid's colour.](img/hatch-looks.webp)
 
-*A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. On the right it is hidden, and the colour is in the marks.*
+*A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. In the middle it is hidden, and the colour is in the marks. On the right it is hidden and Ink is Grid ink: every mark is the grid's colour.*
 <!-- examples:end -->
