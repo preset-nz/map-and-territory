@@ -200,10 +200,11 @@ describe("the hatch layer's Source field", () => {
     expect(field).toMatchObject({ kind: 'select', id: 'source', label: 'Source' });
   });
 
-  it("offers the map's freeform and paint-mode hex noise layers by name, top first, and no None while linked", () => {
+  it("offers the map's freeform and hex noise layers by name, top first, and no None while linked", () => {
     expect(optionsFor('h')).toEqual([
       { value: 'np', label: 'Marsh noise' },
       { value: 'f2', label: 'Rivers' },
+      { value: 'n', label: 'Noise' },
       { value: 'f', label: 'Hills' },
     ]);
   });
@@ -213,11 +214,12 @@ describe("the hatch layer's Source field", () => {
       { value: '__none__', label: 'None' },
       { value: 'np', label: 'Marsh noise' },
       { value: 'f2', label: 'Rivers' },
+      { value: 'n', label: 'Noise' },
       { value: 'f', label: 'Hills' },
     ]);
   });
 
-  it('keeps a linked noise layer listed after it is switched to shape mode', () => {
+  it('lists a shape-mode noise layer as a source, linked or not', () => {
     expect(optionsFor('hn')).toEqual([
       { value: 'np', label: 'Marsh noise' },
       { value: 'f2', label: 'Rivers' },

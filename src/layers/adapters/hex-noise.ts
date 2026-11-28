@@ -18,6 +18,14 @@ export interface NoiseCells {
    * layer's own, or the setting's first when it names none. A hatch layer reads it too.
    */
   terrain?: string;
+  /**
+   * Shape mode (empty in paint mode), parallel to `v`: each hex's grey level and its tone for a
+   * hatch layer (`1 - v * intensity`), both worked out in Rust (`noise::HexNoise::settle`).
+   */
+  grey?: number[];
+  tone?: number[];
+  /** What `grey` and `tone` were worked out from; changes with them, apart from `key`. */
+  shadeKey?: string;
 }
 
 export interface HexNoiseState {
@@ -43,8 +51,6 @@ export const HexNoiseAdapter: LayerAdapter<HexNoiseState> = {
     const { orientation } = env.grid;
     const cells = state.cells;
     if (!cells) return;
-    // the grey is the drawing's (a hatch reads the value, not the grey)
-    const intensity = Math.max(0, Math.min(1, state.intensity));
     const mode = state.mode;
     // Paint mode: the terrain's colour from the setting
     const fill = mode === 'paint' ? resolveTerrainFill(env.palette, state.terrain) : '';
@@ -60,7 +66,7 @@ export const HexNoiseAdapter: LayerAdapter<HexNoiseState> = {
       );
       hexPath(ctx as CanvasRenderingContext2D, at, layout);
       if (mode === 'shape') {
-        const g = Math.floor((cells.v[i] ?? 0) * 255 * intensity);
+        const g = cells.grey?.[i] ?? 0;
         ctx.fillStyle = `rgb(${g},${g},${g})`;
       } else {
         ctx.fillStyle = fill;

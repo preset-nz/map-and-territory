@@ -148,6 +148,65 @@ describe('the hatch raster', () => {
     expectGolden('hatch-shown', composite(r, inp, true), r.w, r.h);
   });
 
+  // shading from a shape-mode noise layer (epic 35 story 12): the style is Rust's
+  // `hatch::shading_style`, the hex's own tone and grey replace the style's tone and the fill
+  const SHADING: RasterStyle = style({
+    pattern: 'lines',
+    angle: 45,
+    spacing: 0.12,
+    tone: 0.5,
+    jitter: 0.1,
+    seed: 25,
+  });
+  const shade = (tone: number): RasterCell => {
+    const g = Math.floor((1 - tone) * 255);
+    const h = g.toString(16).padStart(2, '0');
+    return { terrainId: '~shading', tone, color: `#${h}${h}${h}` };
+  };
+  const shading = (cells: Record<string, RasterCell>) =>
+    input(cells, { styles: { '~shading': SHADING } });
+
+  it('inks a darker shading hex more than a lighter one, in the hex grey', () => {
+    // two hexes four apart, so each side of the paper's middle holds one
+    const inp = shading({ '-2,0': shade(0.85), '2,0': shade(0.2) });
+    const r = buildRaster(kernel, inp);
+    let dark = 0;
+    let light = 0;
+    for (let y = 0; y < r.h; y++) {
+      for (let x = 0; x < r.w; x++) {
+        const a = r.rgba[(y * r.w + x) * 4 + 3];
+        if (x < r.w / 2) dark += a;
+        else light += a;
+      }
+    }
+    expect(dark).toBeGreaterThan(0);
+    expect(dark).toBeGreaterThan(light * 1.5);
+    // a hex with no tone of its own takes its style's: the same raster as spelling it out
+    const own = buildRaster(
+      kernel,
+      shading({ '0,0': { terrainId: '~shading', color: '#808080' } }),
+    );
+    const spelt = buildRaster(
+      kernel,
+      shading({ '0,0': { terrainId: '~shading', color: '#808080', tone: 0.5 } }),
+    );
+    expect(Buffer.from(own.rgba).equals(Buffer.from(spelt.rgba))).toBe(true);
+  });
+
+  it('matches the golden of shading over greys, dense on the dark side', () => {
+    const cells: Record<string, RasterCell> = {};
+    const tones = [0.9, 0.75, 0.6, 0.45, 0.3, 0.15];
+    for (let rr = -1; rr <= 1; rr++) {
+      tones.forEach((t, i) => {
+        cells[`${i - 3 - Math.floor(rr / 2)},${rr}`] = shade(t);
+      });
+    }
+    const inp = shading(cells);
+    const r = buildRaster(kernel, inp);
+    expect(r.rgba.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
+    expectGolden('hatch-shading', composite(r, inp, true), r.w, r.h);
+  });
+
   it('matches the golden at the default Variation (every mark its own shade)', () => {
     const inp = input(AREA, { variation: 0.35, shadeSeed: 1234 });
     const r = buildRaster(kernel, inp);

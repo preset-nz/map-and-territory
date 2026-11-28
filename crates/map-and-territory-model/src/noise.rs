@@ -8,13 +8,14 @@
 //! and it is kept when it lies between the layer's minimum and maximum. The hexes come back as
 //! true axial coordinates, the ones a freeform layer's cells and a hatch's exclusions use.
 //!
-//! What is not here: the layer's intensity (the grey of shape mode), mode and terrain. They
-//! draw, they don't change which hexes are covered, so the adapter reads them from the row and
-//! the cells stay put when they change.
+//! What is not in the key: the layer's intensity (the grey of shape mode), mode and terrain.
+//! They draw, they don't change which hexes are covered, so the cells stay put when they change
+//! and `HexNoise::settle` fills what they decide (the terrain, or the tone and grey) each time.
 
 use rhizome_core::{Node, Tree, Value};
 use serde::Serialize;
 
+use super::hatch;
 use super::kinds::BASE_TYPES;
 use super::palette::TerrainState;
 use super::print;
@@ -42,16 +43,30 @@ pub(crate) struct Inputs {
 /// The hexes one Hex Noise layer covers, parallel arrays so the mirror stays small: hex `i` is
 /// axial `(q[i], r[i])` with value `v[i]` in 0..=1, after gamma.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HexNoise {
     /// Changes whenever the inputs do: what the webview keys the layer's drawing on.
     pub key: String,
     pub q: Vec<i32>,
     pub r: Vec<i32>,
     pub v: Vec<f32>,
-    /// The terrain a paint-mode layer paints, resolved (`terrain_of`): the layer's setting
-    /// terrain id, or the setting's first when it names none. Not part of `key`: it comes from
+    /// The style key a hatch layer hatches these hexes under. Paint mode: the terrain the layer
+    /// paints, resolved (`terrain_of`), the layer's setting terrain id or the setting's first
+    /// when it names none. Shape mode: `hatch::SHADING`. Not part of `key`: it comes from
     /// the setting, not the noise, and `derive` leaves it empty for the projection to fill.
     pub terrain: String,
+    /// Shape mode only (empty in paint mode): each hex's tone for a hatch layer, `1 - v *
+    /// intensity`, so a darker hex has more tone and hatches denser. Worked out in `settle`
+    /// from the layer's intensity and not part of `key`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tone: Vec<f32>,
+    /// Shape mode only: each hex's grey level, `floor(v * 255 * intensity)`. The noise draws it
+    /// and a hatch layer inks with it, so there is one formula.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub grey: Vec<u8>,
+    /// What `tone` and `grey` were worked out from: empty in paint mode, else the intensity.
+    /// The webview keeps what it built from them while this and `key` hold.
+    pub shade_key: String,
     #[serde(skip)]
     pub(crate) inputs: Inputs,
 }
@@ -65,12 +80,38 @@ impl HexNoise {
         self.v.len()
     }
 
+    /// Fills what the layer's own values decide, which the cells' `key` leaves out: the terrain
+    /// a paint-mode layer paints, or in shape mode the tone and grey of each hex and the style
+    /// key (`hatch::SHADING`) a hatch layer inks them with.
+    pub(crate) fn settle(&mut self, tree: &Tree, layer: &Node<'_>, map: &Node<'_>) {
+        self.tone.clear();
+        self.grey.clear();
+        if is_paint(layer) {
+            self.terrain = terrain_of(tree, layer, map);
+            self.shade_key.clear();
+            return;
+        }
+        let intensity = match layer.value("intensity") {
+            Some(Value::Float(f)) => f,
+            Some(Value::Int(i)) => i as f64,
+            _ => 1.0,
+        }
+        .clamp(0.0, 1.0);
+        for &v in &self.v {
+            let dark = f64::from(v) * intensity;
+            self.tone.push((1.0 - dark) as f32);
+            self.grey.push((dark * 255.0).floor() as u8);
+        }
+        self.terrain = hatch::SHADING.to_string();
+        self.shade_key = intensity.to_string();
+    }
+
     pub fn is_empty(&self) -> bool {
         self.v.is_empty()
     }
 }
 
-/// Whether a Hex Noise layer is in paint mode, the one a hatch layer can hatch.
+/// Whether a Hex Noise layer is in paint mode (terrain colour) and not shape mode (grey).
 pub fn is_paint(layer: &Node<'_>) -> bool {
     matches!(layer.value("mode"), Some(Value::Choice(c)) if c == "paint")
 }

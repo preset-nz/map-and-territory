@@ -34,6 +34,8 @@ export interface RasterStyle {
 export interface RasterCell {
   terrainId?: string;
   color?: string;
+  /** This hex's own tone, 0..1, in place of its style's (shading from a noise layer). */
+  tone?: number;
 }
 
 export interface RasterInput {
@@ -126,6 +128,8 @@ interface Hex {
   /** The colour before the ink shade. */
   css: string;
   ink: Rgb;
+  /** Overrides the style's tone. */
+  tone?: number;
 }
 
 const intersect = (a: Rect, b: Rect): Rect | null => {
@@ -180,7 +184,15 @@ function collectHexes(input: RasterInput): Hex[] {
       inks.set(css, ink);
     }
     const c = toPoint(parseAxialKey(key), layout);
-    out.push({ key, cx: c.x * input.scale, cy: c.y * input.scale, style: id, css, ink });
+    out.push({
+      key,
+      cx: c.x * input.scale,
+      cy: c.y * input.scale,
+      style: id,
+      css,
+      ink,
+      tone: cell.tone,
+    });
   }
   return out;
 }
@@ -191,7 +203,7 @@ function changedKeys(prev: Record<string, RasterCell>, next: Record<string, Rast
   for (const k of Object.keys(next)) {
     const a = prev[k];
     const b = next[k];
-    if (!a || a.terrainId !== b.terrainId || a.color !== b.color) out.push(k);
+    if (!a || a.terrainId !== b.terrainId || a.color !== b.color || a.tone !== b.tone) out.push(k);
   }
   for (const k of Object.keys(prev)) if (!(k in next)) out.push(k);
   return out;
@@ -247,7 +259,7 @@ export function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, inpu
         const row = (y - crop.y) * crop.w - crop.x;
         for (let x = r.x; x < r.x + r.w; x++) {
           if (hexContains(input.orientation, radius, x + 0.5 - h.cx, y + 0.5 - h.cy)) {
-            tone[row + x] = style.tone;
+            tone[row + x] = h.tone ?? style.tone;
           }
         }
       }

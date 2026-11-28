@@ -12,6 +12,8 @@ type TextureOverlayMode = 'normal' | 'overlay' | 'screen' | 'multiply';
 export interface FreeformCell {
   terrainId?: string;
   color?: string; // explicit override
+  /** A hatch layer's source gives a hex its own tone (shading from a noise layer). */
+  tone?: number;
 }
 
 export interface FreeformState {
@@ -62,12 +64,18 @@ function colorForCell(palette: MapPalette | undefined, cell: FreeformCell): stri
 }
 
 /**
- * A key for painted cells: every cell's place, terrain and colour, in key order so equal content
+ * A key for painted cells: every cell's place, terrain, colour and tone, in key order so equal content
  * gives one key. The host memoises a key per state object, so this runs once per edit.
  */
 export function cellsKey(cells: Record<string, FreeformCell>): string {
   const entries = Object.entries(cells).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  const hash = fnv1a(entries.flatMap(([k, c]) => [k, c.terrainId ?? '', c.color ?? '']));
+  const hash = fnv1a(
+    entries.flatMap(([k, c]) =>
+      c.tone === undefined
+        ? [k, c.terrainId ?? '', c.color ?? '']
+        : [k, c.terrainId ?? '', c.color ?? '', String(c.tone)],
+    ),
+  );
   return `${entries.length}:${hash}`;
 }
 

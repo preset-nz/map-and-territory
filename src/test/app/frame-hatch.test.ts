@@ -389,9 +389,48 @@ describe('a hatch layer over a hex noise layer in the frame', () => {
     });
   });
 
-  it('hatches nothing in shape mode, or before the projection arrives', () => {
-    expect(state(noiseDoc('shape'), cells('a'))).toMatchObject({ cells: {} });
-    expect(state(noiseDoc(), undefined)).toMatchObject({ cells: {} });
+  it('hatches nothing before the projection arrives', () => {
+    expect(state(noiseDoc(), undefined).cells).toEqual({});
+    expect(state(noiseDoc('shape'), undefined).cells).toEqual({});
+  });
+
+  // shape mode as Rust carries it: the shading key, and each hex's tone and grey
+  const shaded = (key: string, shadeKey = '1') => ({
+    key,
+    q: [0, 1, -2],
+    r: [0, 0, 3],
+    v: [0.2, 0.5, 0.9],
+    terrain: '~shading',
+    tone: [0.8, 0.5, 0.1],
+    grey: [51, 127, 229],
+    shadeKey,
+  });
+
+  it("shades a shape-mode noise layer's hexes: Rust's key, each hex's tone, its grey as colour", () => {
+    expect(state(noiseDoc('shape'), shaded('a')).cells).toEqual({
+      '0,0': { terrainId: '~shading', tone: 0.8, color: '#333333' },
+      '1,0': { terrainId: '~shading', tone: 0.5, color: '#7f7f7f' },
+      '-2,3': { terrainId: '~shading', tone: 0.1, color: '#e5e5e5' },
+    });
+  });
+
+  it('keeps the shading cells while the key and the tone hold, and re-shades when either moves', () => {
+    const rows = noiseDoc('shape');
+    const b = createFrameBuilder(schema);
+    const first = state(rows, shaded('a'), b);
+    expect(state(rows, shaded('a'), b)).toBe(first);
+    const dimmer = state(rows, shaded('a', '0.5'), b);
+    expect(dimmer.cells).not.toBe(first.cells);
+    expect(state(rows, shaded('b', '0.5'), b).cells).not.toBe(dimmer.cells);
+  });
+
+  it('inks a darker hex more than a lighter one, and the tone is part of the key', () => {
+    const light = state(noiseDoc('shape'), shaded('a'));
+    const darker = state(noiseDoc('shape'), {
+      ...shaded('a'),
+      tone: [0.9, 0.5, 0.1],
+    });
+    expect(layerKey('hatch', darker)).not.toBe(layerKey('hatch', light));
   });
 
   it('keeps the same cells while the noise key and terrain hold, and re-hatches when they move', () => {

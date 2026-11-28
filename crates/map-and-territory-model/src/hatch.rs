@@ -32,10 +32,8 @@ pub const SOURCE: &str = "source";
 /// layer's own chunks once it is disconnected.
 pub const EXCLUDED: &str = "excluded";
 
-/// A hatch layer's source is a freeform layer or a Hex Noise layer on the same map. Unresolved
-/// (deleted, or not set) is fine: the layer stays and draws nothing. A noise layer in shape mode
-/// is allowed to stay as a source (switching its mode must not break the hatch layer), but it
-/// hatches nothing; only a paint-mode one can be picked as a new source (`can_source`).
+/// A hatch layer's source is a freeform layer or a Hex Noise layer on the same map, in either
+/// mode. Unresolved (deleted, or not set) is fine: the layer stays and draws nothing.
 pub fn check(n: &Node<'_>) -> Result<(), String> {
     let Some(source) = n.resolve(SOURCE) else {
         return Ok(());
@@ -54,14 +52,16 @@ struct AtArgs {
     at: String,
 }
 
-/// Whether a layer is one a hatch layer can be given as a new source: a freeform layer, or a Hex
-/// Noise layer in paint mode (shape mode paints no terrain, so there is nothing to hatch).
+/// Whether a layer is one a hatch layer can be given as a source: a freeform layer, or a Hex
+/// Noise layer. Paint mode hatches the terrain it paints; shape mode hatches as shading.
 fn can_source(n: &Node<'_>) -> bool {
-    match n.type_name() {
-        "freeform" => true,
-        "hex-noise" => noise::is_paint(n),
-        _ => false,
-    }
+    matches!(n.type_name(), "freeform" | "hex-noise")
+}
+
+/// A shape-mode Hex Noise layer: its hexes carry a tone, not terrain or colour, so there is
+/// nothing a hatch layer's own chunks could hold in its place.
+fn is_shading(n: &Node<'_>) -> bool {
+    n.type_name() == "hex-noise" && !noise::is_paint(n)
 }
 
 fn is_source(d: &Doc, at: &str) -> bool {
@@ -184,16 +184,16 @@ fn chunks_of(tree: &Tree, source: &Node<'_>) -> Vec<(String, Value)> {
 
 /// `hatch.disconnect { at }`: copies the source's painted hexes into chunks of the hatch layer's
 /// own (`chunks_of`) and clears `source`, in one edit. `excluded` stays as it is. Only a layer
-/// whose source resolves can be disconnected.
+/// whose source resolves can be disconnected, and not one shading from a shape-mode noise layer.
 fn declare_disconnect(c: &mut Commands<MapAndTerritory>) {
     c.add(
         "hatch.disconnect",
         |_| "Disconnect Hatch Layer".into(),
         |d: &Doc, p: &Json| {
             payload::<AtArgs>(p).is_ok_and(|a| {
-                d.tree()
-                    .at(a.at.as_str())
-                    .is_some_and(|n| n.type_name() == "hatch" && n.resolve(SOURCE).is_some())
+                d.tree().at(a.at.as_str()).is_some_and(|n| {
+                    n.type_name() == "hatch" && n.resolve(SOURCE).is_some_and(|s| !is_shading(&s))
+                })
             })
         },
         |d: &mut Doc, p: &Json| {
@@ -205,7 +205,10 @@ fn declare_disconnect(c: &mut Commands<MapAndTerritory>) {
                 .at(a.at.as_str())
                 .filter(|n| n.type_name() == "hatch")
                 .ok_or_else(not_linked)?;
-            let source = layer.resolve(SOURCE).ok_or_else(not_linked)?;
+            let source = layer
+                .resolve(SOURCE)
+                .filter(|s| !is_shading(s))
+                .ok_or_else(not_linked)?;
             let layer_id = layer.id();
             let copies = chunks_of(d.tree(), &source);
             Ok(Outcome::from(
@@ -231,7 +234,7 @@ struct LinkArgs {
 }
 
 /// `hatch.link { at, source }` (story 10): points a hatch layer at a freeform layer (or, story
-/// 11b, a paint-mode Hex Noise layer) of its own map and drops the layer's own chunks (the ones Disconnect copied in), in one edit.
+/// 11b and 12, a Hex Noise layer in either mode) of its own map and drops the layer's own chunks (the ones Disconnect copied in), in one edit.
 /// `excluded` stays as it is, so the hexes taken out survive a re-link. Linking to the source
 /// it already has is accepted and changes nothing, so it is no undo step.
 fn declare_link(c: &mut Commands<MapAndTerritory>) {
@@ -246,8 +249,7 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
             .at(a.source.as_str())
             .filter(can_source)
             .ok_or_else(|| {
-                "a hatch layer hatches a freeform layer or a hex noise layer in paint mode"
-                    .to_string()
+                "a hatch layer hatches a freeform layer or a hex noise layer".to_string()
             })?;
         match (source.parent(), layer.parent()) {
             (Some(x), Some(y)) if x.id() == y.id() => Ok(()),
@@ -282,7 +284,7 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
     );
 }
 
-/// `hatch.add { at }`: a hatch layer straight above the freeform (or paint-mode Hex Noise) layer
+/// `hatch.add { at }`: a hatch layer straight above the freeform (or Hex Noise) layer
 /// at `at`, with it as the source, in one edit.
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
     declare_brush(c, "hatch.exclude", "Erase Hatch", true);
@@ -394,7 +396,29 @@ pub fn style_for(id: &str, base: &str) -> HatchStyle {
     s
 }
 
-/// Every palette's styles: palette node id, then terrain id. The five base types are keys too,
+/// The style key of a shape-mode Hex Noise layer's hexes (epic 35 story 12), in every palette's
+/// table. A `~` starts no terrain id (they are slugs), so it can't clash with one.
+pub const SHADING: &str = "~shading";
+
+/// Engraving-style diagonal lines for shading. The hills' lines, closer and steadier; each hex's
+/// own tone (`noise.rs`) replaces `tone`, which is only the style's fallback.
+pub fn shading_style() -> HatchStyle {
+    HatchStyle {
+        pattern: Pattern::Lines,
+        layers: 1,
+        angle: 45.0,
+        spacing: 0.12,
+        weight: 1.0,
+        pen: 1.0,
+        cross_size: 1.0,
+        cross_aspect: 1.0,
+        jitter: 0.1,
+        seed: 25,
+        tone: 0.5,
+    }
+}
+
+/// Every palette's styles: palette node id, then terrain id. The five base types and `SHADING` are keys too,
 /// with no offset, for cells that carry a base type. The key `""` holds the base types alone,
 /// for a map that follows no palette node (the code fallback).
 pub fn styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>> {
@@ -407,6 +431,7 @@ fn base_styles() -> BTreeMap<String, HatchStyle> {
     BASE_TYPES
         .iter()
         .map(|b| ((*b).to_string(), base_style(b)))
+        .chain([(SHADING.to_string(), shading_style())])
         .collect()
 }
 

@@ -159,7 +159,12 @@ fn a_noise_layer_is_derived_with_its_maps_paper_and_grid() {
     set(&mut d, layer, "terrain", json!(second));
     let mut same = noise(&d);
     assert_eq!(same.terrain, second);
+    // paint mode carries no tone, and shape mode (`before`) the shading key
+    assert!(same.tone.is_empty() && !before.tone.is_empty());
     same.terrain = before.terrain.clone();
+    same.tone = before.tone.clone();
+    same.grey = before.grey.clone();
+    same.shade_key = before.shade_key.clone();
     assert_eq!(same, before);
 
     set(&mut d, layer, "seed", json!("another"));

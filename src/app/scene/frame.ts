@@ -260,9 +260,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
    * edit leaves this state alone); `styles` are the projection's table for the map's palette,
    * Rust's and never re-derived here; `fills` are the palette's colours by terrain id, for the
    * ink, with the five base types as keys too for cells that carry one (until epic 26's
-   * resolver). A source that is gone, or is neither a freeform layer nor a paint-mode Hex Noise
-   * layer, hatches nothing. A noise source's cells are the projection's hexes (Rust's `noise.rs`)
-   * in the terrain Rust resolved for it.
+   * resolver). A source that is gone, or is neither a freeform layer nor a Hex Noise layer,
+   * hatches nothing. A noise source's cells are the projection's hexes (Rust's `noise.rs`) in the
+   * style key Rust resolved for them: the terrain painted, or in shape mode the shading style with
+   * each hex's tone and grey.
    */
   const hatches = new WeakMap<
     FrameRow,
@@ -277,26 +278,41 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     }
   >();
   const stylesText = new WeakMap<object, string>();
-  // the cells a paint-mode Hex Noise source hatches, kept by layer while the noise's key and its
-  // resolved terrain hold: a seed, frequency or threshold change gives new cells
+  // the cells a Hex Noise source hatches, kept by layer while the noise's key, its resolved
+  // style key and its tone hold: a seed, frequency or threshold change gives new cells
   const noiseCells = new Map<
     string,
-    { key: string; terrain: string | undefined; cells: Record<string, Voxel> }
+    { key: string; terrain: string | undefined; shade: string; cells: Record<string, Voxel> }
   >();
   const noiseSourceCells = (
     source: FrameRow,
     carried: NoiseCells | undefined,
   ): Record<string, Voxel> => {
-    // shape mode paints no terrain, so it hatches nothing, as a missing source does
-    if (source.values?.mode !== 'paint' || !carried) return NO_CELLS;
+    if (!carried) return NO_CELLS;
+    const shade = carried.shadeKey ?? '';
     const known = noiseCells.get(source.id);
-    if (known && known.key === carried.key && known.terrain === carried.terrain) return known.cells;
+    if (
+      known &&
+      known.key === carried.key &&
+      known.terrain === carried.terrain &&
+      known.shade === shade
+    ) {
+      return known.cells;
+    }
+    // Rust resolved the style key (the terrain painted, or the shading style) and, in shape
+    // mode, each hex's tone and grey; they are copied here, not worked out
     const cells: Record<string, Voxel> = {};
     for (let i = 0; i < carried.q.length; i++) {
-      cells[`${carried.q[i]},${carried.r[i]}`] =
-        carried.terrain === undefined ? {} : { terrainId: carried.terrain };
+      const cell: Voxel = carried.terrain === undefined ? {} : { terrainId: carried.terrain };
+      const tone = carried.tone?.[i];
+      const grey = carried.grey?.[i];
+      if (tone !== undefined && grey !== undefined) {
+        cell.tone = tone;
+        cell.color = greyCss(grey);
+      }
+      cells[`${carried.q[i]},${carried.r[i]}`] = cell;
     }
-    noiseCells.set(source.id, { key: carried.key, terrain: carried.terrain, cells });
+    noiseCells.set(source.id, { key: carried.key, terrain: carried.terrain, shade, cells });
     return cells;
   };
 
@@ -387,7 +403,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     const known = noiseStates.get(row);
     // the cells Rust derived are keyed by what they depend on: the same key is the same hexes,
     // whatever object the mirror holds them in
-    const cells = known?.cells && known.cells.key === carried?.key ? known.cells : carried;
+    const cells =
+      known?.cells && known.cells.key === carried?.key && known.cells.shadeKey === carried?.shadeKey
+        ? known.cells
+        : carried;
     if (known && known.base === base && known.cells === cells) return known.state;
     const painted = base ? { ...own, terrain: base } : own;
     const state = cells ? { ...painted, cells } : painted;
@@ -607,6 +626,12 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     },
   };
 }
+
+/** A grey level (0..255, from Rust) as a CSS colour. */
+const greyCss = (g: number): string => {
+  const h = g.toString(16).padStart(2, '0');
+  return `#${h}${h}${h}`;
+};
 
 /** A hatch layer's cells: its source's, less the hexes in its `excluded` list. */
 export function withoutExcluded(

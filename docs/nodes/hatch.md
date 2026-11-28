@@ -31,7 +31,7 @@ References: `source`.
 
 Select the Freeform layer you have painted terrain on and choose Layer ▸ Add Hatch Layer. The new layer sits just above it and follows it: every painted hex is hatched, including hexes you paint later. The item is off unless a Freeform layer is selected.
 
-A Hex Noise layer in Paint mode can be the source too, and the Hatch layer hatches the hexes the noise covers in the terrain it paints. Change the noise's Seed, Frequency, Minimum or Maximum and the hatching follows. A Hex Noise layer in Shape mode paints no terrain, so it can't be picked, and a Hatch layer that follows one hatches nothing until the noise is back in Paint mode.
+A Hex Noise layer in Paint mode can be the source too, and the Hatch layer hatches the hexes the noise covers in the terrain it paints. Change the noise's Seed, Frequency, Minimum or Maximum and the hatching follows. A Hex Noise layer in Shape mode is a source too, and the Hatch layer shades with it: every hex the noise covers gets diagonal lines, dense where the noise draws dark and sparse where it draws light, so the marks fade out as the grey does. Intensity changes how dark the noise is, and so how dense the shading. With Ink set to Hex colour the marks take the hex's grey, moved by Ink shade; with Grid ink they take the grid's ink.
 
 Each terrain gets marks by its base type. Water takes horizontal lines, plains short dashes, forest dots, hills diagonal lines and mountains crosses. Terrains that share a base type turn their lines a few degrees apart, so they tell apart. The marks run on across hex edges and stop whole at the edge of an area.
 
@@ -41,7 +41,7 @@ Set Ink to Grid ink to draw every mark in the grid's colour, the one the title a
 
 To hatch fewer hexes, select the Hatch layer and use the Erase tool to take hexes out. The Paint tool puts them back. A hex taken out stays out if the Freeform layer is painted there later.
 
-Layer ▸ Disconnect Hatch Layer copies the source's hexes into the Hatch layer and ends the link. After that, painting, hiding or deleting the Freeform layer, or changing the noise, leaves the marks as they were.
+Layer ▸ Disconnect Hatch Layer copies the source's hexes into the Hatch layer and ends the link. It is off while the source is a Hex Noise layer in Shape mode: a Hatch layer's own hexes hold a terrain and a colour, not a tone, so there is nothing to copy the shading into. After that, painting, hiding or deleting the Freeform layer, or changing the noise, leaves the marks as they were.
 
 The link shows in the layer list: a Hatch layer that follows a Freeform layer is indented one step, and hovering its row says which layer it hatches. The Source field, first in the Hatch layer's panel, names the source too. Pick another layer there to follow it instead, or to link a disconnected layer again; the hexes the layer copied in are dropped and the ones you took out stay out. A disconnected layer shows None, which is not offered once it is linked.
 

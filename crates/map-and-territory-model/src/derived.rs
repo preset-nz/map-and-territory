@@ -54,7 +54,7 @@ impl Derived {
                 let id = layer.id().to_string();
                 let kept = before.noise.remove(&id).filter(|h| h.inputs() == &inputs);
                 let mut cells = kept.unwrap_or_else(|| noise::derive(inputs));
-                cells.terrain = noise::terrain_of(tree, &layer, &map);
+                cells.settle(tree, &layer, &map);
                 out.noise.insert(id, cells);
             }
             for node in map.order("furniture") {

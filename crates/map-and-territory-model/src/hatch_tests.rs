@@ -4,7 +4,7 @@ use rhizome_core::{IdSource, Value};
 use rhizome_pom::{Document, MemoryStore};
 use serde_json::{json, Value as Json};
 
-use super::hatch::{base_style, style_for, styles, Pattern};
+use super::hatch::{base_style, shading_style, style_for, styles, Pattern, SHADING};
 use super::kinds::BASE_TYPES;
 use super::palette::{catalogue, PaletteState};
 use super::MapAndTerritory;
@@ -94,13 +94,9 @@ fn add_lands_just_above_a_freeform_that_has_layers_over_it() {
 }
 
 #[test]
-fn add_refused_unless_freeform() {
+fn add_refused_unless_freeform_or_noise() {
     let mut d = doc();
-    for at in [
-        "/maps/map/hex-noise",
-        "/maps/map/hexgrid",
-        "/maps/map/nothing",
-    ] {
+    for at in ["/maps/map/hexgrid", "/maps/map/nothing"] {
         assert!(
             run(&mut d, "hatch.add", json!({ "at": at })).is_err(),
             "{at}"
@@ -113,7 +109,7 @@ fn add_refused_unless_freeform() {
 fn enabled_tracks_selection() {
     let d = doc();
     assert!(enabled(&d, "/maps/map/freeform"));
-    assert!(!enabled(&d, "/maps/map/hex-noise"));
+    assert!(enabled(&d, "/maps/map/hex-noise"), "either mode");
     assert!(!enabled(&d, "/maps/map/hexgrid"));
     assert!(!enabled(&d, MAP));
     assert!(!enabled(&d, "/maps/map/nothing"));
@@ -812,7 +808,7 @@ fn linking_to_the_source_it_has_changes_nothing() {
 fn link_refuses_a_non_freeform_or_another_maps_layer() {
     let mut d = painted();
     disconnect(&mut d).unwrap();
-    let noise = "/maps/map/hex-noise";
+    let noise = "/maps/map/hexgrid";
     assert!(link(&mut d, HATCH, noise).is_err());
     assert!(!link_enabled(&d, HATCH, noise));
     run(
@@ -961,10 +957,11 @@ fn covered(d: &Doc) -> (std::collections::BTreeSet<(i64, i64)>, String) {
 }
 
 #[test]
-fn add_takes_a_paint_mode_noise_layer_and_refuses_a_shape_mode_one() {
+fn add_takes_a_noise_layer_in_either_mode() {
     let mut d = doc();
-    assert!(!enabled(&d, NOISE));
-    assert!(run(&mut d, "hatch.add", json!({ "at": NOISE })).is_err());
+    assert!(enabled(&d, NOISE), "shape mode");
+    run(&mut d, "hatch.add", json!({ "at": NOISE })).unwrap();
+    d.undo().unwrap();
     assert_eq!(layer_types(&d).len(), 4);
     set_value(&mut d, NOISE, "mode", json!("paint"));
     assert!(enabled(&d, NOISE));
@@ -981,16 +978,11 @@ fn add_takes_a_paint_mode_noise_layer_and_refuses_a_shape_mode_one() {
 }
 
 #[test]
-fn link_takes_a_paint_mode_noise_layer_and_drops_the_layers_own_chunks() {
+fn link_takes_a_noise_layer_in_either_mode_and_drops_the_layers_own_chunks() {
     let mut d = painted();
     disconnect(&mut d).unwrap();
     assert!(!chunk_names(&d, HATCH).is_empty());
-    assert!(!link_enabled(&d, HATCH, NOISE), "shape mode is refused");
-    assert!(link(&mut d, HATCH, NOISE).is_err());
-    assert!(
-        !chunk_names(&d, HATCH).is_empty(),
-        "a refusal changes nothing"
-    );
+    assert!(link_enabled(&d, HATCH, NOISE), "shape mode");
     set_value(&mut d, NOISE, "mode", json!("paint"));
     assert!(link_enabled(&d, HATCH, NOISE));
     link(&mut d, HATCH, NOISE).unwrap();
@@ -1009,14 +1001,68 @@ fn link_takes_a_paint_mode_noise_layer_and_drops_the_layers_own_chunks() {
 }
 
 #[test]
-fn a_linked_noise_layer_switched_to_shape_mode_stays_linked() {
+fn disconnect_is_off_while_the_source_is_a_shape_mode_noise_layer() {
     let mut d = noise_hatched();
+    assert!(command_enabled(&d, HATCH, "hatch.disconnect"));
     set_value(&mut d, NOISE, "mode", json!("shape"));
+    assert!(linked(&d), "switching the mode keeps the link");
+    assert!(!command_enabled(&d, HATCH, "hatch.disconnect"));
+    assert!(disconnect(&mut d).is_err());
     assert!(linked(&d));
-    // the chunks it would copy are none: nothing is hatched
-    disconnect(&mut d).unwrap();
-    assert!(chunk_names(&d, HATCH).is_empty());
-    assert!(!linked(&d));
+    set_value(&mut d, NOISE, "mode", json!("paint"));
+    assert!(command_enabled(&d, HATCH, "hatch.disconnect"));
+}
+
+#[test]
+fn the_shading_style_is_in_every_table_and_clashes_with_no_terrain() {
+    let mut d = doc();
+    for (name, p) in all_palettes() {
+        run(&mut d, "palette.use", json!({ "at": MAP, "preset": name })).unwrap();
+        let id = d.tree().at(MAP).unwrap().resolve("palette").unwrap().id();
+        let table = &styles(d.tree())[&id.to_string()];
+        assert_eq!(table[SHADING], shading_style(), "{name}");
+        assert!(p.terrains.iter().all(|t| t.id != SHADING), "{name}");
+    }
+    assert!(styles(d.tree())[""].contains_key(SHADING));
+    assert_eq!(shading_style().pattern, Pattern::Lines);
+}
+
+#[test]
+fn a_shape_mode_noise_layer_carries_the_shading_key_and_each_hexes_tone_and_grey() {
+    let mut d = noise_hatched();
+    let id = d.tree().at(NOISE).unwrap().id().to_string();
+    set_value(&mut d, NOISE, "mode", json!("shape"));
+    set_value(&mut d, NOISE, "intensity", json!(0.5));
+    let n = d.projection().noise[&id].clone();
+    assert_eq!(n.terrain, SHADING);
+    assert_eq!(n.tone.len(), n.v.len());
+    assert_eq!(n.grey.len(), n.v.len());
+    for i in 0..n.v.len() {
+        let dark = f64::from(n.v[i]) * 0.5;
+        assert!((f64::from(n.tone[i]) - (1.0 - dark)).abs() < 1e-6);
+        assert_eq!(n.grey[i], (dark * 255.0).floor() as u8);
+    }
+    // a higher value is a lighter hex with less tone
+    let (lo, hi) = (
+        (0..n.v.len())
+            .min_by(|&a, &b| n.v[a].total_cmp(&n.v[b]))
+            .unwrap(),
+        (0..n.v.len())
+            .max_by(|&a, &b| n.v[a].total_cmp(&n.v[b]))
+            .unwrap(),
+    );
+    assert!(n.tone[lo] > n.tone[hi] && n.grey[lo] < n.grey[hi]);
+    // intensity moves them and the cells stay
+    set_value(&mut d, NOISE, "intensity", json!(1.0));
+    let m = &d.projection().noise[&id];
+    assert_eq!((&m.q, &m.key), (&n.q, &n.key));
+    assert_ne!(m.shade_key, n.shade_key);
+    assert_ne!(m.tone, n.tone);
+    // paint mode carries none of it
+    set_value(&mut d, NOISE, "mode", json!("paint"));
+    let p = &d.projection().noise[&id];
+    assert!(p.tone.is_empty() && p.grey.is_empty() && p.shade_key.is_empty());
+    assert_ne!(p.terrain, SHADING);
 }
 
 #[test]

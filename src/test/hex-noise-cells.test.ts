@@ -63,7 +63,10 @@ describe('HexNoiseAdapter', () => {
   it('draws nothing without cells, and one hex per cell with them', () => {
     expect(draw(state)).toEqual([]);
     expect(
-      draw({ ...state, cells: { key: 'k', q: [0, 1, 2], r: [0, 0, 1], v: [0, 0.5, 1] } }),
+      draw({
+        ...state,
+        cells: { key: 'k', q: [0, 1, 2], r: [0, 0, 1], v: [0, 0.5, 1], grey: [0, 63, 127] },
+      }),
     ).toEqual(['rgb(0,0,0)', 'rgb(63,63,63)', 'rgb(127,127,127)']);
   });
 });

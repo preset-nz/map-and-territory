@@ -11,6 +11,8 @@ export const CHUNK = 16;
 export interface Voxel {
   terrainId?: string;
   color?: string;
+  /** Not stored: a hatch layer's noise source gives a hex its own tone. */
+  tone?: number;
 }
 
 const floorDiv = (n: number) => Math.floor(n / CHUNK);
