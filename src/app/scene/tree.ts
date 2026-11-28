@@ -58,11 +58,79 @@ export function displayName(row: TreeRow): string {
 /**
  * What a hatch layer's row shows of its link (epic 35 story 10): the source's name for the
  * tooltip, `null` when the layer is not hatching an existing node (a disconnected layer, or one
- * whose source was deleted). A linked row is indented one step under its place in the list.
+ * whose source was deleted). The layer list keeps it flat; the Hatching section shows the link.
  */
 export function hatchLink(row: TreeRow, source: TreeRow | undefined): { title: string } | null {
   if (row.type !== 'hatch' || !row.refs?.source?.node || !source) return null;
   return { title: `Hatches ${displayName(source)}` };
+}
+
+/** How the Hatching section nests: each hatch with its source, or each source with its hatches. */
+export type HatchingMode = 'hatch' | 'source';
+
+/** The guide line a child row draws from its parent's icon: alone, first, middle or last of several. */
+export type HatchingLine = 'only' | 'first' | 'middle' | 'last';
+
+/** One row of the scene panel's Hatching section (epic 35 story 13). */
+export interface HatchingRow {
+  /** Unique within the section: a layer can be a parent here and a child elsewhere, or a child under several. */
+  key: string;
+  /** The layer this row shows and selects. */
+  layer: string;
+  role: 'parent' | 'child';
+  /** A parent with children under it has a fold arrow. */
+  foldable: boolean;
+  /** Set on children. */
+  line?: HatchingLine;
+}
+
+/**
+ * The Hatching section, from the map's layers (top first). By hatch: every hatch layer, each
+ * followed by its source unless folded. By source: every source once, in the order its first
+ * hatch comes, followed by its hatches unless folded. A hatch with no source, or whose source
+ * node is gone, is a lone row (last, by source). A source shared by several hatches appears
+ * under each, by hatch. Empty when no layer is a hatch. `folded` holds the parents' layer ids.
+ */
+export function hatchingRows(
+  layerIds: readonly string[],
+  node: (id: string) => TreeRow | undefined,
+  mode: HatchingMode = 'hatch',
+  folded: ReadonlySet<string> = new Set(),
+): HatchingRow[] {
+  const hatches = layerIds.filter((id) => node(id)?.type === 'hatch');
+  const sourceOf = (id: string): string | undefined => {
+    const src = node(id)?.refs?.source?.node;
+    return src && node(src) !== undefined ? src : undefined;
+  };
+  const out: HatchingRow[] = [];
+  if (mode === 'hatch') {
+    for (const id of hatches) {
+      const src = sourceOf(id);
+      out.push({ key: `hatch:${id}`, layer: id, role: 'parent', foldable: !!src });
+      if (src && !folded.has(id))
+        out.push({ key: `source:${id}`, layer: src, role: 'child', foldable: false, line: 'only' });
+    }
+    return out;
+  }
+  const bySource = new Map<string, string[]>();
+  const lone: string[] = [];
+  for (const id of hatches) {
+    const src = sourceOf(id);
+    if (!src) lone.push(id);
+    else bySource.set(src, [...(bySource.get(src) ?? []), id]);
+  }
+  for (const [src, kids] of bySource) {
+    out.push({ key: `source:${src}`, layer: src, role: 'parent', foldable: true });
+    if (folded.has(src)) continue;
+    kids.forEach((id, i) => {
+      const line: HatchingLine =
+        kids.length === 1 ? 'only' : i === 0 ? 'first' : i === kids.length - 1 ? 'last' : 'middle';
+      out.push({ key: `hatch:${src}:${id}`, layer: id, role: 'child', foldable: false, line });
+    });
+  }
+  for (const id of lone)
+    out.push({ key: `hatch:${id}`, layer: id, role: 'parent', foldable: false });
+  return out;
 }
 
 /** A map's layers as the panel lists them: top first, the reverse of the stored z-order. */

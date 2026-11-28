@@ -6,7 +6,7 @@ import {
   type Row,
   type View,
 } from '@preset.nz/pom';
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { ChannelProvider } from '@/app/document';
 import { sceneCommandState } from '@/app/scene/commands';
@@ -15,10 +15,12 @@ import {
   actionsFor,
   displayName,
   furnitureTopFirst,
+  hatchingRows,
   isBooklet,
   layersTopFirst,
   mapsOffPages,
   pageMap,
+  type TreeRow,
 } from '@/app/scene/tree';
 import { activeMapId, selection } from '@/app/selection';
 
@@ -144,6 +146,76 @@ describe('scene tree logic', () => {
   });
 });
 
+describe('the Hatching section rows', () => {
+  const r = (id: string, type: string, src?: string): TreeRow => ({
+    id,
+    path: `/${id}`,
+    type,
+    ...(src ? { refs: { source: { node: src } } } : {}),
+  });
+  const rows = new Map(
+    [
+      r('f', 'freeform'),
+      r('n', 'hex-noise'),
+      r('a', 'hatch', 'f'),
+      r('b', 'hatch', 'n'),
+      r('c', 'hatch', 'f'),
+      r('d', 'hatch'),
+      r('e', 'hatch', 'gone'),
+    ].map((x) => [x.id, x]),
+  );
+  const node = (id: string) => rows.get(id);
+  const brief = (x: ReturnType<typeof hatchingRows>) =>
+    x.map(
+      (y) =>
+        `${y.role === 'child' ? '  ' : ''}${y.layer}${y.line ? `:${y.line}` : ''}${y.foldable ? '+' : ''}`,
+    );
+
+  it('by hatch: top first, each source under it, none for a disconnected or missing source', () => {
+    expect(brief(hatchingRows(['f', 'n', 'a', 'b', 'c', 'd', 'e'], node))).toEqual([
+      'a+',
+      '  f:only',
+      'b+',
+      '  n:only',
+      'c+',
+      '  f:only',
+      'd',
+      'e',
+    ]);
+    const keys = hatchingRows(['a', 'c'], node).map((x) => x.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('by hatch: a folded hatch drops its source', () => {
+    expect(brief(hatchingRows(['a', 'b'], node, 'hatch', new Set(['a'])))).toEqual([
+      'a+',
+      'b+',
+      '  n:only',
+    ]);
+  });
+
+  it('by source: each source once, its hatches under it with first, middle and last lines', () => {
+    expect(brief(hatchingRows(['a', 'b', 'c', 'd', 'e'], node, 'source'))).toEqual([
+      'f+',
+      '  a:first',
+      '  c:last',
+      'n+',
+      '  b:only',
+      'd',
+      'e',
+    ]);
+    expect(
+      hatchingRows(['a', 'c', 'a'], node, 'source').filter((x) => x.line === 'middle'),
+    ).toHaveLength(1);
+    expect(brief(hatchingRows(['a', 'c'], node, 'source', new Set(['f'])))).toEqual(['f+']);
+  });
+
+  it('is empty when no layer is a hatch', () => {
+    expect(hatchingRows(['f', 'n'], node)).toEqual([]);
+    expect(hatchingRows(['f', 'n'], node, 'source')).toEqual([]);
+  });
+});
+
 describe('a booklet in the scene (epic 32)', () => {
   const rows = booklet();
   const find = (id: string) => rows.find((r) => r.id === id);
@@ -255,49 +327,92 @@ describe('the scene panel', () => {
 
   beforeEach(() => selection.clear());
 
-  it('indents a linked hatch layer one step and names its source in the tooltip', async () => {
+  /** Ink and Hatch both hatch Freeform 01; Shading hatches Hex Noise 01; Loose is disconnected. */
+  const hatchDoc = (): Row[] => {
     const rows = doc().map((r) =>
-      r.id === 'm' ? { ...r, orders: { layers: ['p', 'f', 'h', 'h2', 'n', 'g'] } } : r,
+      r.id === 'm' ? { ...r, orders: { layers: ['p', 'f', 'n', 'h1', 'h2', 'h3', 'h4', 'g'] } } : r,
     );
-    rows.push(
-      row('h', '/maps/map/hatch', 'hatch', {
+    const hatch = (id: string, name: string, src?: string) =>
+      row(id, `/maps/map/${id}`, 'hatch', {
         parent: 'm',
-        values: { name: 'Hatch 01' },
-        refs: { source: { node: 'f' } },
-      }),
-      row('h2', '/maps/map/hatch-2', 'hatch', { parent: 'm', values: { name: 'Hatch 02' } }),
+        values: { name },
+        ...(src ? { refs: { source: { node: src } } } : {}),
+      });
+    rows.push(
+      hatch('h1', 'Hatch', 'f'),
+      hatch('h2', 'Ink', 'f'),
+      hatch('h3', 'Shading', 'n'),
+      hatch('h4', 'Loose'),
     );
-    const { view, mirror } = mount(rows);
+    return rows;
+  };
+  const start = async (rows: Row[]) => {
+    const r = mount(rows);
     await act(async () => {
-      await mirror.start();
+      await r.mirror.start();
     });
+    return r;
+  };
+  const names = (view: ReturnType<typeof mount>['view'], within?: string) => {
+    const scope = within ? view.getByRole('group', { name: within }) : view.container;
+    return Array.from(scope.querySelectorAll('[role="treeitem"]')).map((el) => el.textContent);
+  };
+
+  it('keeps hatch layers flat in the layer list and names the source in the tooltip', async () => {
+    const { view } = await start(hatchDoc());
     const item = (name: string) =>
       view.getAllByRole('treeitem').find((el) => el.textContent === name) as HTMLElement;
-    const linked = item('Hatch 01');
-    const free = item('Hatch 02');
-    expect(linked.title).toBe('Hatches Freeform 01');
-    expect(linked.style.paddingLeft).toBe(`${Number.parseInt(free.style.paddingLeft, 10) + 12}px`);
-    expect(free.title).toBe('');
+    const list = view.getAllByRole('treeitem').filter((el) => !el.closest('[role="group"]'));
+    expect(new Set(list.map((el) => (el as HTMLElement).style.paddingLeft)).size).toBe(2);
+    expect(item('Hatch').title).toBe('Hatches Freeform 01');
+    expect(item('Shading').title).toBe('Hatches Hex Noise 01');
+    expect(item('Loose').title).toBe('');
   });
 
-  it('indents a hatch layer linked to a hex noise layer and names it in the tooltip', async () => {
-    const rows = doc().map((r) =>
-      r.id === 'm' ? { ...r, orders: { layers: ['p', 'f', 'n', 'h', 'g'] } } : r,
-    );
-    rows.push(
-      row('h', '/maps/map/hatch', 'hatch', {
-        parent: 'm',
-        values: { name: 'Hatch 01' },
-        refs: { source: { node: 'n' } },
-      }),
-    );
-    const { view, mirror } = mount(rows);
-    await act(async () => {
-      await mirror.start();
-    });
-    const item = (name: string) =>
-      view.getAllByRole('treeitem').find((el) => el.textContent === name) as HTMLElement;
-    expect(item('Hatch 01').title).toBe('Hatches Hex Noise 01');
+  it('lists the Hatching section by hatch, with each source under it', async () => {
+    const { view } = await start(hatchDoc());
+    // top first: Loose, Shading, Ink, Hatch
+    expect(names(view, 'Hatching')).toEqual([
+      'Loose',
+      'Shading',
+      'Hex Noise 01',
+      'Ink',
+      'Freeform 01',
+      'Hatch',
+      'Freeform 01',
+    ]);
+  });
+
+  it('folds a hatch row, selects the layer on click, and gives only the list row the tab stop', async () => {
+    const { view } = await start(hatchDoc());
+    const section = view.getByRole('group', { name: 'Hatching' });
+    fireEvent.click(within(section).getAllByRole('button', { name: 'Collapse' })[0]);
+    expect(names(view, 'Hatching')).not.toContain('Hex Noise 01');
+    fireEvent.click(within(section).getByText('Ink'));
+    expect(selection.get()).toEqual({ kind: 'layer', id: 'h2' });
+    const inks = view.getAllByRole('treeitem').filter((el) => el.textContent === 'Ink');
+    expect(inks.map((el) => el.tabIndex)).toEqual([0, -1]);
+    expect(section.contains(inks[1])).toBe(true);
+  });
+
+  it('switches the Hatching section to by source', async () => {
+    const { view } = await start(hatchDoc());
+    fireEvent.click(view.getByRole('button', { name: 'By source' }));
+    expect(names(view, 'Hatching')).toEqual([
+      'Hex Noise 01',
+      'Shading',
+      'Freeform 01',
+      'Ink',
+      'Hatch',
+      'Loose',
+    ]);
+    fireEvent.click(view.getByRole('button', { name: 'By hatch' }));
+    expect(names(view, 'Hatching')[0]).toBe('Loose');
+  });
+
+  it('has no Hatching section without a hatch layer', async () => {
+    const { view } = await start(doc());
+    expect(view.queryByRole('group', { name: 'Hatching' })).toBeNull();
   });
 
   it('lists the campaign, its map and the layers top first, and selects on click', async () => {

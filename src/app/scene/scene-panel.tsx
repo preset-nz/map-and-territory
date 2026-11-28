@@ -20,6 +20,10 @@ import {
   actionsFor,
   displayName,
   furnitureTopFirst,
+  type HatchingLine,
+  type HatchingMode,
+  type HatchingRow,
+  hatchingRows,
   hatchLink,
   isBooklet,
   layersTopFirst,
@@ -156,7 +160,20 @@ function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; 
   const layers = useChildren(id, 'layers');
   const furniture = useChildren(id, 'furniture');
   const [open, setOpen] = useState(true);
+  const [mode, setMode] = useState<HatchingMode>('hatch');
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const mirror = useMirror();
+  // a hatch's source can change without the layer list changing
+  useSyncExternalStore(mirror.subscribe, () => mirror.seq);
   if (!row) return null;
+  const top = layersTopFirst({ ...row, orders: { layers: [...layers] } });
+  const hatching = hatchingRows(top, (n) => mirror.node(n) as TreeRow | undefined, mode, folded);
+  const toggleFold = (layer: string) =>
+    setFolded((f) => {
+      const next = new Set(f);
+      if (!next.delete(layer)) next.add(layer);
+      return next;
+    });
   return (
     <>
       <Item
@@ -189,10 +206,106 @@ function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; 
         </div>
       )}
       {open &&
-        layersTopFirst({ ...row, orders: { layers: [...layers] } }).map((layerId) => (
+        top.map((layerId) => (
           <LayerItem key={layerId} id={layerId} selected={selected} depth={depth + 1} />
         ))}
+      {open && hatching.length > 0 && (
+        // biome-ignore lint/a11y/useSemanticElements: a group inside a tree
+        <div
+          role="group"
+          aria-label="Hatching"
+          className="mt-2 border-sidebar-border border-t pt-1"
+        >
+          <div className="flex items-center justify-between py-1 pr-1 pl-2">
+            <p className="text-muted-foreground text-xs">Hatching</p>
+            <HatchingModeToggle mode={mode} onChange={setMode} />
+          </div>
+          {hatching.map((h) => (
+            <HatchingItem
+              key={h.key}
+              hatching={h}
+              selected={selected}
+              depth={depth + 1}
+              open={!folded.has(h.layer)}
+              onToggle={() => toggleFold(h.layer)}
+            />
+          ))}
+        </div>
+      )}
     </>
+  );
+}
+
+// Geometry of the guide: a row's icon sits 30 px in from its left padding (16 caret slot, 6 gap,
+// 8 to the icon's centre); a child is indented 20 px, so the line has room to turn.
+const CHILD_INDENT = 20;
+
+/**
+ * A row of the Hatching section: a parent with its fold arrow, or a child under it with a line
+ * from the centre of the parent's icon to the child's icon. Selecting acts on the layer, so
+ * the layer list shows it too. Only the layer list's row takes the tab stop.
+ */
+function HatchingItem({
+  hatching,
+  selected,
+  depth,
+  open,
+  onToggle,
+}: {
+  hatching: HatchingRow;
+  selected: Selected;
+  depth: number;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const row = useNode(hatching.layer);
+  if (!row) return null;
+  const child = hatching.role === 'child';
+  const pad = 4 + depth * 12;
+  return (
+    <Item
+      row={row}
+      depth={depth}
+      indent={child ? pad + CHILD_INDENT : pad}
+      guide={hatching.line && { line: hatching.line, left: pad + 29.5 }}
+      tabbable={false}
+      selected={isSelected(selected, 'layer', hatching.layer)}
+      onSelect={() => selection.selectLayer(hatching.layer)}
+      icon={<Icons.Stack />}
+      expanded={hatching.foldable ? open : undefined}
+      onToggleExpanded={hatching.foldable ? onToggle : undefined}
+    />
+  );
+}
+
+/** The two-state switch at the end of the Hatching heading. */
+function HatchingModeToggle({
+  mode,
+  onChange,
+}: {
+  mode: HatchingMode;
+  onChange: (m: HatchingMode) => void;
+}) {
+  const option = (m: HatchingMode, label: string, icon: React.ReactNode) => (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={mode === m}
+      onClick={() => onChange(m)}
+      className={cn(
+        'grid size-5 place-items-center rounded-sm hover:text-foreground [&_svg]:size-3.5',
+        mode === m ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'text-muted-foreground',
+      )}
+    >
+      {icon}
+    </button>
+  );
+  return (
+    <span className="flex gap-0.5">
+      {option('hatch', 'By hatch', <Icons.Stack />)}
+      {option('source', 'By source', <Icons.TreeStructure />)}
+    </span>
   );
 }
 
@@ -216,7 +329,7 @@ function LayerItem({
     <>
       <Item
         row={row}
-        depth={link ? depth + 1 : depth}
+        depth={depth}
         title={link?.title}
         selected={isSelected(selected, 'layer', id)}
         onSelect={() => selection.selectLayer(id)}
@@ -257,6 +370,34 @@ function LocationItem({ id, selected, depth }: { id: string; selected: Selected;
   );
 }
 
+/**
+ * The guide between a Hatching parent and a child, from 1 px under the parent's icon (the row
+ * above is 28 px tall) at its horizontal centre, to 2 px before the child's icon at its vertical
+ * centre. The vertical runs on through the row for a first or middle child.
+ */
+function Guide({ line, left }: { line: HatchingLine; left: number }) {
+  const stroke = 'pointer-events-none absolute box-border border-sidebar-border';
+  const turns = line === 'only' || line === 'last';
+  const top = line === 'only' ? -5 : line === 'first' ? -5 : 0;
+  const height = line === 'only' ? 19.5 : line === 'last' ? 14.5 : line === 'first' ? 33 : 28;
+  return (
+    <>
+      <span
+        aria-hidden
+        className={cn(stroke, 'border-l', turns && 'rounded-bl-[3px] border-b')}
+        style={{ left, top, width: turns ? CHILD_INDENT - 10 : 1, height }}
+      />
+      {!turns && (
+        <span
+          aria-hidden
+          className={cn(stroke, 'border-t')}
+          style={{ left, top: 13.5, width: CHILD_INDENT - 10, height: 1 }}
+        />
+      )}
+    </>
+  );
+}
+
 interface ItemProps {
   row: TreeRow;
   depth: number;
@@ -271,6 +412,12 @@ interface ItemProps {
   menu?: React.ReactNode;
   /** The row's tooltip. */
   title?: string;
+  /** Left padding in px, instead of the step for `depth`. */
+  indent?: number;
+  /** Draw the guide from the parent row's icon to this one's (a Hatching child); `left` is the vertical's x. */
+  guide?: { line: HatchingLine; left: number };
+  /** Whether the row can take the tab stop; false for a second row of a layer already listed. */
+  tabbable?: boolean;
 }
 
 function Item({
@@ -284,6 +431,9 @@ function Item({
   heading,
   menu,
   title,
+  indent,
+  guide,
+  tabbable = true,
 }: ItemProps) {
   const run = useRun();
   const actions = actionsFor(row);
@@ -309,7 +459,7 @@ function Item({
             title={title}
             aria-selected={selected}
             aria-expanded={expanded}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={selected && tabbable ? 0 : -1}
             onClick={onSelect}
             onKeyDown={(e) => {
               // a focused row, not a global shortcut: Enter or Space selects it
@@ -320,9 +470,9 @@ function Item({
             }}
             onDoubleClick={() => actions.rename && setRenaming(true)}
             onContextMenu={onSelect}
-            style={{ paddingLeft: 4 + depth * 12 }}
+            style={{ paddingLeft: indent ?? 4 + depth * 12 }}
             className={cn(
-              'group flex h-7 cursor-default items-center gap-1.5 rounded-sm pr-1 text-sm',
+              'group relative flex h-7 cursor-default items-center gap-1.5 rounded-sm pr-1 text-sm',
               heading && 'mb-1 font-semibold',
               selected
                 ? 'bg-sidebar-accent text-sidebar-accent-foreground'
@@ -331,6 +481,7 @@ function Item({
           />
         }
       >
+        {guide && <Guide {...guide} />}
         {onToggleExpanded ? (
           <button
             type="button"

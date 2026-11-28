@@ -43,7 +43,7 @@ To hatch fewer hexes, select the Hatch layer and use the Erase tool to take hexe
 
 Layer ▸ Disconnect Hatch Layer copies the source's hexes into the Hatch layer and ends the link. It is off while the source is a Hex Noise layer in Shape mode: a Hatch layer's own hexes hold a terrain and a colour, not a tone, so there is nothing to copy the shading into. After that, painting, hiding or deleting the Freeform layer, or changing the noise, leaves the marks as they were.
 
-The link shows in the layer list: a Hatch layer that follows a Freeform layer is indented one step, and hovering its row says which layer it hatches. The Source field, first in the Hatch layer's panel, names the source too. Pick another layer there to follow it instead, or to link a disconnected layer again; the hexes the layer copied in are dropped and the ones you took out stay out. A disconnected layer shows None, which is not offered once it is linked.
+The link shows under the layer list, in a Hatching section: each Hatch layer with its source under it, joined by a line. The arrow folds the source away, and a Hatch layer with no source has none. The two buttons at the end of the heading switch to By source, which lists each source once with its Hatch layers under it. Clicking a row selects that layer, and hovering a Hatch layer's row in the list says which layer it hatches. The Source field, first in the Hatch layer's panel, names the source too. Pick another layer there to follow it instead, or to link a disconnected layer again; the hexes the layer copied in are dropped and the ones you took out stay out. A disconnected layer shows None, which is not offered once it is linked.
 
 ## Examples
 
