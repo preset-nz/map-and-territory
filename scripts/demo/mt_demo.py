@@ -935,7 +935,7 @@ def main() -> None:
     if not TEXTURE.exists():
         raise SystemExit(f"the take's texture isn't at {TEXTURE}")
     if not (BIN / "ax").exists():
-        raise SystemExit(f"{BIN} has no tools: run `just demo` (it builds them) or `just -f ../../packages/demo-kit/justfile build`")
+        raise SystemExit(f"{BIN} has no tools: run `just demo` (it builds them) or `just -f ../../packages/main/demo-kit/justfile build`")
     if running() and not a.kill:
         raise SystemExit("Map & Territory is running. Every Map & Territory build (the release bundle, `just run`, "
                          "`just examples`) has the same process name and bundle id, so ax and System Events would "

@@ -192,5 +192,5 @@ release-preview:
 # Records the demo video from the release bundle (takes the screen and pointer): --rehearse, --recut, --kill, --dev, --build
 [group('demo')]
 demo *args:
-    just -f ../../packages/demo-kit/justfile build
+    just -f ../../packages/main/demo-kit/justfile build
     python3 scripts/demo/mt_demo.py {{args}}
