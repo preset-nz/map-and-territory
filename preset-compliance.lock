@@ -32,7 +32,7 @@ sha256 = "b589ee492210cd9895eb32fd4e44dc8a3e52fe576250946ff9c6c84f97904be1"
 [[inputs]]
 path = "pnpm-lock.yaml"
 ecosystem = "pnpm"
-sha256 = "ca6d9e32ef74522854f18105947dd1d7c536aa7325bc81dc2cb2b94a96d2668d"
+sha256 = "ed7d81495fa177619a673963b7df5a17e43fc2cd62497af5b1aa6d480886462d"
 
 [[inputs]]
 path = "src-tauri/Cargo.toml"
