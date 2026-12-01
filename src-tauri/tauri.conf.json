@@ -15,6 +15,7 @@
         "title": "Map & Territory",
         "width": 900,
         "height": 640,
+        "visible": false,
         "dragDropEnabled": true
       }
     ],

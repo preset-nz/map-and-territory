@@ -52,6 +52,8 @@ pub fn run() {
             if let Err(e) = menu::install(app.handle(), &name) {
                 eprintln!("{name}: could not build the menu bar: {e}");
             }
+            // The launch splash, after window-state has placed the (hidden) main window.
+            preset_app_kit::splash::open(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -74,6 +76,8 @@ pub fn run() {
             // Not `pom_new`, `pom_open` or `pom_save_as`: app-kit replaces and saves the
             // document, so a replacement made any other way would skip its title, recents
             // and close guard.
+            preset_app_kit::app_kit_splash_painted,
+            preset_app_kit::app_kit_splash_ready,
             preset_app_kit::app_kit_commands,
             preset_app_kit::app_kit_menu_state,
             preset_app_kit::app_kit_document,

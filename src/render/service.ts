@@ -11,6 +11,8 @@ export class RenderService {
     { resolve: (png: ArrayBuffer) => void; reject: (e: Error) => void }
   >();
   private nextExport = 1;
+  /** Called once, when the worker has drawn its first frame. */
+  onFirstDraw: (() => void) | null = null;
 
   init(canvas: HTMLCanvasElement, pixelRatio: number): boolean {
     const fail = (stage: string, e?: unknown) => {
@@ -82,6 +84,8 @@ export class RenderService {
       // flush queued messages in order
       for (const { msg: m, transfer } of this.queue) this.worker?.postMessage(m, transfer);
       this.queue = [];
+    } else if (msg?.type === 'drawn') {
+      this.onFirstDraw?.();
     } else if (msg?.type === 'faces') {
       // The worker's face probe (epic 23 story 1): a failure means furniture draws in the
       // platform's fallback faces, measured right but not in the map's lettering.

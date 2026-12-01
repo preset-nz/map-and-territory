@@ -6,11 +6,11 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "df973a7a0d7b581a52571311bb60c539447ad72c6161e925c07b43a83b4d8176"
+sha256 = "91136e0a24d69ab98f7830986b60341a16fc9b95dfd259c13b3642a006d8a79e"
 
 [[inputs]]
 path = "Cargo.toml"
-sha256 = "130adf517a308a148949acf0ac560cff0e91548ad0a8d6ca88d713edcfa8740d"
+sha256 = "87b531a5ffe1a0ad6d102bbd6c0f8eece7113dc68075b7152d297e2e77c4ba48"
 
 [[inputs]]
 path = "crates/map-and-territory-hatch/Cargo.toml"
@@ -32,7 +32,7 @@ sha256 = "b589ee492210cd9895eb32fd4e44dc8a3e52fe576250946ff9c6c84f97904be1"
 [[inputs]]
 path = "pnpm-lock.yaml"
 ecosystem = "pnpm"
-sha256 = "71c1c1e71e2c9d37ed76ee19b38ba035cdd79292715223cbb32b2a067e022b24"
+sha256 = "185270ff135878f4f99c13e17a676af821eaace4fdc7ae9321c0b48e9bf1da57"
 
 [[inputs]]
 path = "src-tauri/Cargo.toml"
@@ -1954,7 +1954,7 @@ scope = "shipped"
 ecosystem = "cargo"
 name = "preset-app-kit"
 version = "0.1.5"
-source = "registry"
+source = "path"
 declared = "MIT"
 scope = "shipped"
 
@@ -2761,23 +2761,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "cargo"
 name = "toml"
-version = "0.9.12+spec-1.1.0"
-source = "registry"
-declared = "MIT OR Apache-2.0"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "cargo"
-name = "toml"
 version = "1.2.3+spec-1.1.0"
-source = "registry"
-declared = "MIT OR Apache-2.0"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "cargo"
-name = "toml_datetime"
-version = "0.7.5+spec-1.1.0"
 source = "registry"
 declared = "MIT OR Apache-2.0"
 scope = "shipped"
@@ -3401,14 +3385,6 @@ scope = "shipped"
 [[packages]]
 ecosystem = "cargo"
 name = "winnow"
-version = "0.7.15"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "cargo"
-name = "winnow"
 version = "1.0.5"
 source = "registry"
 declared = "MIT"
@@ -3616,35 +3592,11 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "@babel/runtime"
-version = "8.1.4"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "@babel/types"
 version = "7.29.15"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@base-ui/react"
-version = "1.9.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@base-ui/utils"
-version = "0.5.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -3752,54 +3704,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "@floating-ui/core"
-version = "1.8.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@floating-ui/dom"
-version = "1.8.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@floating-ui/react-dom"
-version = "2.1.9"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@floating-ui/utils"
-version = "0.2.12"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@fontsource-variable/geist"
-version = "5.3.0"
-source = "registry"
-declared = "OFL-1.1"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@fontsource-variable/jetbrains-mono"
-version = "5.3.0"
-source = "registry"
-declared = "OFL-1.1"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "@fontsource/barlow-condensed"
 version = "5.3.0"
 source = "registry"
@@ -3880,22 +3784,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "@phosphor-icons/react"
-version = "2.1.10"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@preset.nz/app-kit"
-version = "0.1.5"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "@preset.nz/facets"
 version = "0.3.2"
 source = "registry"
@@ -3914,14 +3802,6 @@ scope = "shipped"
 ecosystem = "pnpm"
 name = "@preset.nz/pom"
 version = "0.1.8"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@preset.nz/ux-kit"
-version = "0.1.4"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -4061,14 +3941,6 @@ version = "1.1.1"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@shadcn/react"
-version = "0.3.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -4312,22 +4184,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "@tanstack/react-virtual"
-version = "3.14.29"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@tanstack/virtual-core"
-version = "3.19.14"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "@tauri-apps/api"
 version = "2.13.0"
 source = "registry"
@@ -4472,14 +4328,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "@types/debug"
-version = "4.1.13"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "@types/deep-eql"
 version = "4.0.2"
 source = "registry"
@@ -4492,39 +4340,7 @@ name = "@types/estree"
 version = "1.0.11"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@types/estree-jsx"
-version = "1.0.5"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@types/hast"
-version = "3.0.5"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@types/mdast"
-version = "4.0.4"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@types/ms"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -4540,7 +4356,7 @@ name = "@types/react"
 version = "19.3.3"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -4549,22 +4365,6 @@ version = "19.3.0"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@types/unist"
-version = "2.0.11"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@types/unist"
-version = "3.0.3"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -4728,14 +4528,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "@ungap/structured-clone"
-version = "1.4.0"
-source = "registry"
-declared = "ISC"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "@vitejs/plugin-react"
 version = "6.3.0"
 source = "registry"
@@ -4880,14 +4672,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "bail"
-version = "2.0.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "bcp-47"
 version = "2.1.2"
 source = "registry"
@@ -4904,14 +4688,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "ccount"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "chai"
 version = "6.3.0"
 source = "registry"
@@ -4925,46 +4701,6 @@ version = "4.1.2"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "character-entities"
-version = "2.0.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "character-entities-html4"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "character-entities-legacy"
-version = "3.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "character-reference-invalid"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "class-variance-authority"
-version = "0.7.1"
-source = "registry"
-declared = "Apache-2.0"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -4992,14 +4728,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "comma-separated-tokens"
-version = "2.0.3"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "commander"
 version = "15.1.0"
 source = "registry"
@@ -5020,7 +4748,7 @@ name = "csstype"
 version = "3.2.4"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5032,27 +4760,11 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "debug"
-version = "4.4.3"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "decimal.js"
 version = "10.6.0"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "decode-named-character-reference"
-version = "1.3.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5068,7 +4780,7 @@ name = "dequal"
 version = "2.0.3"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5077,14 +4789,6 @@ version = "2.1.2"
 source = "registry"
 declared = "Apache-2.0"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "devlop"
-version = "1.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5116,7 +4820,7 @@ name = "entities"
 version = "9.0.0"
 source = "registry"
 declared = "BSD-2-Clause"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5136,22 +4840,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "escape-string-regexp"
-version = "5.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "estree-util-is-identifier-name"
-version = "3.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "estree-walker"
 version = "3.0.3"
 source = "registry"
@@ -5165,14 +4853,6 @@ version = "1.4.0"
 source = "registry"
 declared = "Apache-2.0"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "extend"
-version = "3.0.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5220,7 +4900,7 @@ name = "has-flag"
 version = "4.0.0"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5232,91 +4912,11 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "hast-util-from-parse5"
-version = "8.0.4"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "hast-util-parse-selector"
-version = "4.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "hast-util-raw"
-version = "9.2.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "hast-util-sanitize"
-version = "5.0.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "hast-util-to-jsx-runtime"
-version = "2.3.7"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "hast-util-to-parse5"
-version = "8.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "hast-util-whitespace"
-version = "3.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "hastscript"
-version = "9.0.3"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "html-encoding-sniffer"
 version = "7.0.0"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "html-url-attributes"
-version = "3.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "html-void-elements"
-version = "3.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5344,14 +4944,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "inline-style-parser"
-version = "0.2.9"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "interpret"
 version = "3.1.1"
 source = "registry"
@@ -5364,7 +4956,7 @@ name = "is-alphabetical"
 version = "2.0.1"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5372,7 +4964,7 @@ name = "is-alphanumerical"
 version = "2.0.1"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5388,15 +4980,7 @@ name = "is-decimal"
 version = "2.0.1"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "is-hexadecimal"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5413,14 +4997,6 @@ version = "4.0.0"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "is-plain-obj"
-version = "4.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -5672,14 +5248,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "longest-streak"
-version = "3.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "lru-cache"
 version = "11.5.4"
 source = "registry"
@@ -5712,374 +5280,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "markdown-table"
-version = "3.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "marked"
-version = "18.3.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-find-and-replace"
-version = "3.0.5"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-from-markdown"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-gfm"
-version = "3.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-gfm-autolink-literal"
-version = "2.1.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-gfm-footnote"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-gfm-strikethrough"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-gfm-table"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-gfm-task-list-item"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-mdx-expression"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-mdx-jsx"
-version = "3.2.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-mdxjs-esm"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-phrasing"
-version = "4.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-to-hast"
-version = "13.2.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-to-markdown"
-version = "2.2.5"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "mdast-util-to-string"
-version = "4.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark"
-version = "4.0.3"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-core-commonmark"
-version = "2.0.4"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-extension-gfm"
-version = "3.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-extension-gfm-autolink-literal"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-extension-gfm-footnote"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-extension-gfm-strikethrough"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-extension-gfm-table"
-version = "2.1.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-extension-gfm-tagfilter"
-version = "2.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-extension-gfm-task-list-item"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-factory-destination"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-factory-label"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-factory-space"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-factory-title"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-factory-whitespace"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-character"
-version = "2.1.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-chunked"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-classify-character"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-combine-extensions"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-decode-numeric-character-reference"
-version = "2.0.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-decode-string"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-edit-map"
-version = "1.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-encode"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-html-tag-name"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-normalize-identifier"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-resolve-all"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-sanitize-uri"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-subtokenize"
-version = "2.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-symbol"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "micromark-util-types"
-version = "2.0.3"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "min-indent"
 version = "1.0.1"
 source = "registry"
@@ -6093,14 +5293,6 @@ version = "1.2.8"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "ms"
-version = "2.1.3"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6128,19 +5320,11 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "parse-entities"
-version = "4.0.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "parse5"
 version = "8.1.1"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6200,14 +5384,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "property-information"
-version = "7.2.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "punycode"
 version = "2.3.1"
 source = "registry"
@@ -6261,78 +5437,6 @@ version = "0.1.27"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "rehype-harden"
-version = "1.1.9"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "rehype-raw"
-version = "7.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "rehype-sanitize"
-version = "6.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "remark-gfm"
-version = "4.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "remark-parse"
-version = "11.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "remark-rehype"
-version = "11.1.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "remark-stringify"
-version = "11.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "remend"
-version = "1.5.1"
-source = "registry"
-declared = "Apache-2.0"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "reselect"
-version = "5.3.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6400,35 +5504,11 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "space-separated-tokens"
-version = "2.0.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "std-env"
 version = "4.3.0"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "streamdown"
-version = "2.8.1"
-source = "registry"
-declared = "Apache-2.0"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "stringify-entities"
-version = "4.0.5"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6448,19 +5528,11 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "style-to-object"
-version = "2.0.2"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "supports-color"
 version = "7.2.0"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6560,22 +5632,6 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "trim-lines"
-version = "3.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "trough"
-version = "2.2.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "tsconfig-paths"
 version = "4.2.0"
 source = "registry"
@@ -6589,14 +5645,6 @@ version = "4.2.0"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "tw-animate-css"
-version = "1.4.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6624,83 +5672,11 @@ scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
-name = "unified"
-version = "11.0.5"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "unist-util-is"
-version = "6.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "unist-util-position"
-version = "5.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "unist-util-stringify-position"
-version = "4.0.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "unist-util-visit"
-version = "5.2.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "unist-util-visit-parents"
-version = "6.1.0"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
 name = "use-sync-external-store"
 version = "1.7.0"
 source = "registry"
 declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "vfile"
-version = "6.0.3"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "vfile-location"
-version = "5.0.4"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "vfile-message"
-version = "4.0.4"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
+scope = "dev"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6733,14 +5709,6 @@ version = "6.0.0"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "web-namespaces"
-version = "2.0.1"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6789,11 +5757,3 @@ version = "2.2.0"
 source = "registry"
 declared = "MIT"
 scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "zwitch"
-version = "2.0.4"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
