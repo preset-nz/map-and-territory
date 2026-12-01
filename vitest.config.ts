@@ -40,7 +40,7 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom', '@tauri-apps/api'],
     alias: {
-      '@': resolve(__dirname, './src'),
+      '@': resolve(import.meta.dirname, './src'),
     },
   },
 });

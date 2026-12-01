@@ -10,7 +10,7 @@ export default defineConfig({
 
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
     // @preset.nz packages ship unbuilt TypeScript. Pin the shared runtime to
     // this app's copy, so a second React never reaches the window.
