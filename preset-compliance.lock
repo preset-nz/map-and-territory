@@ -32,7 +32,7 @@ sha256 = "b589ee492210cd9895eb32fd4e44dc8a3e52fe576250946ff9c6c84f97904be1"
 [[inputs]]
 path = "pnpm-lock.yaml"
 ecosystem = "pnpm"
-sha256 = "ed7d81495fa177619a673963b7df5a17e43fc2cd62497af5b1aa6d480886462d"
+sha256 = "71c1c1e71e2c9d37ed76ee19b38ba035cdd79292715223cbb32b2a067e022b24"
 
 [[inputs]]
 path = "src-tauri/Cargo.toml"
@@ -3897,7 +3897,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "pnpm"
 name = "@preset.nz/facets"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -5220,7 +5220,7 @@ name = "has-flag"
 version = "4.0.0"
 source = "registry"
 declared = "MIT"
-scope = "dev"
+scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
@@ -6460,7 +6460,7 @@ name = "supports-color"
 version = "7.2.0"
 source = "registry"
 declared = "MIT"
-scope = "dev"
+scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
