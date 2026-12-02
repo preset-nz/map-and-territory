@@ -36,17 +36,6 @@ export default defineConfig({
       },
     },
     pool: 'threads',
-    // ux-kit and app-kit are linked from packages/main (package.json), whose dependencies live in
-    // that monorepo's own node_modules with their own React. Vite processes them (`inline`) so
-    // `dedupe` applies, except for the CommonJS `use-sync-external-store` shim that base-ui
-    // imports, aliased to this app's copy. Goes when the app is back on registry versions.
-    alias: {
-      'use-sync-external-store': resolve(
-        import.meta.dirname,
-        'node_modules/use-sync-external-store',
-      ),
-    },
-    server: { deps: { inline: [/\/packages\/main\/node_modules\//] } },
   },
   resolve: {
     dedupe: ['react', 'react-dom', '@tauri-apps/api'],

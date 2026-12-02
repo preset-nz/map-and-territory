@@ -73,8 +73,7 @@ module.exports = {
     },
   ],
   options: {
-    // the family packages linked by path (until their release) resolve outside node_modules
-    doNotFollow: { path: ['node_modules', '^\\.\\./\\.\\./packages/'] },
+    doNotFollow: { path: ['node_modules'] },
     exclude: { path: '^src/test/' },
     // swc parses TypeScript itself; dependency-cruiser has no TypeScript 7 support yet
     // (a cruise with the tsc parser silently sees 0 modules).
