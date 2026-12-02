@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "df973a7a0d7b581a52571311bb60c539447ad72c6161e925c07b43a83b4d8176"
+sha256 = "c83b90cc1b4bdd67e7b06d3750238bd5e2ad4ad38b43058a568c2f69e488a53b"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -32,11 +32,11 @@ sha256 = "b589ee492210cd9895eb32fd4e44dc8a3e52fe576250946ff9c6c84f97904be1"
 [[inputs]]
 path = "pnpm-lock.yaml"
 ecosystem = "pnpm"
-sha256 = "71c1c1e71e2c9d37ed76ee19b38ba035cdd79292715223cbb32b2a067e022b24"
+sha256 = "53dfddf3740bb768ce10d357a4f1da35daac7ff2becffbd59a53745366067f3a"
 
 [[inputs]]
 path = "src-tauri/Cargo.toml"
-sha256 = "eb1d7229a4e5ca5535e20072735a4856b72d5285b23e93d94a9d3341de8f5f68"
+sha256 = "c51c2d51325d52427dedc1f339ccdf3d15c6908691174688cef519ed8b9c807e"
 
 [[packages]]
 ecosystem = "cargo"
@@ -1953,7 +1953,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "cargo"
 name = "preset-app-kit"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -2761,23 +2761,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "cargo"
 name = "toml"
-version = "0.9.12+spec-1.1.0"
-source = "registry"
-declared = "MIT OR Apache-2.0"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "cargo"
-name = "toml"
 version = "1.2.3+spec-1.1.0"
-source = "registry"
-declared = "MIT OR Apache-2.0"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "cargo"
-name = "toml_datetime"
-version = "0.7.5+spec-1.1.0"
 source = "registry"
 declared = "MIT OR Apache-2.0"
 scope = "shipped"
@@ -3401,14 +3385,6 @@ scope = "shipped"
 [[packages]]
 ecosystem = "cargo"
 name = "winnow"
-version = "0.7.15"
-source = "registry"
-declared = "MIT"
-scope = "shipped"
-
-[[packages]]
-ecosystem = "cargo"
-name = "winnow"
 version = "1.0.5"
 source = "registry"
 declared = "MIT"
@@ -3612,14 +3588,6 @@ name = "@babel/runtime"
 version = "7.29.16"
 source = "registry"
 declared = "MIT"
-scope = "dev"
-
-[[packages]]
-ecosystem = "pnpm"
-name = "@babel/runtime"
-version = "8.1.4"
-source = "registry"
-declared = "MIT"
 scope = "shipped"
 
 [[packages]]
@@ -3800,7 +3768,23 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "pnpm"
+name = "@fontsource/anton"
+version = "5.3.0"
+source = "registry"
+declared = "OFL-1.1"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "pnpm"
 name = "@fontsource/barlow-condensed"
+version = "5.3.0"
+source = "registry"
+declared = "OFL-1.1"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "pnpm"
+name = "@fontsource/ibm-plex-mono"
 version = "5.3.0"
 source = "registry"
 declared = "OFL-1.1"
@@ -3889,7 +3873,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "pnpm"
 name = "@preset.nz/app-kit"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -3921,7 +3905,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "pnpm"
 name = "@preset.nz/ux-kit"
-version = "0.1.4"
+version = "0.1.5"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -4313,7 +4297,7 @@ scope = "dev"
 [[packages]]
 ecosystem = "pnpm"
 name = "@tanstack/react-virtual"
-version = "3.14.29"
+version = "3.14.31"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -4321,7 +4305,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "pnpm"
 name = "@tanstack/virtual-core"
-version = "3.19.14"
+version = "3.19.16"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -5721,7 +5705,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "pnpm"
 name = "marked"
-version = "18.3.0"
+version = "18.4.0"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -6474,6 +6458,14 @@ scope = "dev"
 ecosystem = "pnpm"
 name = "tailwind-merge"
 version = "3.7.1"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "pnpm"
+name = "tailwind-merge"
+version = "3.7.2"
 source = "registry"
 declared = "MIT"
 scope = "shipped"

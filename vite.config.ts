@@ -28,6 +28,13 @@ export default defineConfig({
   // The render worker code-splits (plugin bootstrap), which needs ES output.
   worker: { format: 'es' },
 
+  // The launch splash is its own page beside the app's.
+  build: {
+    rollupOptions: {
+      input: { main: 'index.html', splash: 'splash.html' },
+    },
+  },
+
   // Keep Vite from obscuring Rust errors; Tauri expects a fixed port.
   clearScreen: false,
   server: {

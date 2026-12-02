@@ -66,6 +66,8 @@ export interface RenderBackend {
 export type RenderMessage =
   | { type: 'init'; canvas: OffscreenCanvas; pixelRatio: number }
   | { type: 'inited' }
+  /** Once: the worker has drawn its first frame onto the canvas. */
+  | { type: 'drawn' }
   /** Once, after init: which faces the worker loaded (epic 23 story 1's WKWebView probe). */
   | ({ type: 'faces' } & FacesReport)
   | { type: 'resize'; size: { w: number; h: number }; pixelRatio: number }

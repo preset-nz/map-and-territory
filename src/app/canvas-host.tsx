@@ -1,3 +1,4 @@
+import { splashReady } from '@preset.nz/app-kit';
 import { useMirror } from '@preset.nz/pom';
 import { useEffect, useRef } from 'react';
 import { paperView } from '@/render/geometry';
@@ -42,6 +43,9 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
     canvas.className = 'absolute inset-0 h-full w-full';
     wrap.appendChild(canvas);
     const svc = new RenderService();
+    // The launch splash gives way once the map has drawn its first real frame (a no-op after
+    // the first call, and outside the Tauri window).
+    svc.onFirstDraw = () => void splashReady();
     if (!svc.init(canvas, window.devicePixelRatio || 1)) {
       canvas.remove();
       return;
@@ -73,7 +77,10 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
         camera: camera.get(),
       });
       if (!lastFrame) {
-        // no map (or no paper yet): the canvas is cleared and nothing else, no paper edge
+        // no map (or no paper yet): the canvas is cleared and nothing else, no paper edge.
+        // With the document read, that empty canvas is the first real frame: an Untitled
+        // campaign opens with no map, and the splash must not wait for one.
+        if (mirror.ready) void splashReady();
         if (drawn && drawn.layers.length > 0) {
           drawn = { ...drawn, layers: [] };
           svc.render(drawn);

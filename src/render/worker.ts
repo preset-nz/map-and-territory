@@ -18,6 +18,8 @@ const decoder = createDeltaDecoder();
 // the newest frame not yet drawn: a burst of pointer moves draws once
 let pending: SceneFrame | null = null;
 let scheduled = false;
+// the first drawn frame is announced once, for the launch splash
+let announcedDrawn = false;
 // settles (never rejects) once every face has loaded or failed; an export waits for it
 let facesReady: Promise<void> = Promise.resolve();
 
@@ -180,6 +182,10 @@ function drawPending() {
   // before the render: a layer that asks for another draw reads the frame being drawn
   lastFrame = frame;
   backend?.render(frame);
+  if (!announcedDrawn) {
+    announcedDrawn = true;
+    post({ type: 'drawn' });
+  }
   if (PARITY) checkParity(frame);
 }
 
