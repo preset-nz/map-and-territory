@@ -1,3 +1,28 @@
+## 0.1.2 (2026-12-07)
+
+### Features
+
+- a hatch layer that reads a freeform layer
+- draw the hatch layer with the shared hatch kernel
+- each hatch mark a slightly different shade
+- hatch marks stay sharp when a zoom settles
+- paint and erase hexes in and out of a hatch layer
+- disconnect a hatch layer from its source
+- hatch variation reads at its default
+- hatch in the grid's ink, one colour for every mark
+- a hatch layer shows and changes its source
+- a hatch layer can follow a hex noise layer
+- a hatch shades a shape-mode hex noise layer
+- a Hatching section shows what each hatch layer hatches
+- open on the launch splash
+
+### Fixes
+
+- hatch ink turns lighter on near-black terrain
+- facets 0.3.2, field labels keep their line height
+- build demo-kit from packages' main worktree
+- app-kit 0.1.7, the splash shows after a full-screen quit
+
 ## 0.1.1 (2026-11-12)
 
 ### Features
