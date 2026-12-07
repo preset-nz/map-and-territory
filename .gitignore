@@ -22,6 +22,7 @@ out/
 build/
 dist/
 /dist-friends-build/
+/dist-windows/
 
 # The hatch kernel as wasm, built by `just wasm`
 /src/render/wasm/hatch.wasm
