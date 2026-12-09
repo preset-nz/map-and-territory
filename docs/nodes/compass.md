@@ -39,7 +39,7 @@ A compass that shows where north is, printed over the grid.
 
 The compass is map furniture: a small mark in one corner of the page that tells the reader which way north runs. Layer ▸ Add Compass puts a compass on the active map: a Mark, a plain cross with N above it, in the top-right corner, over the grid. It prints in the grid's ink on a disc of the paper's colour, ringed by a line (switch Ring off for a bare disc), and lists with the titles above the layers in the scene panel.
 
-Style picks the drawing. Mark is two square-ended strokes, the crossbar a little above the middle. Arrow is a single north arrow, split down the middle into an inked half and a paper half. Cross is four points, each split the same way, so the compass reads in one ink. Rose is the classic map rose: the cross's four long points over four short ones between them, with a smaller ring behind that shows in the gaps. Changing the style sets Labels to the style's own (Cross and Rose name all four directions, Mark and Arrow only north), and one Undo puts both back.
+Style picks the drawing. Mark is two square-ended strokes, the crossbar a little above the middle. Arrow is a single north arrow, split down the middle into an inked half and a paper half. Cross is four points, each split the same way, so the compass reads in one ink. Rose is the classic map rose: the cross's four long points over four short ones between them, with a smaller ring behind that shows in the gaps. Changing the style sets Labels to the style's own (Cross and Rose name all four directions, Mark and Arrow only north).
 
 Labels picks which directions are named, and the four words print something else in their place: type Throne as the North word and Throne prints over the compass instead of N; clear it to bring N back. A direction the labels leave out stays out, whatever is typed, and Mark and Arrow only ever name north. The words the compass won't print are greyed.
 
@@ -53,7 +53,7 @@ Face and Hand start on Map, as a title's do: change the map to Scratched and the
 
 **Grimdark map.** Style Cross, Size 150, Points 0.9, North -15, Ring off. Set the map's Hand to Scratched and its Face to Blackletter, and the compass follows. Type a word into North word, such as Dread, to print it in place of N. Switch Backing off if the compass should sit directly on the terrain.
 
-**What follows the map.** Face and Hand follow the map's while they stay on Map. The ink is the hex grid's, so a different Line colour on the grid, or a different setting's grid line, recolours the compass. The backing disc takes the Paper layer's Colour.
+**What follows the map.** The ink is the hex grid's, so a different Line colour on the grid, or a different setting's grid line, recolours the compass. The backing disc takes the Paper layer's Colour.
 
 ## Examples
 

@@ -29,11 +29,11 @@ Lines drawn along hex edges, for coasts, borders and roads.
 
 Outline draws lines along the edges of the hexes, following the grid. On a zine page it carries the lines that are not terrain: a coast, a border, a river, a road.
 
-Layer ▸ Add Outline Layer adds a layer, and the Outline tool (key 5) draws on it. Click a hex corner to start a line, then click further corners to extend it along the grid. Click the first corner again to close the line into a loop, or click the last corner again to end it; the following click starts a new line. Each click is one step in Edit ▸ Undo, so Undo takes a corner back.
+Layer ▸ Add Outline Layer adds a layer, and the Outline tool (key 5) draws on it. Click a hex corner to start a line, then click further corners to extend it along the grid. Click the first corner again to close the line into a loop, or click the last corner again to end it; the following click starts a new line.
 
 Stroke colour, Stroke width and Stroke pattern apply to every line on the layer, so keep roads and borders on separate Outline layers if they should look different. Stroke colour starts as a pale cream that disappears on white paper; set a dark ink before you draw. Stroke width runs from 1 to 12 px. Dashed and Dotted use marks of a fixed length, whatever the width.
 
-Roughness moves each corner off the grid by up to a fifth of a hex at 1, in a direction fixed by the corner, so the line keeps its shape every time it draws. The line stays a run of straight segments between the moved corners. Outline keeps its own colour and roughness: changing the setting, or the map's Face and Hand, leaves it as it is.
+Roughness moves each corner off the grid by up to a fifth of a hex at 1. Outline keeps its own colour and roughness: changing the setting, or the map's Face and Hand, leaves it as it is.
 
 ## Recipes
 

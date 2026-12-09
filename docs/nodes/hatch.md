@@ -29,7 +29,7 @@ References: `source`.
 
 ## Using it
 
-Select the Freeform layer you have painted terrain on and choose Layer ▸ Add Hatch Layer. The new layer sits just above it and follows it: every painted hex is hatched, including hexes you paint later. The item is off unless a Freeform layer is selected.
+Select the Freeform layer you have painted terrain on and choose Layer ▸ Add Hatch Layer. The new layer sits just above it and follows it: every painted hex is hatched, including hexes you paint later.
 
 A Hex Noise layer in Paint mode can be the source too, and the Hatch layer hatches the hexes the noise covers in the terrain it paints. Change the noise's Seed, Frequency, Minimum or Maximum and the hatching follows. A Hex Noise layer in Shape mode is a source too, and the Hatch layer shades with it: every hex the noise covers gets diagonal lines, dense where the noise draws dark and sparse where it draws light, so the marks fade out as the grey does. Intensity changes how dark the noise is, and so how dense the shading. With Ink set to Hex colour the marks take the hex's grey, moved by Ink shade; with Grid ink they take the grid's ink.
 
@@ -43,7 +43,7 @@ To hatch fewer hexes, select the Hatch layer and use the Erase tool to take hexe
 
 Layer ▸ Disconnect Hatch Layer copies the source's hexes into the Hatch layer and ends the link. It is off while the source is a Hex Noise layer in Shape mode: a Hatch layer's own hexes hold a terrain and a colour, not a tone, so there is nothing to copy the shading into. After that, painting, hiding or deleting the Freeform layer, or changing the noise, leaves the marks as they were.
 
-The link shows under the layer list, in a Hatching section: each Hatch layer with its source under it, joined by a line. The arrow folds the source away, and a Hatch layer with no source has none. The two buttons at the end of the heading switch to By source, which lists each source once with its Hatch layers under it. Clicking a row selects that layer, and hovering a Hatch layer's row in the list says which layer it hatches. The Source field, first in the Hatch layer's panel, names the source too. Pick another layer there to follow it instead, or to link a disconnected layer again; the hexes the layer copied in are dropped and the ones you took out stay out. A disconnected layer shows None, which is not offered once it is linked.
+The link shows under the layer list, in a Hatching section: each Hatch layer with its source under it, joined by a line. The two buttons at the end of the heading switch to By source, which lists each source once with its Hatch layers under it. Hovering a Hatch layer's row in the list says which layer it hatches. The Source field, first in the Hatch layer's panel, names the source too. Pick another layer there to follow it instead, or to link a disconnected layer again; the hexes the layer copied in are dropped and the ones you took out stay out. A disconnected layer shows None, which is not offered once it is linked.
 
 ## Examples
 

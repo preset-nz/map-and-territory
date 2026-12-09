@@ -36,7 +36,7 @@ An image can go over the colour: choose a Texture, such as a scan of old paper. 
 
 On a zine page the paper is the sheet under the whole map. The shape of the sheet is the shape of the map on the printed page, which keeps its proportions inside the campaign's margins.
 
-**Clean map.** Colour #ffffff, no Texture, Aspect 4:3, Orientation Portrait for a map taller than it is wide. Nothing but flat white under the terrain.
+**Clean map.** Colour #ffffff, no Texture, Aspect 4:3, Orientation Portrait for a map taller than it is wide.
 
 **Grimdark map.** Colour #d9cdb0, a scan of old paper as the Texture, Mix with paper Multiply, Texture fit Cover, Texture scale 1. The paper colour shows through the light parts of the scan and the dark flecks stay dark.
 

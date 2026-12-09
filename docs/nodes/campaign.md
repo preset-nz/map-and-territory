@@ -34,11 +34,11 @@ Name it after the game or the setting, and use the description for whatever you 
 
 The page settings say what paper the campaign prints on. Every map in the campaign is exported onto the same page, which keeps a printed set looking like one book.
 
-Page size is A5 or A4. A4 is A5 enlarged, so the map has the same hexes and the same look, only bigger. Orientation turns the page between portrait and landscape. Margin is the plain white border between the page edge and the map, from 0 to 40 mm; the paper colour and texture stay inside the map. A new campaign is A5 portrait with a 10 mm margin, and so is any campaign saved before these settings existed.
+Page size is A5 or A4. A4 is A5 enlarged, so the map has the same hexes and the same look, only bigger. Orientation turns the page between portrait and landscape. Margin is the plain white border between the page edge and the map, from 0 to 40 mm; the paper colour and texture stay inside the map.
 
 ## The booklet
 
-On a zine the campaign is the whole publication, and Booklet says whether it is a booklet at all. None, a collection of maps, keeps the maps loose. Spine booklet and Stapled pages give the campaign a cover, a page for each map and a back; see [Page](page.md). A spine booklet is built in fours. Stapled pages are built one at a time, or two at a time while Double-sided is on. Double-sided has no effect on a spine booklet or on a collection. Changing Booklet or Double-sided is one step in Edit ▸ Undo.
+On a zine the campaign is the whole publication, and Booklet says whether it is a booklet at all. None, a collection of maps, keeps the maps loose. Spine booklet and Stapled pages give the campaign a cover, a page for each map and a back; see [Page](page.md). A spine booklet is built in fours. Stapled pages are built one at a time, or two at a time while Double-sided is on. Double-sided has no effect on a spine booklet or on a collection.
 
 ## Recipes
 

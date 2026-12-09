@@ -34,7 +34,7 @@ Three tools do the painting:
 
 ![The toolbar: add map and layers, then the tools](img/toolbar.webp)
 
-Hold Space to pan while a tool is active, and use **View ▸ Fit in Window** (Cmd-0) to see the whole map again. Every stroke is one step of **Edit ▸ Undo**.
+Hold Space to pan while a tool is active, and use **View ▸ Fit in Window** (Cmd-0) to see the whole map again.
 
 Use a second freeform layer for anything you may want to hide or move on its own, such as roads or settlements. Layers draw in the order the scene panel lists them, bottom up. **Layer ▸ Bring Forward** and **Send Backward** reorder them.
 
