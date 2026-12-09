@@ -31,11 +31,11 @@ References: `file`.
 
 On a zine page an Image is for what you made outside the app: a scan of stained paper, a photographed texture, an inked drawing that sits under the hexes. Layer ▸ Add Image Layer adds an empty layer directly below the hex grid, and nothing goes above the grid, so it stays clean on top.
 
-Choose the picture in the Image field. Fit, Scale, Offset X, Offset Y and Rotation stay greyed out until you have. The campaign keeps the picture's path, not the picture, so the file has to stay where it is: keep it beside the campaign and use a relative path, or give the full path. A campaign that has not been saved takes only a full path. PNG, JPEG and WebP work, up to 16 MB and 4096 pixels on a side. If the file goes missing the layer draws nothing.
+Choose the picture in the Image field. The campaign keeps the picture's path, not the picture, so the file has to stay where it is: keep it beside the campaign and use a relative path, or give the full path. A campaign that has not been saved takes only a full path. PNG, JPEG and WebP work, up to 16 MB and 4096 pixels on a side. If the file goes missing the layer draws nothing.
 
 Fit sets how the picture meets the paper. Cover fills it and crops the edges, Fit keeps the whole picture inside, and Repeat tiles it, each tile at the picture's own size times Scale. Scale 1 is the fitted size. Offset X and Offset Y slide the picture in paper pixels, and Rotation turns it about the middle of the paper. The picture is clipped to the paper.
 
-Blend decides how it meets what lies beneath. Multiply keeps the light parts of a scan from covering anything and lets its dark ink darken the terrain and the paper colour. An Image takes nothing from the map: not the setting, not Face or Hand, not the paper's colour.
+Blend decides how it meets what lies beneath. Multiply keeps the light parts of a scan from covering anything and lets its dark ink darken the terrain and the paper colour.
 
 ## Recipes
 

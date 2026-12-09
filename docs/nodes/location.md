@@ -29,9 +29,9 @@ A place can cover an area, a marsh or a forest. Select it, then shift-click hexe
 
 Hidden makes it a secret: it draws faint, with a dashed ring, so you can see it while you run the game, and an export leaves it out. The other places keep their numbers, so the printed map matches your window.
 
-On a zine page a location is a mark on the map and a line in the key. The number on the map is the number in the key, beside the place's name, its category and its description. Name is the place as the players will read it; Note adds the short second line on the map. Description is the line the key prints, so put who holds the place and what waits there in it. Category appears in the key, as "Shrine" or "Lair". Size scales this place's marker and name against the layer's Size, so 2 makes a city stand out among villages, and runs from 0.5 to 3.
+On a zine page a location is a mark on the map and a line in the key. The number on the map is the number in the key, beside the place's name, its category and its description. Name is the place as the players will read it Description is the line the key prints, so put who holds the place and what waits there in it. Category appears in the key, as "Shrine" or "Lair". Size scales this place's marker and name against the layer's Size, so 2 makes a city stand out among villages, and runs from 0.5 to 3.
 
-A location takes its look from its layer. The layer's Marker, Name style and Face apply to it, and Face follows the map's Face while it stays on Map. A location has no Hand of its own and does not follow the map's. Names print in the hex grid's ink. The number comes from the place's order in the scene panel, so changing the order renumbers the key. A place in a layer with Visible off is left out of the printed key as well as the map.
+A location takes its look from its layer. The layer's Marker, Name style and Face apply to it, and Face follows the map's Face while it stays on Map. Names print in the hex grid's ink. The number comes from the place's order in the scene panel, so changing the order renumbers the key. A place in a layer with Visible off is left out of the printed key as well as the map.
 
 ## Recipes
 
