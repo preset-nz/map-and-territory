@@ -899,6 +899,8 @@ pub fn declare(k: &mut Kinds) {
                 "Hidden",
                 "A secret for the map's owner: dashed and faint in the window, left out of an export.",
             )
+            // the reference goes last: a `.described` after it would land on the value before
+            .reference("icon")
             .check(super::locations::check_location),
     );
 

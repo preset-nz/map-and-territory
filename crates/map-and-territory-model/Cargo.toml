@@ -8,6 +8,10 @@ edition = "2021"
 publish = false
 
 [dependencies]
+# A location's icon (epic 39): a PNG's alpha, or an SVG drawn to one. No text, fonts, linked
+# pictures or SVGZ: every default feature is off.
+png = "0.18"
+resvg = { version = "0.51", default-features = false }
 rhizome-core = "0.1.8"
 rhizome-pom = "0.1.8"
 serde = { version = "1", features = ["derive"] }

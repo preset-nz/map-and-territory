@@ -13,6 +13,7 @@ mod derived;
 pub mod field;
 mod freeform;
 mod hatch;
+pub mod icon;
 mod kinds;
 pub mod locations;
 mod noise;
@@ -41,6 +42,8 @@ mod freeform_tests;
 mod furniture_tests;
 #[cfg(test)]
 mod hatch_tests;
+#[cfg(test)]
+mod icon_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]

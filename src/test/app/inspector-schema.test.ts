@@ -176,6 +176,24 @@ describe('the inspector schema', () => {
     });
   });
 
+  // epic 39 story 1: story 2 takes `waits` off, and then the field is on the panel
+  describe('the location icon', () => {
+    const values = [{ key: 'category', kind: 'choice', choices: ['landmark'] }];
+
+    it('runs location.set-icon and reads the path as written', () => {
+      expect(fileRefCommand('location', 'icon')).toBe('location.set-icon');
+      expect(readRefs({ icon: { file: 'icons/light.svg' } }, ['icon'], 'location')).toEqual({
+        icon: 'icons/light.svg',
+      });
+      expect(readRefs(undefined, ['icon'], 'location')).toEqual({ icon: null });
+    });
+
+    it('has no field while nothing draws the icon', () => {
+      const rows = schemaFor(values, ['icon'], 'location').groups[0]?.rows ?? [];
+      expect(rows.map((r) => (r as { id: string }).id)).toEqual(['category']);
+    });
+  });
+
   describe('the freeform texture', () => {
     const values = [
       { key: 'renderMode', kind: 'choice', choices: ['paint', 'texture-fill'] },
