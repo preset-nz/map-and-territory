@@ -4,7 +4,8 @@
 import { createSelection } from '@preset.nz/app-kit/core';
 import { useMirror } from '@preset.nz/pom';
 import { useSyncExternalStore } from 'react';
-import { MAPS_PATH, type RowSource } from './scene/frame';
+import type { DocRow } from './mirror';
+import { type FrameRow, MAPS_PATH, type RowSource } from './scene/frame';
 
 export type Selected =
   | { kind: 'none' }
@@ -28,25 +29,25 @@ export const selection = {
   selectPage: (id: string) => store.select({ kind: 'page', id }),
 };
 
-/** A row's parent id, where the source knows it (a pom `Row` does). */
-type WithParent = { parent?: string | null };
+/** A row with its parent's id, where the source knows it (a pom `Row` does). */
+type Linked = FrameRow & Pick<DocRow, 'parent'>;
 
 /**
  * The map that is drawn: the selected map, or the selected layer's map; otherwise the first map
  * in `maps` order. A selection whose node has gone falls through to the first map.
  */
 export function activeMapId(selected: Selected, rows: RowSource): string | null {
+  const linked = (id: string): Linked | undefined => rows.node(id);
   if (selected.kind === 'map' && rows.node(selected.id)) return selected.id;
   if (selected.kind === 'page') {
-    const map = (rows.node(selected.id) as { refs?: Record<string, { node?: string }> } | undefined)
-      ?.refs?.map?.node;
+    const map = rows.node(selected.id)?.refs?.map?.node;
     if (map && rows.node(map)) return map;
   }
   if (selected.kind === 'layer') {
     // a layer's parent is its map; a location's is its layer, whose parent is the map
-    let node = rows.node(selected.id) as (WithParent & { type?: string }) | undefined;
+    let node = linked(selected.id);
     for (let up = 0; node && up < 3; up++) {
-      const parent = node.parent ? (rows.node(node.parent) as typeof node) : undefined;
+      const parent = node.parent ? linked(node.parent) : undefined;
       if (parent?.type === 'map') return node.parent ?? null;
       node = parent;
     }

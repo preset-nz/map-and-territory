@@ -150,8 +150,7 @@ export async function exportCampaignMaps(
   return out;
 }
 
-const mapPathOf = (rows: RowSource, id: string): string | null =>
-  (rows.node(id) as { path?: string } | undefined)?.path ?? null;
+const mapPathOf = (rows: RowSource, id: string): string | null => rows.node(id)?.path ?? null;
 
 async function exportOne(
   sheetOf: SheetOf,

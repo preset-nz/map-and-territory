@@ -3,8 +3,9 @@
 import type { Binding } from '@preset.nz/app-kit/core';
 import { useMirror } from '@preset.nz/pom';
 import { useCallback, useMemo } from 'react';
+import type { DocRows } from '../mirror';
 import { notice } from '../notice';
-import { CAMPAIGN_PATH, type RowSource } from '../scene/frame';
+import { CAMPAIGN_PATH } from '../scene/frame';
 import { displayName } from '../scene/tree';
 import { useActiveMapId } from '../selection';
 import { type ExportFormat, exportCampaign, exportMap } from './command';
@@ -40,7 +41,7 @@ export function useExportBindings(): Record<string, Binding> {
   const mapId = useActiveMapId();
   const run = useCallback(
     (format: ExportFormat | 'campaign') => {
-      const rows = mirror as unknown as RowSource;
+      const rows: DocRows = mirror;
       if (format === 'campaign') {
         const name = rows.nodeAt(CAMPAIGN_PATH)?.values?.name;
         exportCampaign({
@@ -55,8 +56,8 @@ export function useExportBindings(): Record<string, Binding> {
       }
       const row = mapId ? rows.node(mapId) : undefined;
       exportMap(format, {
-        mapName: row ? displayName(row as Parameters<typeof displayName>[0], mirror.schema) : null,
-        mapPath: (row as { path?: string } | undefined)?.path ?? null,
+        mapName: row ? displayName(row, mirror.schema) : null,
+        mapPath: row?.path ?? null,
         documentPath: currentDocumentPath,
         chooseFile: chooseExportFile,
         render: () => exportActiveMap(rows, exportSheet),
