@@ -94,7 +94,7 @@ export default function App() {
   }, [mirror]);
   // `just examples` (debug launches only): draws the pictures for the node pages, then exits.
   useEffect(() => {
-    runExamples(mirror as unknown as Parameters<typeof runExamples>[0]);
+    runExamples(mirror);
   }, [mirror]);
   useSelectNewMapsAndLayers();
 
