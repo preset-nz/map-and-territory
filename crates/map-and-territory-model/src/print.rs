@@ -1079,6 +1079,9 @@ fn map_sheet(
 pub struct BookletPage {
     /// The page's name.
     pub name: String,
+    /// Its place in the `pages` order, from 1 (odd is a right-hand page), and how many there are.
+    pub number: usize,
+    pub of: usize,
     /// Its map's path; None on a blank page.
     pub map: Option<String>,
     /// Always one page long.
@@ -1103,6 +1106,8 @@ pub fn page_sheet(d: &Doc, page_path: &str, icons: &Icons) -> Option<BookletPage
     let Some(map) = map else {
         return Some(BookletPage {
             name,
+            number,
+            of: pages.len(),
             map: None,
             sheet: blank(d),
             left_out: 0,
@@ -1117,6 +1122,8 @@ pub fn page_sheet(d: &Doc, page_path: &str, icons: &Icons) -> Option<BookletPage
     );
     Some(BookletPage {
         name,
+        number,
+        of: pages.len(),
         map: Some(path),
         sheet,
         left_out,

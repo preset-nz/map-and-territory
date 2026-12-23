@@ -161,6 +161,16 @@ impl DocumentHost {
         self.pom.read(|d| (booklet_pages(d, icons), unprinted(d)))
     }
 
+    /// The booklet's page at `page` as it prints, or None when there is no page there.
+    pub fn booklet_page(
+        &self,
+        page: &str,
+        icons: &map_and_territory_model::print::Icons,
+    ) -> Option<map_and_territory_model::print::BookletPage> {
+        self.pom
+            .read(|d| map_and_territory_model::print::page_sheet(d, page, icons))
+    }
+
     /// [`Self::sheet`] as PDF page `number`, with the masks of the icons its key prints.
     pub fn sheet_with(
         &self,

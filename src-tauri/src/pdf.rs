@@ -71,30 +71,44 @@ fn deflate(bytes: &[u8]) -> Result<Vec<u8>, String> {
 
 /// The black rule around the map, in points: 0.3 mm (Georg, 2026-10-28). Drawn inside the
 /// map's rectangle, as the screen's paper edge is, so the margins measure the same.
-const BORDER_PT: f64 = 0.3 * 72.0 / 25.4;
+pub const BORDER_PT: f64 = 0.3 * 72.0 / 25.4;
 
 /// A colour's three numbers, as a fill operator takes them.
 fn rgb_of(c: Rgb) -> String {
     format!("{} {} {}", num(c[0]), num(c[1]), num(c[2]))
 }
 
-/// A string as a PDF literal in WinAnsi: Latin-1 as itself, curly quotes and dashes as their
-/// WinAnsi codes, anything else as `?`; `(`, `)` and `\` escaped, high bytes in octal.
+/// A character's WinAnsi code: Latin-1 as itself, curly quotes and dashes as their WinAnsi
+/// codes; None for one the key's font can't set.
+fn winansi(c: char) -> Option<u8> {
+    Some(match c {
+        '\u{2018}' => 0x91,
+        '\u{2019}' => 0x92,
+        '\u{201c}' => 0x93,
+        '\u{201d}' => 0x94,
+        '\u{2013}' => 0x96,
+        '\u{2014}' => 0x97,
+        '\u{2026}' => 0x85,
+        '\u{2022}' => 0x95,
+        c if (' '..='~').contains(&c) || ('\u{a0}'..='\u{ff}').contains(&c) => c as u8,
+        _ => return None,
+    })
+}
+
+/// `text` as it prints: a character the font can't set is a `?`. For Booklet mode, which
+/// shows what the PDF does.
+pub fn printed(text: &str) -> String {
+    text.chars()
+        .map(|c| if winansi(c).is_some() { c } else { '?' })
+        .collect()
+}
+
+/// A string as a PDF literal in WinAnsi ([`winansi`], `?` for the rest); `(`, `)` and `\`
+/// escaped, high bytes in octal.
 fn pdf_string(text: &str) -> String {
     let mut out = String::from("(");
     for c in text.chars() {
-        let b: u8 = match c {
-            '\u{2018}' => 0x91,
-            '\u{2019}' => 0x92,
-            '\u{201c}' => 0x93,
-            '\u{201d}' => 0x94,
-            '\u{2013}' => 0x96,
-            '\u{2014}' => 0x97,
-            '\u{2026}' => 0x85,
-            '\u{2022}' => 0x95,
-            c if (' '..='~').contains(&c) || ('\u{a0}'..='\u{ff}').contains(&c) => c as u8,
-            _ => b'?',
-        };
+        let b = winansi(c).unwrap_or(b'?');
         match b {
             b'(' | b')' | b'\\' => {
                 out.push('\\');

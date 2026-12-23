@@ -67,8 +67,10 @@ module.exports = {
         "@preset.nz/pom's transport is the webview's one channel to the document host; nothing " +
         'in src/ calls @tauri-apps/api itself. One exception, 2026-10-14 (epic 18): ' +
         'src/app/scene/textures.ts reads a texture file as raw bytes, which POM commands (JSON) cannot carry. Second, 2026-10-25 (epic 07 story 4): ' +
-        'src/app/export/native.ts hands the exported PNG to Rust to write, and asks for the Save dialog.',
-      from: { path: '^src/', pathNot: '^src/app/(scene/textures|export/native)\\.ts$' },
+        'src/app/export/native.ts hands the exported PNG to Rust to write, and asks for the Save dialog. ' +
+        'Third, 2026-12-24 (epic 32 story 5): src/app/booklet/native.ts reads a page as Rust lays ' +
+        'it out, which the POM rows do not carry, and re-ticks the View menu modes.',
+      from: { path: '^src/', pathNot: '^src/app/(scene/textures|export/native|booklet/native)\\.ts$' },
       to: { path: '@tauri-apps/api' },
     },
   ],

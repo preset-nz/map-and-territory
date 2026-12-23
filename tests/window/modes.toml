@@ -1,0 +1,42 @@
+# Window tests for Booklet mode (epic 32 story 5): the menu side. What the page draws is
+# covered by Vitest and by `preview.rs`, which holds it against the PDF.
+
+name = "Booklet mode"
+
+[[test]]
+name = "a collection has Map mode alone"
+covers = "epic 32 story 5"
+steps = [
+  { expect = "View > Map", enabled = true, checked = true },
+  { expect = "View > Booklet", enabled = false, checked = false },
+]
+
+[[test]]
+name = "switching modes leaves Undo alone"
+covers = "epic 32 story 5"
+steps = [
+  { open = "fixtures/booklet.campaign" },
+  { window_title = "booklet.campaign" },
+  { expect = "View > Booklet", enabled = true },
+  { menu = "View > Booklet" },
+  { expect = "View > Booklet", checked = true },
+  { expect = "View > Map", checked = false },
+  # choosing the ticked mode again leaves it ticked
+  { menu = "View > Booklet" },
+  { expect = "View > Booklet", checked = true },
+  # nothing is painted on a printed page
+  { expect = "Tool > Paint", enabled = false },
+  { expect = "View > Fit in Window", enabled = false },
+  { expect = "Edit > #1", title = "Undo", enabled = false },
+  { window_title = "booklet.campaign" },
+  { menu = "View > Map" },
+  { expect = "View > Map", checked = true },
+  { expect = "Tool > Paint", enabled = true },
+  { expect = "Edit > #1", title = "Undo", enabled = false },
+  # an edit made before the switch is still the one Undo takes back after it
+  { menu = "Map > Add Pages" },
+  { expect = "Edit > #1", title = "Undo Add Pages" },
+  { menu = "View > Booklet" },
+  { menu = "View > Map" },
+  { expect = "Edit > #1", title = "Undo Add Pages" },
+]

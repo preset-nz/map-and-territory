@@ -142,7 +142,7 @@ fn sheets_of(
 
 /// The masks of the keys' icons, by path as written, and the paths that couldn't be used:
 /// missing, refused, or relative in a campaign with no file. Each file is read once.
-fn load_icons(wanted: Vec<(String, Option<PathBuf>)>) -> (Icons, Vec<String>) {
+pub(crate) fn load_icons(wanted: Vec<(String, Option<PathBuf>)>) -> (Icons, Vec<String>) {
     let mut read = HashMap::new();
     let mut icons = Icons::new();
     let mut unused = BTreeSet::new();

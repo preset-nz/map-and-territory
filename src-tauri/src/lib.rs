@@ -8,6 +8,7 @@ mod examples;
 mod export;
 mod menu;
 mod pdf;
+mod preview;
 
 use preset_app_kit::Document as _;
 use tauri::Manager;
@@ -84,6 +85,7 @@ pub fn run() {
             export::export_write_pdf,
             export::export_write_booklet,
             export::export_sheet,
+            preview::booklet_page,
             examples::examples_job,
             examples::examples_write,
             examples::examples_done,
