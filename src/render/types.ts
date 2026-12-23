@@ -7,8 +7,9 @@ export interface Camera {
 }
 
 export interface PaperSpec {
-  /** The paper in paper px, from the projection (Rust's `print::paper_size`). */
-  size: { w: number; h: number };
+  /** The paper in paper px, from the projection (Rust's `print::paper_size`), with its trim on
+   * the shapes made to be trimmed (`print::paper_trim`). */
+  size: { w: number; h: number; trim?: number };
   color: string;
 }
 
