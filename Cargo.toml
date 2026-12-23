@@ -5,3 +5,7 @@
 resolver = "2"
 members = ["crates/map-and-territory-model", "crates/map-and-territory-hatch", "src-tauri"]
 
+
+# The coast's field runs once per painted stroke; unoptimised it makes `just run` slow.
+[profile.dev.package.map-and-territory-model]
+opt-level = 3

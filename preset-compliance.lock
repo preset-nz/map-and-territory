@@ -10,7 +10,7 @@ sha256 = "60ec2b8ddd8bb33caa6b7b10ae2e3beb2dfd535c5b4b58edbb7e533d42541f36"
 
 [[inputs]]
 path = "Cargo.toml"
-sha256 = "130adf517a308a148949acf0ac560cff0e91548ad0a8d6ca88d713edcfa8740d"
+sha256 = "6fc4091d1cc78523bf9457e039ba202e29e8ece8499c18e9daedad05adc5973a"
 
 [[inputs]]
 path = "crates/map-and-territory-hatch/Cargo.toml"
