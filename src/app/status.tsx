@@ -1,5 +1,6 @@
 import { useMirror, useNode } from '@preset.nz/pom';
 import { StatusItem, StatusSpacer } from '@preset.nz/ux-kit';
+import { kindTitle } from './kinds';
 import { notice } from './notice';
 import { mapPaletteName } from './scene/frame';
 import { displayName } from './scene/tree';
@@ -28,7 +29,11 @@ export function StatusContent() {
   const message = notice.use();
   const palette = mapId ? (mapPaletteName(mirror, mapId) ?? 'Default') : null;
   const what =
-    selected.kind === 'campaign' ? 'Campaign' : selectedRow ? displayName(selectedRow) : null;
+    selected.kind === 'campaign'
+      ? kindTitle(mirror.schema, 'campaign')
+      : selectedRow
+        ? displayName(selectedRow, mirror.schema)
+        : null;
   return (
     <>
       <StatusItem label="Tool">{TOOL_NAMES[tool]}</StatusItem>

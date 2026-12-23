@@ -3,7 +3,15 @@
 // gets its panel from its declaration; the bridge in `@preset.nz/pom` (design pom.md, "The
 // facets bridge") replaces this when it is built. Values with a shape (paths, voxels, terrain
 // lists) have no field and are left to their tools.
-import type { DisabledWhenAny, FieldDef, FileFilter, PropertySchema } from '@preset.nz/facets';
+import type { DisabledWhenAny, FieldDef, PropertySchema } from '@preset.nz/facets';
+import {
+  FILE_REFS,
+  LAYER_REFS,
+  PLACEHOLDERS,
+  SETTING_REFS,
+  STRIP_VALUES,
+  VALUE_COMMANDS,
+} from '../kinds';
 import { cssColour } from '../scene/colour';
 
 export interface ValueInfo {
@@ -30,80 +38,6 @@ export const labelOf = (v: ValueInfo | undefined, key: string): string => v?.lab
 
 const title = (choice: string): string =>
   choice.replace(/(^|[-: ])(\w)/g, (_, a, c) => a + c.toUpperCase());
-
-/**
- * A reference to a file, drawn as facets' `file` field (a path as written). The registry's
- * schema lists a type's references by key only, so what a field needs lives here, keyed
- * `type.key`. `command` is what a change runs; `null` clears the reference. A reference not
- * listed has no field.
- */
-interface FileRef {
-  command: string;
-  recentKey: string;
-  filters: FileFilter[];
-  title: string;
-  /** The value the field sits after; at the end when absent or not on the kind. */
-  after?: string;
-  /** The field's label, as a reference has no words of its own (triage 5); else the key in words. */
-  label?: string;
-}
-
-const FILE_REFS: Record<string, FileRef> = {
-  'freeform.texture': {
-    command: 'freeform.set-texture',
-    recentKey: 'texture',
-    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
-    title: 'Choose a Texture',
-    after: 'renderMode',
-  },
-  'image.file': {
-    command: 'image.set-file',
-    recentKey: 'image',
-    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
-    title: 'Choose an Image',
-    after: 'blend',
-    label: 'Image',
-  },
-  'paper.texture': {
-    command: 'paper.set-texture',
-    recentKey: 'texture',
-    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
-    title: 'Choose a Paper Texture',
-    after: 'color',
-  },
-};
-
-/**
- * A reference to a setting (a theme node), drawn as a `select` named by the setting. The names
- * come from the model's `palette.catalogue`, passed to `schemaFor`; only the words live here.
- * Keyed `type.key`.
- */
-const SETTING_REFS: Record<string, { help: string; after: string; follows: boolean }> = {
-  'campaign.palette': {
-    help: 'The setting every map follows unless it picks its own.',
-    after: 'description',
-    follows: false,
-  },
-  'map.palette': {
-    help: 'The setting this map draws with: its terrains and colours.',
-    after: 'description',
-    follows: true,
-  },
-};
-
-/**
- * A reference to another layer on the same map (epic 35 story 10), drawn as a `select` of the
- * map's layers of one type by name. `command` is what a pick runs, with `{ at, source: <path> }`.
- * Keyed `type.key`; it leads the panel.
- */
-const LAYER_REFS: Record<string, { command: string; label: string; help: string; of: string[] }> = {
-  'hatch.source': {
-    command: 'hatch.link',
-    label: 'Source',
-    help: 'The Freeform or Hex Noise layer this one hatches. Picking another re-links it, and drops the hexes a disconnected layer holds of its own. A Hex Noise layer in paint mode hatches its terrain; in shape mode it shades, darker hexes denser.',
-    of: ['freeform', 'hex-noise'],
-  },
-};
 
 /** The select's value for a layer that has no source: shown only while that is so. */
 export const NONE = '__none__';
@@ -191,42 +125,10 @@ export function fileRefCommand(type: string, key: string): string | undefined {
   return FILE_REFS[`${type}.${key}`]?.command;
 }
 
-/**
- * What an empty override field says will print (map furniture §4), keyed `type.key`. facets'
- * placeholder is a fixed string on the schema, which is built once per kind, so it names the
- * source rather than showing the map's name itself.
- */
-const PLACEHOLDERS: Record<string, string> = {
-  'title.title': "The map's name",
-  'compass.labelN': 'N',
-  'compass.labelE': 'E',
-  'compass.labelS': 'S',
-  'compass.labelW': 'W',
-};
-
-/**
- * Values whose change runs a command of the model's rather than `value.set`, keyed `type.key`.
- * The command takes `{ at, <key>: value }`: a compass's style resets its labels in the same
- * step (epic 24).
- */
-const VALUE_COMMANDS: Record<string, string> = {
-  'compass.style': 'compass.set-style',
-  // making a booklet makes its pages in the same step (epic 32); Double-sided changes the
-  // step, so it pads the pages too (the campaign's check refuses a plain value.set that breaks it)
-  'campaign.booklet': 'booklet.set',
-  'campaign.doubleSided': 'booklet.set',
-};
-
 /** The command a change to a value runs, when it isn't a plain `value.set`. */
 export function valueCommand(type: string, key: string): string | undefined {
   return VALUE_COMMANDS[`${type}.${key}`];
 }
-
-/**
- * Values with no field in the panel because the setting strip sets them, keyed `type.key`: a
- * hex noise layer's terrain is picked from the setting's swatches, not typed.
- */
-const STRIP_VALUES = new Set(['hex-noise.terrain']);
 
 /** A compass's words for E, S and W: only a cardinal set on a style that points four ways. */
 const COMPASS_SIDE_WORDS = new Set(['labelE', 'labelS', 'labelW']);

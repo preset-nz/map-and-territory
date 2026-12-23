@@ -3,7 +3,8 @@
 //!
 //! `FIXTURES=<name>[,<name>…]` writes those fixtures instead of checking them, and
 //! `FIXTURES=all` writes every one: `just fixtures every-layout`, or `just fixtures` for all.
-//! The names are the files' stems: `one-of-everything`, `every-layout`, `booklet`, `map-shapes`, `orlo`, `sallow-fen`.
+//! The names are the files' stems: `one-of-everything`, `every-layout`, `booklet`, `map-shapes`, `orlo`, `sallow-fen`;
+//! and `schema`, the model's schema for the webview's tests (`schema.rs`).
 
 // Each test file takes what it uses.
 #![allow(dead_code)]
@@ -18,7 +19,7 @@ pub fn fixture(name: &str) -> PathBuf {
 }
 
 /// Whether `FIXTURES` asks for `name` to be written.
-fn wanted(name: &str) -> bool {
+pub fn wanted(name: &str) -> bool {
     std::env::var("FIXTURES")
         .is_ok_and(|v| v.split(',').any(|n| n.trim() == name || n.trim() == "all"))
 }

@@ -14,6 +14,7 @@ import {
 import { type KeyboardEvent, useState, useSyncExternalStore } from 'react';
 import { useRun } from '../document';
 import { type Selected, selection } from '../selection';
+import { useDelete } from './commands';
 import { CAMPAIGN_PATH } from './frame';
 import { useMapIds } from './maps';
 import {
@@ -138,7 +139,7 @@ function PageItem({
                 const r = mirror.node(m) as TreeRow | undefined;
                 return r ? (
                   <ContextMenuItem key={m} onClick={() => setMap(r.path)}>
-                    {displayName(r)}
+                    {displayName(r, mirror.schema)}
                   </ContextMenuItem>
                 ) : null;
               })}
@@ -322,9 +323,10 @@ function LayerItem({
   depth?: number;
 }) {
   const row = useNode(id);
+  const mirror = useMirror();
   const source = useNode(row?.type === 'hatch' ? (row.refs?.source?.node ?? null) : null);
   if (!row) return null;
-  const link = hatchLink(row, source);
+  const link = hatchLink(row, source, mirror.schema);
   return (
     <>
       <Item
@@ -436,9 +438,11 @@ function Item({
   tabbable = true,
 }: ItemProps) {
   const run = useRun();
+  const remove = useDelete();
+  const mirror = useMirror();
   const actions = actionsFor(row);
   const [renaming, setRenaming] = useState(false);
-  const name = displayName(row);
+  const name = displayName(row, mirror.schema);
 
   const commit = (value: string) => {
     setRenaming(false);
@@ -543,10 +547,7 @@ function Item({
         >
           Duplicate
         </ContextMenuItem>
-        <ContextMenuItem
-          disabled={!actions.delete}
-          onClick={() => run('edit.delete', { at: row.path })}
-        >
+        <ContextMenuItem disabled={!actions.delete} onClick={() => row.path && remove(row.path)}>
           Delete
         </ContextMenuItem>
         {menu && <ContextMenuSeparator />}

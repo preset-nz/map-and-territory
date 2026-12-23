@@ -1,0 +1,2272 @@
+{
+  "categories": [
+    {
+      "name": "presets",
+      "origin": "loaded"
+    },
+    {
+      "name": "campaign",
+      "origin": "loaded"
+    },
+    {
+      "name": "maps",
+      "origin": "loaded"
+    },
+    {
+      "name": "pages",
+      "origin": "loaded"
+    },
+    {
+      "name": "themes",
+      "origin": "loaded"
+    }
+  ],
+  "types": [
+    {
+      "categories": [
+        "campaign"
+      ],
+      "category": "document",
+      "group": "document",
+      "label": "Campaign",
+      "name": "campaign",
+      "refs": [
+        "palette"
+      ],
+      "summary": "The whole document: its maps, its settings and the notes that go with them.",
+      "values": [
+        {
+          "default": "",
+          "description": "What you call the campaign.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": "",
+          "description": "Notes about the campaign, such as its setting or premise.",
+          "key": "description",
+          "kind": "text",
+          "label": "Description"
+        },
+        {
+          "choice_labels": {
+            "a4": "A4",
+            "a5": "A5"
+          },
+          "choices": [
+            "a5",
+            "a4"
+          ],
+          "default": "a5",
+          "description": "The paper every map in the campaign is exported onto. A4 is A5 enlarged, so the map looks the same.",
+          "key": "pageSize",
+          "kind": "choice",
+          "label": "Page size"
+        },
+        {
+          "choice_labels": {
+            "landscape": "Landscape",
+            "portrait": "Portrait"
+          },
+          "choices": [
+            "portrait",
+            "landscape"
+          ],
+          "default": "portrait",
+          "description": "Whether the page is taller than it is wide, or wider than it is tall.",
+          "key": "pageOrientation",
+          "kind": "choice",
+          "label": "Page orientation"
+        },
+        {
+          "default": 10.0,
+          "description": "The plain white border around everything on a printed page.",
+          "key": "pageMargin",
+          "kind": "float",
+          "label": "Page margin",
+          "range": [
+            0.0,
+            40.0
+          ],
+          "unit": "mm"
+        },
+        {
+          "choice_labels": {
+            "none": "None, a collection of maps",
+            "spine": "Spine booklet",
+            "stapled": "Stapled pages"
+          },
+          "choices": [
+            "none",
+            "spine",
+            "stapled"
+          ],
+          "default": "none",
+          "description": "A loose collection of maps, each printed on its own pages, or a booklet of pages: cover, pages, back.",
+          "key": "booklet",
+          "kind": "choice",
+          "label": "Booklet"
+        },
+        {
+          "default": true,
+          "description": "Stapled pages printed on both sides, so pages are added in twos.",
+          "key": "doubleSided",
+          "kind": "bool",
+          "label": "Double-sided"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "group": "internal",
+      "label": "Chunk",
+      "name": "chunk",
+      "summary": "A 16 by 16 block of a freeform or disconnected hatch layer's hexes; kept in the file, never added by hand.",
+      "values": [
+        {
+          "default": {
+            "cells": "0*256",
+            "palette": []
+          },
+          "description": "The block's hexes as a palette of terrains and a run-length string of which slot holds which.",
+          "key": "voxels",
+          "kind": "shaped",
+          "label": "Voxels",
+          "shape": {
+            "record": [
+              [
+                "palette",
+                {
+                  "list": {
+                    "record": [
+                      [
+                        "terrainId",
+                        "text"
+                      ],
+                      [
+                        "color",
+                        {
+                          "optional": "colour"
+                        }
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                "cells",
+                "text"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "furniture",
+      "group": "furniture",
+      "label": "Compass",
+      "name": "compass",
+      "summary": "A compass that shows where north is, printed over the grid.",
+      "values": [
+        {
+          "default": "Compass",
+          "description": "What it is called in the scene list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "choice_labels": {
+            "arrow": "Arrow",
+            "cross": "Cross",
+            "mark": "Mark",
+            "rose": "Rose"
+          },
+          "choices": [
+            "mark",
+            "arrow",
+            "cross",
+            "rose"
+          ],
+          "default": "mark",
+          "description": "How the compass is drawn: a plain cross with a crossbar, a split arrow, four split points, or a rose of four long and four short points in a ring. Changing it also sets Labels to the style's own.",
+          "key": "style",
+          "kind": "choice",
+          "label": "Style"
+        },
+        {
+          "choice_labels": {
+            "cardinal": "N, E, S, W",
+            "none": "None",
+            "north-only": "North only"
+          },
+          "choices": [
+            "cardinal",
+            "north-only",
+            "none"
+          ],
+          "default": "north-only",
+          "description": "Which directions are named: all four, north only, or none. Mark and Arrow point one way, so they only ever name north.",
+          "key": "labels",
+          "kind": "choice",
+          "label": "Labels"
+        },
+        {
+          "default": "",
+          "description": "A word to print for north instead of N. Blank prints N.",
+          "key": "labelN",
+          "kind": "text",
+          "label": "North word"
+        },
+        {
+          "default": "",
+          "description": "A word to print for east instead of E. Blank prints E.",
+          "key": "labelE",
+          "kind": "text",
+          "label": "East word"
+        },
+        {
+          "default": "",
+          "description": "A word to print for south instead of S. Blank prints S.",
+          "key": "labelS",
+          "kind": "text",
+          "label": "South word"
+        },
+        {
+          "default": "",
+          "description": "A word to print for west instead of W. Blank prints W.",
+          "key": "labelW",
+          "kind": "text",
+          "label": "West word"
+        },
+        {
+          "default": 0.0,
+          "description": "Where north points, turned clockwise from straight up. The labels stay upright.",
+          "key": "north",
+          "kind": "float",
+          "label": "North",
+          "range": [
+            -180.0,
+            180.0
+          ],
+          "unit": "°"
+        },
+        {
+          "default": 160.0,
+          "description": "How wide the compass is: the disc behind it, edge to edge.",
+          "key": "size",
+          "kind": "float",
+          "label": "Size",
+          "range": [
+            16.0,
+            400.0
+          ],
+          "unit": "px"
+        },
+        {
+          "default": 0.75,
+          "description": "How far the points reach within the disc: 1 reaches its edge, more runs past it. The labels sit just outside the points.",
+          "key": "points",
+          "kind": "float",
+          "label": "Points",
+          "range": [
+            0.2,
+            1.2
+          ]
+        },
+        {
+          "choice_labels": {
+            "bottom-centre": "Bottom centre",
+            "bottom-left": "Bottom left",
+            "bottom-right": "Bottom right",
+            "top-centre": "Top centre",
+            "top-left": "Top left",
+            "top-right": "Top right"
+          },
+          "choices": [
+            "top-left",
+            "top-centre",
+            "top-right",
+            "bottom-left",
+            "bottom-centre",
+            "bottom-right"
+          ],
+          "default": "top-right",
+          "description": "Which corner or edge of the paper the compass sits at.",
+          "key": "anchor",
+          "kind": "choice",
+          "label": "Anchor"
+        },
+        {
+          "default": 24.0,
+          "description": "How far the compass sits in from the paper's edges.",
+          "key": "inset",
+          "kind": "float",
+          "label": "Inset",
+          "range": [
+            0.0,
+            200.0
+          ],
+          "unit": "px"
+        },
+        {
+          "default": true,
+          "description": "A plain disc in the paper's colour behind the compass, so busy terrain doesn't show through it.",
+          "key": "backing",
+          "kind": "bool",
+          "label": "Backing"
+        },
+        {
+          "default": true,
+          "description": "A line round the disc, drawn in the compass's hand.",
+          "key": "ring",
+          "kind": "bool",
+          "label": "Ring"
+        },
+        {
+          "choice_labels": {
+            "blackletter": "Blackletter",
+            "condensed": "Condensed",
+            "map": "Map",
+            "marker": "Marker",
+            "serif": "Serif"
+          },
+          "choices": [
+            "map",
+            "condensed",
+            "serif",
+            "blackletter",
+            "marker"
+          ],
+          "default": "map",
+          "description": "The lettering of the labels. Map follows the map's face.",
+          "key": "face",
+          "kind": "choice",
+          "label": "Face"
+        },
+        {
+          "choice_labels": {
+            "clean": "Clean",
+            "drawn": "Drawn",
+            "map": "Map",
+            "scratched": "Scratched"
+          },
+          "choices": [
+            "map",
+            "clean",
+            "drawn",
+            "scratched"
+          ],
+          "default": "map",
+          "description": "How the compass is drawn and its labels lean. Map follows the map's hand.",
+          "key": "hand",
+          "kind": "choice",
+          "label": "Hand"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "painting",
+      "group": "layer",
+      "label": "Freeform",
+      "name": "freeform",
+      "refs": [
+        "texture"
+      ],
+      "summary": "Hexes you paint by hand, each filled with a terrain from the setting.",
+      "values": [
+        {
+          "default": "Freeform",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "choice_labels": {
+            "paint": "Paint",
+            "texture-fill": "Texture fill"
+          },
+          "choices": [
+            "paint",
+            "texture-fill"
+          ],
+          "default": "paint",
+          "description": "Paint fills each painted hex with its terrain colour; texture fill shows an image through the painted hexes.",
+          "key": "renderMode",
+          "kind": "choice",
+          "label": "Render mode"
+        },
+        {
+          "default": false,
+          "description": "Show the image everywhere except the painted hexes.",
+          "key": "textureFillInvert",
+          "kind": "bool",
+          "label": "Invert fill"
+        },
+        {
+          "default": 0.0,
+          "description": "Slides the image sideways.",
+          "key": "textureOffsetX",
+          "kind": "float",
+          "label": "Texture offset X",
+          "range": [
+            -1000.0,
+            1000.0
+          ]
+        },
+        {
+          "default": 0.0,
+          "description": "Slides the image up or down.",
+          "key": "textureOffsetY",
+          "kind": "float",
+          "label": "Texture offset Y",
+          "range": [
+            -1000.0,
+            1000.0
+          ]
+        },
+        {
+          "default": 1.0,
+          "description": "How large the image is drawn; 1 is its fitted size.",
+          "key": "textureScale",
+          "kind": "float",
+          "label": "Texture scale",
+          "range": [
+            0.05,
+            8.0
+          ]
+        },
+        {
+          "default": 0.0,
+          "description": "Turns the image about the middle of the map.",
+          "key": "textureRotation",
+          "kind": "float",
+          "label": "Texture rotation",
+          "range": [
+            -180.0,
+            180.0
+          ],
+          "unit": "°"
+        },
+        {
+          "choice_labels": {
+            "fit": "Fit",
+            "repeat": "Repeat",
+            "stretch": "Stretch"
+          },
+          "choices": [
+            "stretch",
+            "fit",
+            "repeat"
+          ],
+          "default": "stretch",
+          "description": "Stretch fills the map, fit keeps the image's proportions, repeat tiles it.",
+          "key": "textureTiling",
+          "kind": "choice",
+          "label": "Texture tiling"
+        },
+        {
+          "choice_labels": {
+            "multiply": "Multiply",
+            "normal": "Image only",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "overlay",
+            "screen",
+            "multiply"
+          ],
+          "default": "normal",
+          "description": "How the image mixes with the painted hexes' terrain colours: image only, or the colours with the image's grain. Not used with Invert fill, where nothing painted is under the image.",
+          "key": "textureOverlayMode",
+          "kind": "choice",
+          "label": "Mix with terrain"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "painting",
+      "group": "layer",
+      "label": "Hatch",
+      "name": "hatch",
+      "refs": [
+        "source"
+      ],
+      "summary": "Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or crosses by terrain.",
+      "values": [
+        {
+          "default": "Hatch",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "choice_labels": {
+            "grid": "Grid ink",
+            "hex": "Hex colour"
+          },
+          "choices": [
+            "hex",
+            "grid"
+          ],
+          "default": "hex",
+          "description": "What colour the marks are: each hex's own colour, moved by Ink shade, or the grid's ink, as the title and compass print in.",
+          "key": "ink",
+          "kind": "choice",
+          "label": "Ink"
+        },
+        {
+          "default": -0.2,
+          "description": "How far the ink moves from the hex colour: negative is darker, positive lighter. Applies when Ink is Hex colour.",
+          "key": "inkShade",
+          "kind": "float",
+          "label": "Ink shade",
+          "range": [
+            -0.5,
+            0.5
+          ]
+        },
+        {
+          "default": 1.0,
+          "description": "How close the marks sit; 1 is the terrain's own spacing, 2 is twice as many.",
+          "key": "density",
+          "kind": "float",
+          "label": "Density",
+          "range": [
+            0.25,
+            4.0
+          ]
+        },
+        {
+          "default": 0.5,
+          "description": "How much each line, cross or dot differs in shade from the next, as if inked one by one: 0 is every mark the same.",
+          "key": "variation",
+          "kind": "float",
+          "label": "Variation",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "default": [],
+          "description": "Hexes the Erase tool took out of the hatching; Paint puts them back. Empty hatches every painted hex.",
+          "key": "excluded",
+          "kind": "shaped",
+          "label": "Hexes taken out",
+          "shape": {
+            "list": {
+              "record": [
+                [
+                  "q",
+                  "int"
+                ],
+                [
+                  "r",
+                  "int"
+                ]
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "generator",
+      "group": "layer",
+      "label": "Hex Noise",
+      "name": "hex-noise",
+      "summary": "Fills hexes from smooth noise, as greys to shape a landmass or as terrain colour.",
+      "values": [
+        {
+          "default": "Hex Noise",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "default": "seed",
+          "description": "The text the noise grows from; the same seed always gives the same pattern.",
+          "key": "seed",
+          "kind": "text",
+          "label": "Seed"
+        },
+        {
+          "default": 0.15,
+          "description": "How fast the noise changes from hex to hex; higher gives smaller, busier patches.",
+          "key": "frequency",
+          "kind": "float",
+          "label": "Frequency",
+          "range": [
+            0.01,
+            5.0
+          ]
+        },
+        {
+          "default": 0.0,
+          "description": "Slides the noise sideways without changing its shape.",
+          "key": "offsetX",
+          "kind": "float",
+          "label": "Offset X",
+          "range": [
+            -1000.0,
+            1000.0
+          ]
+        },
+        {
+          "default": 0.0,
+          "description": "Slides the noise up or down without changing its shape.",
+          "key": "offsetY",
+          "kind": "float",
+          "label": "Offset Y",
+          "range": [
+            -1000.0,
+            1000.0
+          ]
+        },
+        {
+          "default": 1.0,
+          "description": "How bright the grey is in shape mode; 0 is black.",
+          "key": "intensity",
+          "kind": "float",
+          "label": "Intensity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "default": 1.0,
+          "description": "Bends the noise towards its low or high end; 1 leaves it as it is.",
+          "key": "gamma",
+          "kind": "float",
+          "label": "Gamma",
+          "range": [
+            0.1,
+            5.0
+          ]
+        },
+        {
+          "default": 0.0,
+          "description": "Hexes whose noise is below this are left empty.",
+          "key": "min",
+          "kind": "float",
+          "label": "Minimum",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "default": 1.0,
+          "description": "Hexes whose noise is above this are left empty.",
+          "key": "max",
+          "kind": "float",
+          "label": "Maximum",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "paint": "Paint",
+            "shape": "Shape"
+          },
+          "choices": [
+            "shape",
+            "paint"
+          ],
+          "default": "shape",
+          "description": "Shape fills hexes with grey for use as a mask; paint fills them with terrain colour.",
+          "key": "mode",
+          "kind": "choice",
+          "label": "Mode"
+        },
+        {
+          "default": "",
+          "description": "The setting's terrain painted in paint mode; empty paints its first.",
+          "key": "terrain",
+          "kind": "text",
+          "label": "Terrain"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "grid",
+      "group": "layer",
+      "label": "Hex Grid",
+      "name": "hexgrid",
+      "summary": "The hex grid drawn over the map, and the grid every other layer is laid out on.",
+      "values": [
+        {
+          "default": "Hex Grid",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the grid lines are drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the grid shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the grid mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "default": 24.0,
+          "description": "The radius of one hex, from its centre to a corner.",
+          "key": "size",
+          "kind": "float",
+          "label": "Hex size",
+          "range": [
+            8.0,
+            120.0
+          ],
+          "soft_max": true,
+          "unit": "px"
+        },
+        {
+          "choice_labels": {
+            "flat": "Flat-top",
+            "pointy": "Pointy-top"
+          },
+          "choices": [
+            "pointy",
+            "flat"
+          ],
+          "default": "pointy",
+          "description": "Which way the hexes sit: a corner up, or a flat edge up.",
+          "key": "orientation",
+          "kind": "choice",
+          "label": "Orientation"
+        },
+        {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The colour of the grid lines when the setting's isn't used.",
+          "key": "color",
+          "kind": "colour",
+          "label": "Line colour"
+        },
+        {
+          "default": true,
+          "description": "Draw the lines in the setting's grid line colour instead of the colour above.",
+          "key": "usePaletteColor",
+          "kind": "bool",
+          "label": "Setting colour"
+        },
+        {
+          "default": 1.0,
+          "description": "How solid the grid lines are, on top of the layer's opacity.",
+          "key": "alpha",
+          "kind": "float",
+          "label": "Line strength",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "default": 1.0,
+          "description": "How thick the grid lines are.",
+          "key": "lineWidth",
+          "kind": "float",
+          "label": "Line width",
+          "range": [
+            1.0,
+            8.0
+          ],
+          "soft_max": true,
+          "unit": "px"
+        },
+        {
+          "default": false,
+          "description": "Always the thinnest line the output can draw: one screen pixel at any zoom, one pixel of the 300 dpi export on paper. Line width and width noise don't apply.",
+          "key": "hairline",
+          "kind": "bool",
+          "label": "Hairline"
+        },
+        {
+          "choice_labels": {
+            "dash-dot": "Dash-dot",
+            "dashed": "Dashed",
+            "dotted": "Dotted",
+            "solid": "Solid"
+          },
+          "choices": [
+            "solid",
+            "dashed",
+            "dotted",
+            "dash-dot"
+          ],
+          "default": "solid",
+          "description": "Whether the grid lines are unbroken, dashed, dotted, or dashes and dots in turn.",
+          "key": "lineStyle",
+          "kind": "choice",
+          "label": "Line style"
+        },
+        {
+          "default": 4.0,
+          "description": "How long each dash is, in line widths. Each edge stretches the pattern slightly so it fits whole repeats.",
+          "key": "dashLength",
+          "kind": "float",
+          "label": "Dash length",
+          "range": [
+            1.0,
+            20.0
+          ],
+          "soft_max": true
+        },
+        {
+          "default": 2.0,
+          "description": "The empty space between dashes and dots, in line widths.",
+          "key": "gapLength",
+          "kind": "float",
+          "label": "Gap length",
+          "range": [
+            0.5,
+            20.0
+          ],
+          "soft_max": true
+        },
+        {
+          "default": "grid",
+          "description": "The text the grid's misregistration and corner jitter grow from; the same seed always gives the same grid.",
+          "key": "seed",
+          "kind": "text",
+          "label": "Seed"
+        },
+        {
+          "default": 0.0,
+          "description": "How far the whole grid sits off the paper, as if printed out of register. The seed picks the direction.",
+          "key": "misregistration",
+          "kind": "float",
+          "label": "Misregistration",
+          "range": [
+            0.0,
+            12.0
+          ],
+          "soft_max": true,
+          "unit": "px"
+        },
+        {
+          "default": 0.0,
+          "description": "How far each corner of the grid wanders from its place, up to this distance. The lines stay joined but go irregular.",
+          "key": "cornerJitter",
+          "kind": "float",
+          "label": "Corner jitter",
+          "range": [
+            0.0,
+            8.0
+          ],
+          "soft_max": true,
+          "unit": "px"
+        },
+        {
+          "default": 0.0,
+          "description": "How much the line swells and thins along its length, like a pen with uneven pressure. At 1 it goes from almost nothing to double its width. Solid lines only.",
+          "key": "widthNoise",
+          "kind": "float",
+          "label": "Width noise",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "default": 24.0,
+          "description": "The length of one swell along the line. Solid lines only.",
+          "key": "noiseScale",
+          "kind": "float",
+          "label": "Noise scale",
+          "range": [
+            2.0,
+            200.0
+          ],
+          "soft_max": true,
+          "unit": "px"
+        },
+        {
+          "default": true,
+          "description": "Make the lines that meet at a corner the same width there, so they join cleanly. Off, each line has its own swells and widths jump at corners. Solid lines only.",
+          "key": "joinCorners",
+          "kind": "bool",
+          "label": "Join at corners"
+        },
+        {
+          "default": 0.0,
+          "description": "How uneven the ink is: patches where the line is stronger and weaker, with a fine grain over them, like a print with uneven ink. It never goes lighter than the line's colour at full strength, and some ink always remains.",
+          "key": "inkNoise",
+          "kind": "float",
+          "label": "Ink noise",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "default": 40.0,
+          "description": "The size of one patch of stronger or weaker ink.",
+          "key": "inkScale",
+          "kind": "float",
+          "label": "Ink scale",
+          "range": [
+            4.0,
+            400.0
+          ],
+          "soft_max": true,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "painting",
+      "group": "layer",
+      "label": "Image",
+      "name": "image",
+      "refs": [
+        "file"
+      ],
+      "summary": "A picture from a file laid over the map, for stains, paper grain or a scanned drawing.",
+      "values": [
+        {
+          "default": "Image",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "choice_labels": {
+            "contain": "Fit",
+            "cover": "Cover",
+            "repeat": "Repeat"
+          },
+          "choices": [
+            "cover",
+            "contain",
+            "repeat"
+          ],
+          "default": "cover",
+          "description": "Cover fills the paper and crops the edges, fit shows the whole picture, repeat tiles it.",
+          "key": "fit",
+          "kind": "choice",
+          "label": "Fit"
+        },
+        {
+          "default": 1.0,
+          "description": "How large the picture is drawn; 1 is its fitted size.",
+          "key": "scale",
+          "kind": "float",
+          "label": "Scale",
+          "range": [
+            0.05,
+            8.0
+          ]
+        },
+        {
+          "default": 0.0,
+          "description": "Slides the picture sideways.",
+          "key": "offsetX",
+          "kind": "float",
+          "label": "Offset X",
+          "range": [
+            -1000.0,
+            1000.0
+          ]
+        },
+        {
+          "default": 0.0,
+          "description": "Slides the picture up or down.",
+          "key": "offsetY",
+          "kind": "float",
+          "label": "Offset Y",
+          "range": [
+            -1000.0,
+            1000.0
+          ]
+        },
+        {
+          "default": 0.0,
+          "description": "Turns the picture about the middle of the paper.",
+          "key": "rotation",
+          "kind": "float",
+          "label": "Rotation",
+          "range": [
+            -180.0,
+            180.0
+          ],
+          "unit": "°"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "group": "object",
+      "label": "Location",
+      "name": "location",
+      "summary": "One named place on the map: a hex, its name and what is there.",
+      "values": [
+        {
+          "default": "Location",
+          "description": "Printed beside the marker and in the key.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": "",
+          "description": "A short second line printed under the name: \"ford, deep in spring\".",
+          "key": "note",
+          "kind": "text",
+          "label": "Note"
+        },
+        {
+          "default": "",
+          "description": "Who holds it, what waits there: for the key and for you.",
+          "key": "description",
+          "kind": "text",
+          "label": "Description"
+        },
+        {
+          "choice_labels": {
+            "dungeon": "Dungeon",
+            "lair": "Lair",
+            "landmark": "Landmark",
+            "other": "Other",
+            "ruin": "Ruin",
+            "settlement": "Settlement",
+            "shrine": "Shrine",
+            "stronghold": "Stronghold"
+          },
+          "choices": [
+            "settlement",
+            "stronghold",
+            "dungeon",
+            "ruin",
+            "lair",
+            "shrine",
+            "landmark",
+            "other"
+          ],
+          "default": "landmark",
+          "description": "What kind of place it is.",
+          "key": "category",
+          "kind": "choice",
+          "label": "Category"
+        },
+        {
+          "default": 1.0,
+          "description": "Its marker and name against the layer's size: 2 for a city among villages.",
+          "key": "size",
+          "kind": "float",
+          "label": "Size",
+          "range": [
+            0.5,
+            3.0
+          ]
+        },
+        {
+          "default": [],
+          "description": "Where it is: one hex for a place, several for an area.",
+          "key": "hexes",
+          "kind": "shaped",
+          "label": "Hexes",
+          "shape": {
+            "list": {
+              "record": [
+                [
+                  "q",
+                  "int"
+                ],
+                [
+                  "r",
+                  "int"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "default": false,
+          "description": "A secret for the map's owner: dashed and faint in the window, left out of an export.",
+          "key": "hidden",
+          "kind": "bool",
+          "label": "Hidden"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "markers",
+      "group": "layer",
+      "label": "Locations",
+      "name": "locations",
+      "summary": "Named places on the map, numbered for the key: keeps, wells, fords, lairs.",
+      "values": [
+        {
+          "default": "Locations",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "choice_labels": {
+            "dot": "Dot",
+            "none": "None",
+            "number": "Number"
+          },
+          "choices": [
+            "number",
+            "dot",
+            "none"
+          ],
+          "default": "number",
+          "description": "How each location is marked: its number in a ring, a dot, or nothing but its name.",
+          "key": "marker",
+          "kind": "choice",
+          "label": "Marker"
+        },
+        {
+          "default": true,
+          "description": "Print each location's name beside its marker.",
+          "key": "showLabels",
+          "kind": "bool",
+          "label": "Names"
+        },
+        {
+          "choice_labels": {
+            "glow": "Glow",
+            "label": "Label",
+            "outline": "Outline",
+            "plain": "Plain"
+          },
+          "choices": [
+            "plain",
+            "outline",
+            "glow",
+            "label"
+          ],
+          "default": "plain",
+          "description": "How a name sits on the map: plain ink, outlined in the paper's colour, a soft glow of paper behind it so it reads over dark ground, or on a small paper label.",
+          "key": "labelStyle",
+          "kind": "choice",
+          "label": "Name style"
+        },
+        {
+          "default": 1.0,
+          "description": "How big the markers and names are; 1 fits a hex.",
+          "key": "size",
+          "kind": "float",
+          "label": "Size",
+          "range": [
+            0.5,
+            4.0
+          ]
+        },
+        {
+          "default": true,
+          "description": "Count this layer's locations in the map's numbering. Off, they keep their names but take no number.",
+          "key": "numbered",
+          "kind": "bool",
+          "label": "Numbered"
+        },
+        {
+          "choice_labels": {
+            "blackletter": "Blackletter",
+            "condensed": "Condensed",
+            "map": "Map",
+            "marker": "Marker",
+            "serif": "Serif"
+          },
+          "choices": [
+            "map",
+            "condensed",
+            "serif",
+            "blackletter",
+            "marker"
+          ],
+          "default": "map",
+          "description": "The lettering of the names and numbers. Map follows the map's face.",
+          "key": "face",
+          "kind": "choice",
+          "label": "Face"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "document",
+      "group": "document",
+      "label": "Map",
+      "name": "map",
+      "refs": [
+        "palette"
+      ],
+      "summary": "One hexmap in the campaign: a paper, a hex grid and the layers between them.",
+      "values": [
+        {
+          "default": "",
+          "description": "What you call the map.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": "",
+          "description": "Notes about this map, such as the region it covers.",
+          "key": "description",
+          "kind": "text",
+          "label": "Description"
+        },
+        {
+          "choice_labels": {
+            "map-bottom": "Key on top, map below",
+            "map-full": "Map alone, key on its own pages",
+            "map-top": "Map on top, key below",
+            "map-top-2col": "Map on top, key in two columns",
+            "map-top-3col": "Map on top, key in three columns"
+          },
+          "choices": [
+            "map-top",
+            "map-top-2col",
+            "map-top-3col",
+            "map-bottom",
+            "map-full"
+          ],
+          "default": "map-top",
+          "description": "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages.",
+          "key": "layout",
+          "kind": "choice",
+          "label": "Layout"
+        },
+        {
+          "default": true,
+          "description": "Whether the map is shown.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "choice_labels": {
+            "blackletter": "Blackletter",
+            "condensed": "Condensed",
+            "marker": "Marker",
+            "serif": "Serif"
+          },
+          "choices": [
+            "condensed",
+            "serif",
+            "blackletter",
+            "marker"
+          ],
+          "default": "condensed",
+          "description": "The lettering of every title left on Map: a condensed sans in capitals, an old atlas serif, blackletter, or a marker in capitals.",
+          "key": "face",
+          "kind": "choice",
+          "label": "Face"
+        },
+        {
+          "choice_labels": {
+            "clean": "Clean",
+            "drawn": "Drawn",
+            "scratched": "Scratched"
+          },
+          "choices": [
+            "clean",
+            "drawn",
+            "scratched"
+          ],
+          "default": "clean",
+          "description": "How every title left on Map is drawn: ruled, pen-drawn, or scratched in and gone over twice.",
+          "key": "hand",
+          "kind": "choice",
+          "label": "Hand"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "lines",
+      "group": "layer",
+      "label": "Outline",
+      "name": "outline",
+      "summary": "Lines drawn along hex edges, for coasts, borders and roads.",
+      "values": [
+        {
+          "default": "Outline",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "default": [],
+          "description": "The lines drawn, each a run of hex corners, open or closed.",
+          "key": "paths",
+          "kind": "shaped",
+          "label": "Paths",
+          "shape": {
+            "list": {
+              "record": [
+                [
+                  "corners",
+                  {
+                    "list": {
+                      "record": [
+                        [
+                          "q",
+                          "int"
+                        ],
+                        [
+                          "r",
+                          "int"
+                        ],
+                        [
+                          "corner",
+                          "int"
+                        ]
+                      ]
+                    }
+                  }
+                ],
+                [
+                  "closed",
+                  "bool"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "default": [
+            0.9725490196078431,
+            0.9607843137254902,
+            0.8980392156862745,
+            1.0
+          ],
+          "description": "The colour of every line on the layer.",
+          "key": "strokeColor",
+          "kind": "colour",
+          "label": "Stroke colour"
+        },
+        {
+          "default": 4.0,
+          "description": "How thick the lines are.",
+          "key": "strokeWidth",
+          "kind": "float",
+          "label": "Stroke width",
+          "range": [
+            1.0,
+            12.0
+          ],
+          "unit": "px"
+        },
+        {
+          "choice_labels": {
+            "dashed": "Dashed",
+            "dotted": "Dotted",
+            "solid": "Solid"
+          },
+          "choices": [
+            "solid",
+            "dashed",
+            "dotted"
+          ],
+          "default": "solid",
+          "description": "Whether the lines are unbroken, dashed or dotted.",
+          "key": "strokePattern",
+          "kind": "choice",
+          "label": "Stroke pattern"
+        },
+        {
+          "default": 0.0,
+          "description": "How far the corners wander off the grid, for a hand-drawn line; 0 is exact.",
+          "key": "roughness",
+          "kind": "float",
+          "label": "Roughness",
+          "range": [
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "categories": [
+        "pages"
+      ],
+      "group": "document",
+      "label": "Page",
+      "name": "page",
+      "refs": [
+        "map"
+      ],
+      "summary": "One page of a booklet: the cover, a page between or the back, any of which may show a map.",
+      "values": [
+        {
+          "default": "Page",
+          "description": "What you call the page.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "themes"
+      ],
+      "category": "colour",
+      "group": "theme",
+      "label": "Setting",
+      "name": "palette",
+      "summary": "The world a map is drawn in: its terrains and their colours, for the maps that follow it.",
+      "values": [
+        {
+          "default": "",
+          "description": "What the setting is called.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": "",
+          "description": "A line on the world the setting gives a map.",
+          "key": "description",
+          "kind": "text",
+          "label": "Description"
+        },
+        {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The colour of the hex grid lines when a grid follows the setting.",
+          "key": "gridLine",
+          "kind": "colour",
+          "label": "Grid line"
+        },
+        {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The setting's main colour.",
+          "key": "primary",
+          "kind": "colour",
+          "label": "Primary"
+        },
+        {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The setting's second colour.",
+          "key": "secondary",
+          "kind": "colour",
+          "label": "Secondary"
+        },
+        {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The setting's highlight colour.",
+          "key": "accent",
+          "kind": "colour",
+          "label": "Accent"
+        },
+        {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "description": "The setting's background colour.",
+          "key": "background",
+          "kind": "colour",
+          "label": "Background"
+        },
+        {
+          "default": [],
+          "description": "The terrains painted with this setting: each a name, a base type, traits and a colour.",
+          "key": "terrains",
+          "kind": "shaped",
+          "label": "Terrains",
+          "shape": {
+            "list": {
+              "record": [
+                [
+                  "id",
+                  "text"
+                ],
+                [
+                  "baseType",
+                  {
+                    "choice": [
+                      "water",
+                      "plains",
+                      "forest",
+                      "hills",
+                      "mountains"
+                    ]
+                  }
+                ],
+                [
+                  "traits",
+                  {
+                    "list": {
+                      "choice": [
+                        "vast",
+                        "local",
+                        "sprawling",
+                        "corrupted",
+                        "toxic",
+                        "artificial",
+                        "ruined",
+                        "frozen",
+                        "burning",
+                        "radioactive",
+                        "dense",
+                        "sparse",
+                        "clustered",
+                        "magical",
+                        "haunted",
+                        "unstable"
+                      ]
+                    }
+                  }
+                ],
+                [
+                  "name",
+                  "text"
+                ],
+                [
+                  "colour",
+                  "colour"
+                ],
+                [
+                  "description",
+                  {
+                    "optional": "text"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "background",
+      "group": "layer",
+      "label": "Paper",
+      "name": "paper",
+      "refs": [
+        "texture"
+      ],
+      "summary": "The sheet the map is drawn on: a flat colour at the bottom of every map.",
+      "values": [
+        {
+          "choice_labels": {
+            "16:10": "16:10",
+            "16:9": "16:9",
+            "4:3": "4:3",
+            "square": "Square"
+          },
+          "choices": [
+            "square",
+            "4:3",
+            "16:10",
+            "16:9"
+          ],
+          "default": "16:10",
+          "description": "The shape of the sheet, as width to height.",
+          "key": "aspect",
+          "kind": "choice",
+          "label": "Aspect"
+        },
+        {
+          "choice_labels": {
+            "landscape": "Landscape",
+            "portrait": "Portrait"
+          },
+          "choices": [
+            "landscape",
+            "portrait"
+          ],
+          "default": "landscape",
+          "description": "Lying down, wider than tall, or standing up, taller than wide. A square has none.",
+          "key": "orientation",
+          "kind": "choice",
+          "label": "Orientation"
+        },
+        {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "description": "The colour of the paper.",
+          "key": "color",
+          "kind": "colour",
+          "label": "Colour"
+        },
+        {
+          "choice_labels": {
+            "multiply": "Multiply",
+            "normal": "Image only"
+          },
+          "choices": [
+            "normal",
+            "multiply"
+          ],
+          "default": "multiply",
+          "description": "How the image mixes with the paper colour: image only, or multiplied over the colour so the paper shows through its light parts.",
+          "key": "textureBlend",
+          "kind": "choice",
+          "label": "Mix with paper"
+        },
+        {
+          "choice_labels": {
+            "contain": "Fit",
+            "cover": "Cover",
+            "repeat": "Repeat"
+          },
+          "choices": [
+            "cover",
+            "contain",
+            "repeat"
+          ],
+          "default": "cover",
+          "description": "Cover fills the sheet and crops the edges, fit keeps the whole image inside, repeat tiles it.",
+          "key": "textureFit",
+          "kind": "choice",
+          "label": "Texture fit"
+        },
+        {
+          "default": 1.0,
+          "description": "How large the image is drawn; 1 is its fitted size. Repeat tiles it at its own size times this.",
+          "key": "textureScale",
+          "kind": "float",
+          "label": "Texture scale",
+          "range": [
+            0.05,
+            8.0
+          ]
+        }
+      ]
+    },
+    {
+      "categories": [
+        "presets"
+      ],
+      "name": "preset",
+      "values": [
+        {
+          "default": "",
+          "key": "preset.for",
+          "kind": "text"
+        },
+        {
+          "default": "",
+          "key": "preset.label",
+          "kind": "text"
+        },
+        {
+          "default": "null",
+          "key": "preset.state",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "furniture",
+      "group": "furniture",
+      "label": "Title",
+      "name": "title",
+      "summary": "The map's title in a box, with an optional subtitle and credit line, printed over the grid.",
+      "values": [
+        {
+          "default": "Title",
+          "description": "What it is called in the scene list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "default": "",
+          "description": "The words printed as the title. Blank prints the map's name, so renaming the map changes it.",
+          "key": "title",
+          "kind": "text",
+          "label": "Title"
+        },
+        {
+          "default": "",
+          "description": "A second line under the title, in an italic serif at half its size. Blank leaves it out.",
+          "key": "subtitle",
+          "kind": "text",
+          "label": "Subtitle"
+        },
+        {
+          "default": "",
+          "description": "A small third line in a typewriter face, such as who surveyed the map and when. Blank leaves it out.",
+          "key": "credit",
+          "kind": "text",
+          "label": "Credit"
+        },
+        {
+          "choice_labels": {
+            "double": "Double",
+            "none": "None",
+            "plate": "Plate",
+            "rule": "Rule"
+          },
+          "choices": [
+            "none",
+            "rule",
+            "double",
+            "plate"
+          ],
+          "default": "rule",
+          "description": "What is drawn around the lines: nothing, a ruled box, a double rule, or a solid plate with the lines reversed out of it.",
+          "key": "frame",
+          "kind": "choice",
+          "label": "Frame"
+        },
+        {
+          "choice_labels": {
+            "centre": "Centre",
+            "left": "Left",
+            "right": "Right"
+          },
+          "choices": [
+            "left",
+            "centre",
+            "right"
+          ],
+          "default": "centre",
+          "description": "Where the lines sit within the box.",
+          "key": "align",
+          "kind": "choice",
+          "label": "Align"
+        },
+        {
+          "default": 30.0,
+          "description": "How tall the title is. The subtitle is half of it and the credit a third.",
+          "key": "titleSize",
+          "kind": "float",
+          "label": "Title size",
+          "range": [
+            12.0,
+            120.0
+          ],
+          "soft_max": true,
+          "unit": "px"
+        },
+        {
+          "choice_labels": {
+            "bottom-centre": "Bottom centre",
+            "bottom-left": "Bottom left",
+            "bottom-right": "Bottom right",
+            "top-centre": "Top centre",
+            "top-left": "Top left",
+            "top-right": "Top right"
+          },
+          "choices": [
+            "top-left",
+            "top-centre",
+            "top-right",
+            "bottom-left",
+            "bottom-centre",
+            "bottom-right"
+          ],
+          "default": "top-left",
+          "description": "Which corner or edge of the paper the title sits at.",
+          "key": "anchor",
+          "kind": "choice",
+          "label": "Anchor"
+        },
+        {
+          "default": 24.0,
+          "description": "How far the title sits in from the paper's edges.",
+          "key": "inset",
+          "kind": "float",
+          "label": "Inset",
+          "range": [
+            0.0,
+            200.0
+          ],
+          "unit": "px"
+        },
+        {
+          "default": true,
+          "description": "A plain plate in the paper's colour behind the title, so busy terrain doesn't show through it.",
+          "key": "backing",
+          "kind": "bool",
+          "label": "Backing"
+        },
+        {
+          "choice_labels": {
+            "blackletter": "Blackletter",
+            "condensed": "Condensed",
+            "map": "Map",
+            "marker": "Marker",
+            "serif": "Serif"
+          },
+          "choices": [
+            "map",
+            "condensed",
+            "serif",
+            "blackletter",
+            "marker"
+          ],
+          "default": "map",
+          "description": "The lettering of the title. Map follows the map's face.",
+          "key": "face",
+          "kind": "choice",
+          "label": "Face"
+        },
+        {
+          "choice_labels": {
+            "clean": "Clean",
+            "drawn": "Drawn",
+            "map": "Map",
+            "scratched": "Scratched"
+          },
+          "choices": [
+            "map",
+            "clean",
+            "drawn",
+            "scratched"
+          ],
+          "default": "map",
+          "description": "How the frame is drawn and the lines lean. Map follows the map's hand.",
+          "key": "hand",
+          "kind": "choice",
+          "label": "Hand"
+        }
+      ]
+    }
+  ]
+}
