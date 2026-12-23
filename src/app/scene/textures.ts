@@ -4,6 +4,7 @@
 // bitmap over. A reference is a path as written; Rust resolves a relative one against the
 // campaign file and checks the file, so what arrives here has passed the limits.
 import { invoke } from '@tauri-apps/api/core';
+import { insidesOf, insidesPath } from '@/layers/adapters/location-icon';
 import type { SceneFrame } from '@/render/types';
 
 export type TextureStatus = 'loading' | 'ready' | 'missing';
@@ -63,8 +64,13 @@ export function imageKeys(frame: SceneFrame): string[] {
   const out = new Set(texturePaths(frame));
   for (const l of frame.layers) {
     if (l.type !== 'locations') continue;
-    const places = (l.state as { locations?: { icon?: unknown }[] }).locations ?? [];
-    for (const p of places) if (typeof p.icon === 'string' && p.icon) out.add(iconKey(p.icon));
+    const state = l.state as { locations?: { icon?: unknown }[]; listed?: unknown };
+    for (const p of state.locations ?? []) {
+      if (typeof p.icon !== 'string' || !p.icon) continue;
+      out.add(iconKey(p.icon));
+      // an unlisted layer also fills the drawing's insides
+      if (state.listed === false) out.add(iconKey(insidesOf(p.icon)));
+    }
   }
   return [...out];
 }
@@ -161,9 +167,11 @@ export function tauriTextureLoader(sink: ImageSink): TextureLoader {
   return createTextureLoader({
     load: (key) => {
       const icon = iconPath(key);
-      return icon === null
-        ? invoke<ArrayBuffer>('texture_bytes', { file: key })
-        : invoke<ArrayBuffer>('icon_bytes', { file: icon });
+      if (icon === null) return invoke<ArrayBuffer>('texture_bytes', { file: key });
+      const insides = insidesPath(icon);
+      return insides === null
+        ? invoke<ArrayBuffer>('icon_bytes', { file: icon })
+        : invoke<ArrayBuffer>('icon_bytes', { file: insides, inside: true });
     },
     decode: (bytes) => createImageBitmap(new Blob([bytes])),
     send: (key, bitmap) => {
@@ -177,8 +185,9 @@ export function tauriTextureLoader(sink: ImageSink): TextureLoader {
       else sink.dropIcon(icon);
     },
     missing: (key) => {
+      // insides that can't be read are just not filled: the icon's own box says the file
       const icon = iconPath(key);
-      if (icon !== null) sink.icon(icon, null);
+      if (icon !== null && insidesPath(icon) === null) sink.icon(icon, null);
     },
   });
 }

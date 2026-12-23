@@ -1,5 +1,6 @@
 // A place's icon on the map (epic 39 story 2), at the adapter.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { insidesOf } from '@/layers/adapters/location-icon';
 import { HIDDEN_ALPHA, LocationsAdapter, type LocationsState } from '@/layers/adapters/locations';
 import type { RenderEnv } from '@/layers/types';
 
@@ -227,6 +228,32 @@ describe('a location with an icon', () => {
     expect((log.images[0]?.x ?? 0) + 9).toBeCloseTo(x);
     expect(log.texts[0]?.x).toBeCloseTo(x);
     expect(log.texts[0]?.y).toBeGreaterThan(318);
+  });
+
+  it('fills the drawing’s insides with paper under the ink, only in an unlisted layer', () => {
+    const icons = env([
+      ['icons/light.svg', mask()],
+      [insidesOf('icons/light.svg'), mask()],
+    ]);
+    expect(draw(state(place()), icons).images).toHaveLength(1);
+    expect(draw({ ...state(place()), listed: true }, icons).images).toHaveLength(1);
+    Scratch.made = [];
+    const unlisted = draw(
+      { ...state(place()), listed: false, ink: '#010101', paper: '#fefefe' },
+      icons,
+    );
+    expect(unlisted.images).toHaveLength(2);
+    expect(unlisted.images[0]).toMatchObject({ x: 391, y: 282, w: 18, h: 36 });
+    expect(Scratch.made.flatMap((c) => c.fills.map((f) => f.style))).toEqual([
+      '#fefefe',
+      '#010101',
+    ]);
+  });
+
+  it('changes the layer’s key with its listing', () => {
+    const key = (listed: boolean) =>
+      LocationsAdapter.getInvalidationKey({ ...state(place()), listed });
+    expect(key(true)).not.toBe(key(false));
   });
 
   it('changes the layer’s key with its path', () => {

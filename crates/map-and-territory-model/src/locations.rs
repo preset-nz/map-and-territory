@@ -77,6 +77,11 @@ fn text(n: &Node<'_>, key: &str) -> String {
     }
 }
 
+/// Whether a locations layer's places are in the map's key. Out of it, they take no number.
+fn listed(layer: &Node<'_>) -> bool {
+    !matches!(layer.value("listed"), Some(Value::Bool(false)))
+}
+
 /// One place with the layer it is in and its number.
 pub struct Placed<'a> {
     pub layer: Node<'a>,
@@ -97,7 +102,8 @@ pub fn places<'a>(map: &Node<'a>) -> Vec<Placed<'a>> {
             .rev()
             .filter(|n| n.type_name() == "locations")
     };
-    let numbered = |l: &Node<'_>| !matches!(l.value("numbered"), Some(Value::Bool(false)));
+    let numbered =
+        |l: &Node<'_>| !matches!(l.value("numbered"), Some(Value::Bool(false))) && listed(l);
     let drawn: Vec<Node<'a>> = locations(map).collect();
     let mut next = 1;
     let mut out = Vec::new();
@@ -137,6 +143,7 @@ pub fn key(d: &Doc, map: &str) -> Option<Key> {
     let naming = printed.then(|| coords::Naming::of(&grid)).flatten();
     let mut entries: Vec<((i32, i32), KeyEntry)> = places(&map)
         .into_iter()
+        .filter(|p| listed(&p.layer))
         .map(
             |Placed {
                  layer,

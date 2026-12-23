@@ -6,6 +6,7 @@ import {
   tauriTextureLoader,
   texturePaths,
 } from '@/app/scene/textures';
+import { insidesOf } from '@/layers/adapters/location-icon';
 import type { SceneFrame } from '@/render/types';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -186,6 +187,35 @@ describe('loading icons', () => {
     const both = places('a.png', 'a.png', undefined);
     both.layers.push(...frame('a.png').layers);
     expect(imageKeys(both)).toEqual(['a.png', iconKey('a.png')]);
+  });
+
+  it('loads an unlisted layer’s insides beside each icon, from Rust by the same file', async () => {
+    const listed = places('a.svg');
+    expect(imageKeys(listed)).toEqual([iconKey('a.svg')]);
+    const layer = listed.layers[0]!;
+    const unlisted = {
+      ...listed,
+      layers: [{ ...layer, state: { ...layer.state, listed: false } }],
+    };
+    expect(imageKeys(unlisted)).toEqual([iconKey('a.svg'), iconKey(insidesOf('a.svg'))]);
+
+    invoke.mockReset();
+    invoke.mockResolvedValue(new ArrayBuffer(1));
+    vi.stubGlobal('createImageBitmap', async () => ({}));
+    const icon = vi.fn();
+    const loader = tauriTextureLoader({
+      texture: vi.fn(),
+      dropTexture: vi.fn(),
+      icon,
+      dropIcon: vi.fn(),
+    });
+    await loader.ready(unlisted);
+    vi.unstubAllGlobals();
+    expect(invoke.mock.calls).toEqual([
+      ['icon_bytes', { file: 'a.svg' }],
+      ['icon_bytes', { file: 'a.svg', inside: true }],
+    ]);
+    expect(icon.mock.calls.map(([name]) => name)).toEqual(['a.svg', insidesOf('a.svg')]);
   });
 
   it('brings twelve different icons, and an export waits for them', async () => {

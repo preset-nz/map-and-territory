@@ -6,6 +6,16 @@
 // pixels) and drawn from the smallest step that is still no smaller than the target. The tinted
 // steps are kept per bitmap and colour, so pan and zoom don't make them again.
 
+/**
+ * The name the worker holds the mask of an icon's closed insides under, beside the icon's own
+ * path: no path holds a NUL.
+ */
+const INSIDES = '\u0000inside:';
+export const insidesOf = (path: string) => INSIDES + path;
+/** The icon's path when `name` is its insides', else null. */
+export const insidesPath = (name: string) =>
+  name.startsWith(INSIDES) ? name.slice(INSIDES.length) : null;
+
 /** A tinted step: its content is `w` × `h` from the canvas's top-left (`w`, `h` may be fractions). */
 interface Step {
   canvas: OffscreenCanvas;

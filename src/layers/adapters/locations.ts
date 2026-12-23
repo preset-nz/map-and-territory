@@ -6,8 +6,9 @@
 // its marker and name at their middle. The layer draws in two passes: `drawMain` the
 // areas at its place in the stack, `drawOverGrid` the markers and names after the grid, so no
 // grid line or tint crosses a name. A place with an icon (epic 39) has it for its marker, in
-// the same ink (`location-icon.ts`).
-import { drawIcon, iconSize } from '@/layers/adapters/location-icon';
+// the same ink (`location-icon.ts`); in a layer left out of the key (epic 41) its closed
+// insides are filled with paper first, so no grid line shows through the drawing.
+import { drawIcon, iconSize, insidesOf } from '@/layers/adapters/location-icon';
 import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { corners, fromPoint, toPoint } from '@/lib/hex/layout';
 import type { Axial, Layout, Point } from '@/lib/hex/types';
@@ -37,6 +38,8 @@ export interface PlacedLocation {
 export interface LocationsState {
   locations: PlacedLocation[];
   showLabels: boolean;
+  /** False for a layer left out of the key: its icons' insides are filled with paper. */
+  listed?: boolean;
   labelStyle: LabelStyle;
   /** How big markers and names are against the hex. */
   size: number;
@@ -232,6 +235,8 @@ function drawPlaceIcon(
   const ring = Math.hypot(size.w, size.h) / 2 + s * ICON_RING_PAD;
   const reach = { x: hidden ? ring : size.w / 2, y: hidden ? ring : size.h / 2 };
   if (mask) {
+    const insides = state.listed === false ? env.icons?.get(insidesOf(path)) : undefined;
+    if (insides) drawIcon(ctx, insides, paper, c.x, c.y, size, env.deviceScale ?? 1);
     drawIcon(ctx, mask, ink, c.x, c.y, size, env.deviceScale ?? 1);
   } else if (mask === null) {
     ctx.beginPath();
@@ -381,6 +386,7 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
       'locations',
       s.locations,
       s.showLabels,
+      s.listed,
       s.labelStyle,
       s.size,
       s.face,

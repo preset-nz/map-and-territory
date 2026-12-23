@@ -3,13 +3,123 @@
 //!
 //! `FIXTURES=<name>[,<name>…]` writes those fixtures instead of checking them, and
 //! `FIXTURES=all` writes every one: `just fixtures every-layout`, or `just fixtures` for all.
-//! The names are the files' stems: `one-of-everything`, `every-layout`, `booklet`, `map-shapes`, `orlo`, `sallow-fen`, `the-beach`;
+//! The names are the files' stems: `one-of-everything`, `every-layout`, `booklet`, `map-shapes`, `orlo`, `sallow-fen`, `the-beach`,
+//! `the-lighthouse`;
 //! and `schema`, the model's schema for the webview's tests (`schema.rs`).
 
 // Each test file takes what it uses.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
+
+use map_and_territory_model::MapAndTerritory;
+use rhizome_pom::Document;
+use serde_json::{json, Value as Json};
+
+pub type Doc = Document<MapAndTerritory>;
+
+pub const CAMPAIGN: &str = "/campaign/campaign";
+/// The beach booklet's colours: blue-black, sand and off-white.
+pub const INK: &str = "#10262e";
+pub const SAND: &str = "#e6c35c";
+pub const PAPER: &str = "#f3f3ee";
+
+pub fn run(d: &mut Doc, id: &str, p: Json) {
+    if let Err(e) = d.run(id, &p) {
+        panic!("{id} {p}: {e}");
+    }
+}
+
+pub fn set(d: &mut Doc, at: &str, key: &str, value: Json) {
+    run(
+        d,
+        "value.set",
+        json!({ "at": at, "key": key, "value": value }),
+    );
+}
+
+pub fn rgba(hex: &str) -> Json {
+    let c = |i: usize| f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()) / 255.0;
+    json!([c(1), c(3), c(5), 1.0])
+}
+
+/// The newest layer of `kind` on the map.
+pub fn newest(d: &Doc, map: &str, kind: &str) -> String {
+    let n = d.tree().at(map).unwrap();
+    let layers = n.order("layers");
+    let found = layers.iter().rev().find(|l| l.type_name() == kind);
+    found.unwrap().path().to_string()
+}
+
+pub fn layer(d: &mut Doc, map: &str, kind: &str, name: &str) -> String {
+    run(
+        d,
+        "node.add",
+        json!({ "parent": map, "type": kind, "name": name }),
+    );
+    newest(d, map, kind)
+}
+
+pub fn map_at(d: &Doc, index: usize) -> String {
+    d.tree().at("/maps").unwrap().order("maps")[index]
+        .path()
+        .to_string()
+}
+
+/// One terrain of a setting of the booklet's own, under the id it keeps from the setting it
+/// is copied from.
+pub struct Terrain {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub base: &'static str,
+    pub colour: &'static str,
+    pub description: &'static str,
+    /// Takes the ink on dark.
+    pub dark: bool,
+}
+
+/// The document's own setting: a copy of its own, renamed and recoloured.
+pub fn own_setting(d: &mut Doc, name: &str, terrains: &[Terrain]) {
+    run(
+        d,
+        "setting.make-ours",
+        json!({ "at": CAMPAIGN, "name": name }),
+    );
+    let themes = d.tree().at("/themes").unwrap();
+    let ours = themes.children().last().unwrap().path().to_string();
+    for t in terrains {
+        for (key, value) in [
+            ("name", t.name),
+            ("baseType", t.base),
+            ("description", t.description),
+            // the built-in's own marks don't carry over
+            ("inkOnDark", if t.dark { "true" } else { "false" }),
+        ] {
+            run(
+                d,
+                "setting.set-terrain",
+                json!({ "at": ours, "id": t.id, "key": key, "value": value }),
+            );
+        }
+        run(
+            d,
+            "setting.set-colour",
+            json!({ "at": ours, "slots": [format!("terrain:{}", t.id)], "colour": rgba(t.colour) }),
+        );
+    }
+    for (slot, colour) in [
+        ("gridLine", INK),
+        ("background", PAPER),
+        ("ink", INK),
+        ("inkOnDark", SAND),
+    ] {
+        run(
+            d,
+            "setting.set-colour",
+            json!({ "at": ours, "slots": [format!("role:{slot}")], "colour": rgba(colour) }),
+        );
+    }
+}
 
 /// `tests/window/fixtures/<name>.campaign`.
 pub fn fixture(name: &str) -> PathBuf {

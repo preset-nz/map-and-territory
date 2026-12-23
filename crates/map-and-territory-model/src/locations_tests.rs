@@ -445,3 +445,44 @@ fn unnumbered_places_are_listed_by_where_they_are_only_on_a_map_that_prints_name
         );
     }
 }
+
+#[test]
+fn an_unlisted_layer_takes_no_key_entry_and_no_number() {
+    let mut d = doc();
+    // above the first layer, so it would number first
+    d.run("node.add", &json!({ "parent": MAP, "type": "locations" }))
+        .unwrap();
+    let furniture = d
+        .tree()
+        .at(MAP)
+        .unwrap()
+        .order("layers")
+        .iter()
+        .rev()
+        .find(|n| n.type_name() == "locations")
+        .unwrap()
+        .path()
+        .to_string();
+    on(&mut d, LAYER, "The lamp", &[(0, 0)]);
+    on(&mut d, &furniture, "Bed", &[(1, 0)]);
+    let entries = |d: &Doc| -> Vec<(Option<u32>, String)> {
+        let key = key(d, MAP).unwrap();
+        key.entries
+            .into_iter()
+            .map(|e| (e.number, e.name))
+            .collect()
+    };
+    assert_eq!(
+        entries(&d),
+        [(Some(1), "Bed".into()), (Some(2), "The lamp".into())]
+    );
+
+    set(&mut d, &furniture, "listed", json!(false));
+    assert_eq!(entries(&d), [(Some(1), "The lamp".into())]);
+    let numbers = crate::Derived::of(d.tree()).numbers;
+    assert_eq!(numbers.values().copied().collect::<Vec<_>>(), [1]);
+
+    // unnumbered as well changes nothing: still out of the key
+    set(&mut d, &furniture, "numbered", json!(false));
+    assert_eq!(entries(&d), [(Some(1), "The lamp".into())]);
+}

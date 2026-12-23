@@ -127,13 +127,19 @@ impl DocumentHost {
 
     /// The mask of the icon a location's `icon` names, as a PNG (black, the shape in its
     /// alpha) for the webview to decode. The path is as written, and the file is checked
-    /// again, as for [`Self::texture_bytes`].
-    pub fn icon_bytes(&self, file: &str) -> Result<Vec<u8>, String> {
+    /// again, as for [`Self::texture_bytes`]. `inside` asks for the drawing's closed
+    /// insides in its place.
+    pub fn icon_bytes(&self, file: &str, inside: bool) -> Result<Vec<u8>, String> {
         let path = self
             .pom
             .read(|d| map_and_territory_model::texture::resolve(d.path(), file))
             .ok_or_else(|| "save the campaign first, or use the icon's full path".to_string())?;
-        map_and_territory_model::icon::mask_file(&path)?.to_png()
+        let mask = map_and_territory_model::icon::mask_file(&path)?;
+        if inside {
+            mask.insides().to_png()
+        } else {
+            mask.to_png()
+        }
     }
 
     /// The map at `map` laid out on the campaign's page, for an export; None when there is no

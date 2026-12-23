@@ -1713,6 +1713,13 @@
           "label": "Numbered"
         },
         {
+          "default": true,
+          "description": "List this layer's places in the map's key. Off, they take no entry and no number, for doors, stairs and furniture.",
+          "key": "listed",
+          "kind": "bool",
+          "label": "In the Key"
+        },
+        {
           "choice_labels": {
             "blackletter": "Blackletter",
             "condensed": "Condensed",

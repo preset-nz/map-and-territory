@@ -977,6 +977,8 @@ pub fn declare(k: &mut Kinds) {
             .described("Size", "How big the markers and names are; 1 fits a hex.")
             .bool("numbered", true)
             .described("Numbered", "Count this layer's locations in the map's numbering. Off, they keep their names but take no number.")
+            .bool("listed", true)
+            .described("In the Key", "List this layer's places in the map's key. Off, they take no entry and no number, for doors, stairs and furniture.")
             .choice("face", FURNITURE_FACES, "map")
             .described("Face", "The lettering of the names and numbers. Map follows the map's face.")
             .choice_labels(&[("map", "Map")])

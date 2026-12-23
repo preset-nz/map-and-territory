@@ -10,21 +10,14 @@
 
 mod common;
 
+use common::{layer, map_at, newest, rgba, run, set, Doc, Terrain, CAMPAIGN, INK, PAPER, SAND};
 use std::path::{Path, PathBuf};
 
 use map_and_territory_model::print::{self, Icons};
-use map_and_territory_model::{icon, Derived, MapAndTerritory};
+use map_and_territory_model::{icon, Derived};
 use rhizome_core::IdSource;
 use rhizome_pom::{Document, FileStore};
 use serde_json::{json, Value as Json};
-
-type Doc = Document<MapAndTerritory>;
-
-const CAMPAIGN: &str = "/campaign/campaign";
-/// The sample's colours: blue-black, sand and off-white.
-const INK: &str = "#10262e";
-const SAND: &str = "#e6c35c";
-const PAPER: &str = "#f3f3ee";
 
 /// The setting's five terrains, by the id each keeps from the setting it is copied from.
 const SEA: &str = "blood-mires";
@@ -144,95 +137,27 @@ fn cells(of: impl Fn(i64, (i64, i64)) -> Option<&'static str>) -> Vec<Json> {
     out
 }
 
-fn run(d: &mut Doc, id: &str, p: Json) {
-    if let Err(e) = d.run(id, &p) {
-        panic!("{id} {p}: {e}");
-    }
-}
-
-fn set(d: &mut Doc, at: &str, key: &str, value: Json) {
-    run(
-        d,
-        "value.set",
-        json!({ "at": at, "key": key, "value": value }),
-    );
-}
-
-fn rgba(hex: &str) -> Json {
-    let c = |i: usize| f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()) / 255.0;
-    json!([c(1), c(3), c(5), 1.0])
-}
-
-/// The newest layer of `kind` on the map.
-fn newest(d: &Doc, map: &str, kind: &str) -> String {
-    let n = d.tree().at(map).unwrap();
-    let layers = n.order("layers");
-    let found = layers.iter().rev().find(|l| l.type_name() == kind);
-    found.unwrap().path().to_string()
-}
-
-fn layer(d: &mut Doc, map: &str, kind: &str, name: &str) -> String {
-    run(
-        d,
-        "node.add",
-        json!({ "parent": map, "type": kind, "name": name }),
-    );
-    newest(d, map, kind)
-}
-
-fn map_at(d: &Doc, index: usize) -> String {
-    d.tree().at("/maps").unwrap().order("maps")[index]
-        .path()
-        .to_string()
-}
-
-/// The Beach's own setting: a copy of the document's, renamed and recoloured.
+/// The Beach's own setting. Only the sea is dark.
 fn setting(d: &mut Doc) {
-    run(
+    let terrain = |id, name, base, colour, description| Terrain {
+        id,
+        name,
+        base,
+        colour,
+        description,
+        dark: id == SEA,
+    };
+    common::own_setting(
         d,
-        "setting.make-ours",
-        json!({ "at": CAMPAIGN, "name": "The Beach" }),
+        "The Beach",
+        &[
+            terrain(SEA, "Sea", "water", INK, "Deep water, at any tide."),
+            terrain(WET, "Wet flats", "forest", SAND, "Sand the tide covers."),
+            terrain(DRY, "Sand", "forest", SAND, "Dry at high water."),
+            terrain(CLIFF, "Cliff", "hills", PAPER, "Too steep to climb."),
+            terrain(TOP, "Cliff top", "mountains", PAPER, "Hidden by cloud."),
+        ],
     );
-    let themes = d.tree().at("/themes").unwrap();
-    let ours = themes.children().last().unwrap().path().to_string();
-    for (id, name, base, colour, description) in [
-        (SEA, "Sea", "water", INK, "Deep water, at any tide."),
-        (WET, "Wet flats", "forest", SAND, "Sand the tide covers."),
-        (DRY, "Sand", "forest", SAND, "Dry at high water."),
-        (CLIFF, "Cliff", "hills", PAPER, "Too steep to climb."),
-        (TOP, "Cliff top", "mountains", PAPER, "Hidden by cloud."),
-    ] {
-        for (key, value) in [
-            ("name", name),
-            ("baseType", base),
-            ("description", description),
-            // only the sea is dark: the built-in's own marks don't carry over
-            ("inkOnDark", if id == SEA { "true" } else { "false" }),
-        ] {
-            run(
-                d,
-                "setting.set-terrain",
-                json!({ "at": ours, "id": id, "key": key, "value": value }),
-            );
-        }
-        run(
-            d,
-            "setting.set-colour",
-            json!({ "at": ours, "slots": [format!("terrain:{id}")], "colour": rgba(colour) }),
-        );
-    }
-    for (slot, colour) in [
-        ("gridLine", INK),
-        ("background", PAPER),
-        ("ink", "#10262e"),
-        ("inkOnDark", "#e6c35c"),
-    ] {
-        run(
-            d,
-            "setting.set-colour",
-            json!({ "at": ours, "slots": [format!("role:{slot}")], "colour": rgba(colour) }),
-        );
-    }
 }
 
 /// The painted coast: the sea, the flats and the sand with their coast and stipple, then the
