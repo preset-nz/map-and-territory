@@ -312,6 +312,11 @@ fn set_terrain(d: &mut Doc, a: TerrainArgs) -> rhizome_pom::Result<Outcome> {
             t.ink_on_dark = a.value == "true";
             "Set Ink"
         }
+        // the shape's check refuses one that isn't a symbol
+        "symbol" => {
+            t.symbol = Some(a.value).filter(|v| v != "auto");
+            "Set Symbol"
+        }
         "description" => {
             t.description = Some(a.value).filter(|v| !v.is_empty());
             "Set Description"

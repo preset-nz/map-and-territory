@@ -41,7 +41,7 @@ Adding the layer ticks every terrain you have painted so far, except water. When
 
 A pool, a sewer, a cistern and a flooded cellar are all made the same way. Two settings decide what a hex looks like:
 
-- **Its terrain's Type** decides whether it's water. Water gets wave marks: rows of them inside the wall, a few single ones outside.
+- **Its terrain's Symbol** decides the marks. Water has waves unless you pick something else: rows of them inside the wall, a few single ones outside.
 - **The Floor box** for its terrain decides whether it's inside the wall.
 
 So water inside the walls is a water terrain with its Floor box ticked. It needs to be a different terrain from any water outside, because the box counts for the whole layer.
@@ -52,6 +52,17 @@ So water inside the walls is a water terrain with its Floor box ticked. It needs
 4. Select the Terrain Edge layer and tick that terrain under **Floor**.
 
 ![Left, a flooded cellar and the sea painted in the same dark colour: the cellar can't be seen. Right, with the Terrain Edge layer, the wall shows and rows of waves cross the cellar.](img/floors-flooded.webp)
+
+## To mark any other ground
+
+Rubble, sand, moss and lava work the same way as water.
+
+1. In the setting strip, click the terrain. If the setting has a lock beside its name, click **Make It Ours** first.
+2. Set its **Symbol**: Stones, Dots, Tufts or Waves. **None** leaves it bare, which also makes water still.
+
+The symbol belongs to the terrain, so it shows on every map that uses the setting. Only a Terrain Edge layer draws it.
+
+![The same floor three times: strewn with stones, dotted, and with tufts of grass.](img/floors-symbols.webp)
 
 ## To add stairs, doors and furniture
 

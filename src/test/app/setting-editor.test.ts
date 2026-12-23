@@ -10,6 +10,7 @@ import { createElement } from 'react';
 import { ChannelProvider } from '@/app/document';
 import { PaletteStrip } from '@/app/inspector/palette-strip';
 import { OWN, readRefs, settingOptions } from '@/app/inspector/schema';
+import { terrainChoices } from '@/app/inspector/setting-editor';
 import schema from '../schema.json';
 
 const RED = [1, 0, 0, 1];
@@ -190,6 +191,21 @@ describe('a terrain’s editor', () => {
       { at: '/themes/doom-forge', id: 'bone', key: 'name', value: 'Ash' },
       'p:terrain:bone:name',
     );
+  });
+
+  it('has a symbol, its type’s until one is picked', async () => {
+    await strip({ locked: false });
+    await click(/Bone Fields/);
+    expect(screen.getByText('Symbol')).toBeTruthy();
+    expect(screen.getAllByText('By type').length).toBeGreaterThan(0);
+    expect(terrainChoices({ schema: schema as never }, 'symbol')).toEqual([
+      'none',
+      'waves',
+      'stones',
+      'dots',
+      'tufts',
+    ]);
+    expect(terrainChoices({ schema: schema as never }, 'baseType')).toContain('water');
   });
 
   it('names the maps when more than one follows', async () => {

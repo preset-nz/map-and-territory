@@ -31,6 +31,8 @@ pub const DEFAULT_PAGE_MARGIN_MM: f64 = 10.0;
 pub const LINE_STYLES: &[&str] = &["solid", "dashed", "dotted", "dash-dot"];
 /// The 2025 `BaseTerrainType`.
 pub const BASE_TYPES: &[&str] = &["water", "plains", "forest", "hills", "mountains"];
+/// What a terrain edge draws on a terrain. Absent, its base type decides (`marks.rs`).
+pub const SYMBOLS: &[&str] = &["none", "waves", "stones", "dots", "tufts"];
 /// The 2025 `TerrainTrait`.
 pub const TRAITS: &[&str] = &[
     "vast",
@@ -304,6 +306,7 @@ fn terrain() -> Shape {
         ("colour", Shape::Colour),
         ("description", Shape::optional(Shape::Text)),
         ("inkOnDark", Shape::optional(Shape::Bool)),
+        ("symbol", Shape::optional(Shape::choice(SYMBOLS))),
     ])
 }
 

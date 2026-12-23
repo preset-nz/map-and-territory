@@ -44,6 +44,9 @@ pub(crate) struct TerrainState {
     /// Whether the setting's `inkOnDark` goes over this terrain rather than its `ink`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ink_on_dark: bool,
+    /// What a terrain edge draws on it, one of `SYMBOLS`; absent, its base type decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
 }
 
 /// What a theme holds, and what a catalogue preset is.
@@ -91,6 +94,7 @@ impl PaletteState {
                     colour: rgba(t.colour),
                     description: t.description.map(Into::into),
                     ink_on_dark: s.on_dark.contains(&t.id),
+                    symbol: None,
                 })
                 .collect(),
         }

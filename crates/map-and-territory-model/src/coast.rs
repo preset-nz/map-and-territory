@@ -26,10 +26,11 @@ use super::field::{joined, Classes, Field, Grid, Hand, Hexes, Path, LOOSENESS, N
 use super::freeform::{CHUNK, CHUNKS};
 use super::hatch::{fnv1a64, AddArgs};
 use super::kinds::{COAST, TERRAIN_EDGE};
+use super::marks::{self, Symbol};
 use super::noise::Perlin;
 use super::terrain::Terrains;
 use super::views;
-use super::{coords, print, voxels, water, MapAndTerritory};
+use super::{coords, print, voxels, MapAndTerritory};
 
 type Doc = Document<MapAndTerritory>;
 
@@ -133,8 +134,8 @@ struct Painted {
     terrain: String,
     /// Its own colour, when it was painted with one.
     colour: Option<[f64; 4]>,
-    /// Whether it draws as a terrain whose base type is water.
-    water: bool,
+    /// What a terrain edge draws on it.
+    symbol: Symbol,
 }
 
 impl Painted {
@@ -173,7 +174,7 @@ fn painted(source: &Node<'_>, terrains: &Terrains) -> BTreeMap<(i64, i64), Paint
                     stored: stored.to_string(),
                     terrain: terrain.to_string(),
                     colour: serde_json::from_value(voxel["color"].clone()).ok(),
-                    water: terrains.base_of(terrain).unwrap_or(base) == "water",
+                    symbol: terrains.symbol_of(terrain, base),
                 },
             );
         }
@@ -627,10 +628,10 @@ pub struct Coast {
     /// A terrain edge's floor; a coast has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub floor: Option<Floor>,
-    /// The rows across a terrain edge's flooded floor (`water.rs`).
+    /// Each terrain's symbol across a terrain edge's floor (`marks.rs`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub flooded: Vec<Curve>,
-    /// The single marks on the water outside its wall.
+    pub marks: Vec<Curve>,
+    /// The few outside its wall.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub strays: Vec<Curve>,
     #[serde(skip)]
@@ -839,17 +840,20 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
             kept.dy.push(dy as f32);
         }
         out.floor = Some(kept);
-        let wet: Hexes = inputs
-            .painted
-            .iter()
-            .filter(|(_, p)| p.water)
-            .map(|(&h, _)| h)
-            .collect();
-        let flooded: Hexes = wet.intersection(&core).copied().collect();
-        out.flooded = curves(&water::rows(&open, grid, &flooded, &names, &inputs.seed));
-        let sea: Hexes = wet.difference(&core).copied().collect();
+        // by symbol and not by terrain, so waves run on from one water to the next
+        let mut marked: BTreeMap<Symbol, Hexes> = BTreeMap::new();
+        for (&h, p) in &inputs.painted {
+            marked.entry(p.symbol).or_default().insert(h);
+        }
         let clear = BAND * grid.size;
-        out.strays = curves(&water::strays(&open, grid, &sea, clear, &inputs.seed));
+        for (symbol, hexes) in marked {
+            let inside: Hexes = hexes.intersection(&core).copied().collect();
+            let on_floor = marks::across(symbol, &open, grid, &inside, &names, &inputs.seed);
+            out.marks.extend(curves(&on_floor));
+            let outside: Hexes = hexes.difference(&core).copied().collect();
+            let few = marks::strays(symbol, &open, grid, &outside, clear, &inputs.seed);
+            out.strays.extend(curves(&few));
+        }
     }
     if inputs.ripple {
         out.ripples = ripples(&low, &edge, grid.size);

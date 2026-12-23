@@ -29,7 +29,6 @@ mod terrain;
 pub mod texture;
 pub mod views;
 mod voxels;
-mod water;
 
 pub use derived::Derived;
 
@@ -59,6 +58,7 @@ mod icon_tests;
 mod layer_tests;
 #[cfg(test)]
 mod locations_tests;
+mod marks;
 #[cfg(test)]
 mod noise_tests;
 #[cfg(test)]

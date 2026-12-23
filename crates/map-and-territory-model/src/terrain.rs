@@ -8,12 +8,13 @@ use rhizome_core::{Node, Tree, Value};
 
 use super::freeform::CHUNKS;
 use super::kinds::BASE_TYPES;
+use super::marks::Symbol;
 use super::palette::{palette_of, terrains_of};
 use super::views;
 
-/// A setting's terrains as `(id, base type)`, in its order. With no setting at all they are the
-/// five base types.
-pub(crate) struct Terrains(Vec<(String, String)>);
+/// A setting's terrains as `(id, base type, symbol)`, in its order. With no setting at all they
+/// are the five base types.
+pub(crate) struct Terrains(Vec<(String, String, Option<String>)>);
 
 impl Terrains {
     /// The terrains of the setting `map` draws with.
@@ -22,7 +23,7 @@ impl Terrains {
             return Self(
                 BASE_TYPES
                     .iter()
-                    .map(|b| ((*b).to_string(), (*b).to_string()))
+                    .map(|b| ((*b).to_string(), (*b).to_string(), None))
                     .collect(),
             );
         };
@@ -34,7 +35,7 @@ impl Terrains {
                 .filter(|(_, t)| BASE_TYPES.contains(&t.base_type.as_str()))
                 .map(|(i, t)| {
                     let id = if t.id.is_empty() { i.to_string() } else { t.id };
-                    (id, t.base_type)
+                    (id, t.base_type, t.symbol)
                 })
                 .collect(),
         )
@@ -46,6 +47,16 @@ impl Terrains {
 
     pub(crate) fn base_of(&self, id: &str) -> Option<&str> {
         self.0.iter().find(|t| t.0 == id).map(|t| t.1.as_str())
+    }
+
+    /// What a terrain edge draws on a hex of this terrain; `base` is the hex's own base type,
+    /// for one the setting lacks.
+    pub(crate) fn symbol_of(&self, id: &str, base: &str) -> Symbol {
+        let own = self.0.iter().find(|t| t.0 == id);
+        Symbol::of(
+            own.and_then(|t| t.2.as_deref()),
+            own.map_or(base, |t| t.1.as_str()),
+        )
     }
 
     /// The terrains in order, as `(id, base type)`.
