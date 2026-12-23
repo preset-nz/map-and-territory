@@ -15,6 +15,7 @@ use rhizome_pom::Document;
 use super::icon::Mask;
 use super::kinds::{
     DEFAULT_ASPECT, DEFAULT_PAGE_MARGIN_MM, DEFAULT_PAGE_ORIENTATION, DEFAULT_PAGE_SIZE,
+    TRIMMED_ASPECTS,
 };
 use super::locations::{self, Key, KeyEntry};
 use super::{MapAndTerritory, CAMPAIGN};
@@ -571,15 +572,20 @@ pub fn paper_of<'a>(map: &Node<'a>) -> Option<Node<'a>> {
         .find(|n| n.type_name() == "paper")
 }
 
-/// The shape a map is drawn at, as width and height: its paper's `aspect`, turned over by its
-/// `orientation` (a square has no way up). The window reads this from the projection
-/// (`derived.rs`) and the print from [`sheet`]; nothing else works it out.
-pub(super) fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
-    let choice = |key: &str| match paper.and_then(|p| p.value(key)) {
+/// A paper's choice value under `key`.
+fn paper_choice(paper: Option<&Node<'_>>, key: &str) -> Option<String> {
+    match paper.and_then(|p| p.value(key)) {
         Some(Value::Choice(c)) => Some(c),
         _ => None,
-    };
-    let aspect = choice("aspect").unwrap_or_else(|| DEFAULT_ASPECT.into());
+    }
+}
+
+/// The shape a map is drawn at, as width and height: its paper's `aspect`, stood up or laid
+/// down by its `orientation` (a square has no way up), however the aspect is written. The
+/// window reads this from the projection (`derived.rs`) and the print from [`sheet`]; nothing
+/// else works it out.
+pub(super) fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
+    let aspect = paper_choice(paper, "aspect").unwrap_or_else(|| DEFAULT_ASPECT.into());
     let parse = |a: &str| {
         a.split_once(':')
             .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))
@@ -592,10 +598,11 @@ pub(super) fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
             .or_else(|| parse(DEFAULT_ASPECT))
             .unwrap_or((1, 1))
     };
-    if choice("orientation").as_deref() == Some("portrait") {
-        (h, w)
+    let (long, short) = (w.max(h), w.min(h));
+    if paper_choice(paper, "orientation").as_deref() == Some("portrait") {
+        (short, long)
     } else {
-        (w, h)
+        (long, short)
     }
 }
 
@@ -626,6 +633,17 @@ pub fn paper_size(paper: Option<&Node<'_>>) -> PaperSize {
             w: (PAPER_LONG_SIDE * aw) / ah,
             h: PAPER_LONG_SIDE,
         }
+    }
+}
+
+/// How far in from each edge of the paper the trim is, in paper px: 0 but on the shapes made
+/// to be trimmed (`TRIMMED_ASPECTS`), where it is the 3 mm of bleed round a 216 mm long side.
+pub fn paper_trim(paper: Option<&Node<'_>>) -> f64 {
+    let aspect = paper_choice(paper, "aspect");
+    if aspect.is_some_and(|a| TRIMMED_ASPECTS.contains(&a.as_str())) {
+        PAPER_LONG_SIDE / 72.0
+    } else {
+        0.0
     }
 }
 

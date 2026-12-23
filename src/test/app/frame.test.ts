@@ -160,7 +160,7 @@ describe('active map', () => {
 });
 
 describe('the hexes’ names on the grid’s state', () => {
-  const names = (key: string) => ({ key, q: [0], r: [0], name: ['C4'], anchor: 0.62 });
+  const names = (key: string) => ({ key, q: [0], r: [0], name: ['C4'], anchor: 0.62, inset: 0 });
   const projected = (key: string) => ({
     papers: { m1: { w: 1200, h: 900 } },
     coordinates: { m1: names(key) },

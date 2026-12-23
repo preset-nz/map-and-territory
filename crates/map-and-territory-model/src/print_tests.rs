@@ -8,8 +8,8 @@ use super::icon::Mask;
 use super::kinds::{ASPECTS, MAP_LAYOUTS};
 use super::locations::{Key, KeyEntry};
 use super::print::{
-    lay_out, lay_out_with, mm_to_pt, sheet, sheet_with, text_width, wrap, IconAt, Icons, MapLayout,
-    PageSize, PageSpec, Rect, Sheet,
+    lay_out, lay_out_with, mm_to_pt, paper_of, paper_size, paper_trim, sheet, sheet_with,
+    text_width, wrap, IconAt, Icons, MapLayout, PageSize, PageSpec, Rect, Sheet,
 };
 use super::{MapAndTerritory, CAMPAIGN};
 
@@ -689,4 +689,85 @@ fn the_line_under_a_name_counts_towards_the_page() {
         }
         assert_eq!(names, 60);
     }
+}
+
+/// Orientation decides which way up, however the aspect is written: `18:5` is written wide
+/// and `77:108` tall.
+#[test]
+fn long_and_page_stand_up_in_portrait_and_lie_down_in_landscape() {
+    let mut d = doc();
+    let paper = format!("{MAP}/paper");
+    for (aspect, short) in [
+        ("18:5", 1200.0 * 5.0 / 18.0),
+        ("77:108", 1200.0 * 77.0 / 108.0),
+    ] {
+        set(&mut d, &paper, "aspect", json!(aspect));
+        for (orientation, w, h) in [("landscape", 1200.0, short), ("portrait", short, 1200.0)] {
+            set(&mut d, &paper, "orientation", json!(orientation));
+            let map = d.tree().at(MAP).unwrap();
+            let sheet = paper_of(&map);
+            let size = paper_size(sheet.as_ref());
+            near(size.w, w);
+            near(size.h, h);
+            near(paper_trim(sheet.as_ref()), 1200.0 / 72.0);
+        }
+    }
+}
+
+/// With its bleed Long is 216 x 60 mm and Page 154 x 216 mm: 3 mm is the trim on both.
+#[test]
+fn a_new_shape_on_a_very_long_side_lays_out_on_the_page() {
+    let mut d = doc();
+    let paper = format!("{MAP}/paper");
+    set(&mut d, &paper, "aspect", json!("18:5"));
+    for (orientation, ratio) in [("landscape", 3.6), ("portrait", 1.0 / 3.6)] {
+        set(&mut d, &paper, "orientation", json!(orientation));
+        for layout in MAP_LAYOUTS {
+            set(&mut d, MAP, "layout", json!(layout));
+            let s = sheet(&d, MAP).unwrap();
+            let [x, y, w, h] = map_mm(&s);
+            near(w / h, ratio);
+            assert!(x >= 10.0 - 1e-6 && y >= 10.0 - 1e-6);
+            assert!(x + w <= 138.0 + 1e-6 && y + h <= 200.0 + 1e-6);
+        }
+    }
+}
+
+/// A changed aspect leaves the paint where it is: hexes are kept by q and r from the middle.
+#[test]
+fn a_changed_aspect_keeps_the_painted_hexes_and_undoes() {
+    let mut d = doc();
+    d.run("node.add", &json!({ "parent": MAP, "type": "freeform" }))
+        .unwrap();
+    let layer = format!("{MAP}/freeform");
+    d.run(
+        "freeform.paint",
+        &json!({ "at": layer, "cells": [{ "q": 15, "r": 0, "terrainId": "water" }] }),
+    )
+    .unwrap();
+    let painted = |d: &Doc| {
+        let layer = d.tree().at(&layer).unwrap();
+        format!(
+            "{:?}",
+            layer
+                .children()
+                .map(|c| (c.name().to_string(), c.value("cells")))
+                .collect::<Vec<_>>()
+        )
+    };
+    let before = painted(&d);
+    set(&mut d, &format!("{MAP}/paper"), "aspect", json!("18:5"));
+    set(
+        &mut d,
+        &format!("{MAP}/paper"),
+        "orientation",
+        json!("portrait"),
+    );
+    assert_eq!(painted(&d), before);
+    d.undo().unwrap();
+    d.undo().unwrap();
+    let map = d.tree().at(MAP).unwrap();
+    let size = paper_size(paper_of(&map).as_ref());
+    assert_eq!((size.w, size.h), (1200.0, 750.0));
+    assert_eq!(painted(&d), before);
 }

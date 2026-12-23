@@ -61,6 +61,8 @@ export interface HexNames {
   name: string[];
   /** How far above its centre a name sits, as a share of the hex's radius. */
   anchor: number;
+  /** The trim in from each edge of the paper, in paper px; 0 on a shape that isn't trimmed. */
+  inset: number;
 }
 
 /** A name's letters against the hex's radius. */
@@ -106,8 +108,8 @@ function split(name: string): number {
 /**
  * Each hex's name in its top, in the map's face and the grid's ink, muted. Text to read, so it
  * doesn't fade with the grid's line strength, and it has its own path past the ink noise. The
- * screen sets only the names in view; an export sets them all. A name the paper's edge would cut
- * is left out: half of "A5" reads as a different hex.
+ * screen sets only the names in view; an export sets them all. A name the paper's edge (the trim,
+ * on a shape made to be trimmed) would cut is left out: half of "A5" reads as a different hex.
  *
  * Each name is set as two pieces. Every hex's name differs, and WebKit shapes a few thousand
  * different strings afresh on each draw; the pieces repeat, so their shapes stay cached (6,500
@@ -166,7 +168,15 @@ function drawNames(
     const headWidth = widthOf(head);
     const half = (headWidth + widthOf(tail)) / 2;
     const left = c.x - half;
-    if (left < 0 || c.x + half > env.size.w || y < px / 2 || y > env.size.h - px / 2) continue;
+    const { inset } = names;
+    if (
+      left < inset ||
+      c.x + half > env.size.w - inset ||
+      y < inset + px / 2 ||
+      y > env.size.h - inset - px / 2
+    ) {
+      continue;
+    }
     ctx.fillText(head, left, y);
     ctx.fillText(tail, left + headWidth, y);
   }

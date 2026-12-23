@@ -62,6 +62,7 @@ const names: HexNames = {
   r: [0, 0, 1],
   name: ['C4', 'D4', 'B5'],
   anchor: 0.62,
+  inset: 0,
 };
 
 const state = (over: Partial<HexgridState> = {}): HexgridState => ({
@@ -137,6 +138,12 @@ describe('the names in the hexes', () => {
     // hex q = -3 is centred 3.9 px left of the paper, -2 well inside, and r = -3 above the top
     const edge = { ...names, q: [-3, -2, 1], r: [0, 0, -3], name: ['A4', 'B4', 'C9'] };
     expect(draw(named({ names: edge })).texts.map((t) => t.text)).toEqual(['B4']);
+  });
+
+  it('leaves out a name the trim would cut', () => {
+    // as above; with the trim 30 px in, B4 (centred at x 30) and D4 both lose out, C4 stays
+    const edge = { ...names, inset: 30, q: [-2, 0], r: [0, 0], name: ['B4', 'C4'] };
+    expect(draw(named({ names: edge })).texts.map((t) => t.text)).toEqual(['C4']);
   });
 
   it('sets a name as two pieces that repeat across the map', () => {

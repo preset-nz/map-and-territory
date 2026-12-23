@@ -2,8 +2,8 @@
 //! here so the status bar, the grid, the key and scripts all say the same thing.
 //!
 //! A hex has a name when its centre and the name's anchor, above the centre, are both on the
-//! paper. Columns count from the leftmost named column; rows from the topmost named row in any
-//! column, or from the bottom-most when rows count up. Columns and rows are the tiling's
+//! paper, and inside the trim on a shape made to be trimmed (`print::paper_trim`). Columns
+//! count from the leftmost named column; rows from the topmost named row in any column, or from the bottom-most when rows count up. Columns and rows are the tiling's
 //! offset ones ([`tiles`]): odd rows sit half a hex right on a pointy-top grid, odd columns
 //! half a hex down on a flat-top one.
 //!
@@ -36,6 +36,8 @@ pub enum Scheme {
 pub struct Grid {
     /// The paper in paper px (`print::paper_size`).
     pub paper: (f64, f64),
+    /// How far in from each edge the trim is, in paper px (`print::paper_trim`).
+    pub inset: f64,
     /// A hex's radius, centre to corner, in paper px.
     pub size: f64,
     /// Flat-top hexes; else pointy-top.
@@ -63,9 +65,11 @@ impl Grid {
             Some(Value::Int(i)) => i.clamp(1, 999) as u32,
             _ => 1,
         };
-        let paper = print::paper_size(print::paper_of(map).as_ref());
+        let sheet = print::paper_of(map);
+        let paper = print::paper_size(sheet.as_ref());
         Self {
             paper: (paper.w, paper.h),
+            inset: print::paper_trim(sheet.as_ref()),
             size: match value("size") {
                 Some(Value::Float(f)) => f,
                 Some(Value::Int(i)) => i as f64,
@@ -103,7 +107,8 @@ impl Grid {
         };
         let (x, y) = (x + w / 2.0, y + h / 2.0);
         let anchor = y - ANCHOR * self.size;
-        x >= -EDGE && x <= w + EDGE && anchor >= -EDGE && y <= h + EDGE
+        let low = self.inset - EDGE;
+        x >= low && x <= w - low && anchor >= low && y <= h - low
     }
 }
 
@@ -274,6 +279,8 @@ pub struct HexNames {
     pub name: Vec<String>,
     /// [`ANCHOR`], carried so the drawing sets a name where the rule that names a hex looked.
     pub anchor: f64,
+    /// The trim in from each edge ([`Grid::inset`]): the drawing leaves out a name it would cut.
+    pub inset: f64,
     #[serde(skip)]
     pub(crate) grid: Grid,
 }
@@ -283,6 +290,7 @@ pub(crate) fn names(grid: Grid) -> HexNames {
     let mut out = HexNames {
         key: format!("{grid:?}"),
         anchor: ANCHOR,
+        inset: grid.inset,
         ..HexNames::default()
     };
     if let Some(naming) = Naming::of(&grid) {

@@ -15,6 +15,7 @@ use super::MapAndTerritory;
 fn grid(flat: bool) -> Grid {
     Grid {
         paper: (1200.0, 750.0),
+        inset: 0.0,
         size: 24.0,
         flat,
         scheme: Scheme::Chess,
@@ -292,4 +293,83 @@ fn derived_names_every_map_and_keeps_them_while_the_grid_holds() {
     assert!(after.name.iter().any(|n| n == "0311"));
     assert!(!after.name.iter().any(|n| n == "0210"));
     assert_eq!(*after, Derived::of(d.tree()).coordinates[&id]);
+}
+
+/// Long and Page are made to be trimmed: nothing is named in the 1/72 round them.
+#[test]
+fn a_trimmed_shape_names_only_the_hexes_inside_the_trim() {
+    // 1200 paper px on the long side, so 3 mm of 216 is 1200/72
+    let inset = 1200.0 / 72.0;
+    let short = |w: f64, h: f64| 1200.0 * h / w;
+    let papers = [
+        ("18:5", "landscape", (1200.0, short(18.0, 5.0))),
+        ("18:5", "portrait", (short(18.0, 5.0), 1200.0)),
+        ("77:108", "landscape", (1200.0, short(108.0, 77.0))),
+        ("77:108", "portrait", (short(108.0, 77.0), 1200.0)),
+    ];
+    let mut d: Document<MapAndTerritory> =
+        Document::new_with_ids(MemoryStore::default(), IdSource::sequential()).unwrap();
+    d.run("node.add", &json!({ "parent": "/maps", "type": "map" }))
+        .unwrap();
+    let id = d.tree().at("/maps/map").unwrap().id().to_string();
+    let set = |d: &mut Document<MapAndTerritory>, at: &str, key: &str, value: serde_json::Value| {
+        d.run(
+            "value.set",
+            &json!({ "at": at, "key": key, "value": value }),
+        )
+        .unwrap();
+    };
+    for (aspect, orientation, paper) in papers {
+        set(&mut d, "/maps/map/paper", "aspect", json!(aspect));
+        set(&mut d, "/maps/map/paper", "orientation", json!(orientation));
+        for flat in [false, true] {
+            for size in [8.0, 16.0, 24.0, 37.3, 120.0] {
+                let how = if flat { "flat" } else { "pointy" };
+                set(&mut d, "/maps/map/hexgrid", "orientation", json!(how));
+                set(&mut d, "/maps/map/hexgrid", "size", json!(size));
+                let all = d.projection().coordinates[&id].clone();
+                let g = Grid {
+                    paper,
+                    inset,
+                    size,
+                    ..grid(flat)
+                };
+                assert!((all.inset - inset).abs() < 1e-9);
+                let named: BTreeSet<(i32, i32)> =
+                    all.q.iter().copied().zip(all.r.clone()).collect();
+                for q in -200..200 {
+                    for r in -200..200 {
+                        let (x, y) = centre((q, r), &g);
+                        let low = inset - 1e-6;
+                        let inside = x >= low
+                            && x <= paper.0 - low
+                            && y - 0.62 * size >= low
+                            && y <= paper.1 - low;
+                        assert_eq!(
+                            named.contains(&(q, r)),
+                            inside,
+                            "{aspect} {orientation} {flat} {size} {q},{r}"
+                        );
+                        assert_eq!(name(q, r, &g).is_some(), inside);
+                    }
+                }
+                for i in 0..all.name.len() {
+                    let at = (all.q[i], all.r[i]);
+                    assert_eq!(name(at.0, at.1, &g).as_ref(), Some(&all.name[i]));
+                    assert_eq!(parse(&all.name[i], &g), Some(at), "{}", all.name[i]);
+                }
+                // counted from the first name inside the trim
+                if !all.name.is_empty() {
+                    assert!(all.name.iter().any(|n| n.starts_with('A')));
+                    assert!(all
+                        .name
+                        .iter()
+                        .any(|n| n.trim_start_matches(char::is_alphabetic) == "1"));
+                }
+            }
+        }
+    }
+    // any other shape has no trim
+    set(&mut d, "/maps/map/paper", "aspect", json!("16:9"));
+    assert_eq!(d.projection().coordinates[&id].inset, 0.0);
 }

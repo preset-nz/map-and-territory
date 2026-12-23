@@ -2016,17 +2016,21 @@
           "choice_labels": {
             "16:10": "16:10",
             "16:9": "16:9",
+            "18:5": "Long",
             "4:3": "4:3",
+            "77:108": "Page",
             "square": "Square"
           },
           "choices": [
             "square",
             "4:3",
             "16:10",
-            "16:9"
+            "16:9",
+            "18:5",
+            "77:108"
           ],
           "default": "16:10",
-          "description": "The shape of the sheet, as width to height.",
+          "description": "The shape of the sheet, long side to short, turned by Orientation. Long is a strip or a band beside text and Page a whole page; both are drawn with 3 mm of bleed on A5.",
           "key": "aspect",
           "kind": "choice",
           "label": "Aspect"

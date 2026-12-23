@@ -12,7 +12,10 @@ pub const FURNITURE: &str = "furniture";
 /// The scene panel's map order, on the `/maps` category.
 pub const MAPS: &str = "maps";
 
-pub const ASPECTS: &[&str] = &["square", "4:3", "16:10", "16:9"];
+pub const ASPECTS: &[&str] = &["square", "4:3", "16:10", "16:9", "18:5", "77:108"];
+/// The shapes made to be trimmed: Long and Page carry a bleed round them (epic 40), 1/72 of
+/// the long side on each edge (`print::paper_trim`).
+pub const TRIMMED_ASPECTS: &[&str] = &["18:5", "77:108"];
 /// A paper's aspect when it says none.
 pub const DEFAULT_ASPECT: &str = "16:10";
 pub const ORIENTATIONS: &[&str] = &["pointy", "flat"];
@@ -376,8 +379,11 @@ pub fn declare(k: &mut Kinds) {
             .category("background")
             .in_categories(&["maps"])
             .choice("aspect", ASPECTS, DEFAULT_ASPECT)
-            .described("Aspect", "The shape of the sheet, as width to height.")
-            .choice_labels(&[("square", "Square"), ("4:3", "4:3"), ("16:10", "16:10"), ("16:9", "16:9")])
+            .described(
+                "Aspect",
+                "The shape of the sheet, long side to short, turned by Orientation. Long is a strip or a band beside text and Page a whole page; both are drawn with 3 mm of bleed on A5.",
+            )
+            .choice_labels(&[("square", "Square"), ("4:3", "4:3"), ("16:10", "16:10"), ("16:9", "16:9"), ("18:5", "Long"), ("77:108", "Page")])
             .choice("orientation", &["landscape", "portrait"], "landscape")
             .described("Orientation", "Lying down, wider than tall, or standing up, taller than wide. A square has none.")
             .choice_labels(&[("landscape", "Landscape"), ("portrait", "Portrait")])
