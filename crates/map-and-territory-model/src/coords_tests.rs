@@ -212,10 +212,10 @@ fn rows_count_up_from_the_start_row() {
         let lowest = (0..all.name.len()).map(at).fold(0.0, f64::max);
         let row = |n: &str| -> u32 { n.trim_start_matches(char::is_alphabetic).parse().unwrap() };
         // the lowest hexes are on row 11; no row is below it
-        for i in 0..all.name.len() {
-            assert!(row(&all.name[i]) >= 11);
+        for (i, n) in all.name.iter().enumerate() {
+            assert!(row(n) >= 11);
             if (at(i) - lowest).abs() < 1e-6 {
-                assert_eq!(row(&all.name[i]), 11, "{}", all.name[i]);
+                assert_eq!(row(n), 11, "{n}");
             }
         }
         // further up a column is higher on the page and numbered higher
