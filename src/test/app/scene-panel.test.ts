@@ -477,6 +477,28 @@ describe('the scene panel', () => {
     expect(names(view, 'Hatching')[0]).toBe('Loose');
   });
 
+  it('keeps one Hatching section over several maps, for the map that is drawn', async () => {
+    const rows = hatchDoc().map((r) =>
+      r.orders?.maps ? { ...r, orders: { ...r.orders, maps: ['m', 'far', 'bare'] } } : r,
+    );
+    const map = (id: string, name: string, layers: string[]) =>
+      row(id, `/maps/${id}`, 'map', { values: { name }, orders: { layers } });
+    rows.push(
+      map('far', 'Far shore', ['far-hatch']),
+      row('far-hatch', '/maps/far/hatch', 'hatch', { parent: 'far', values: { name: 'Cliffs' } }),
+      map('bare', 'Bare', []),
+    );
+    const { view } = await start(rows);
+    act(() => selection.selectMap('m'));
+    expect(view.getAllByRole('group', { name: 'Hatching' })).toHaveLength(1);
+    expect(names(view, 'Hatching')).toContain('Ink');
+    act(() => selection.selectMap('far'));
+    expect(names(view, 'Hatching')).toEqual(['Cliffs']);
+    expect(view.getByText('Hatching on Far shore')).toBeTruthy();
+    act(() => selection.selectMap('bare'));
+    expect(view.queryByRole('group', { name: 'Hatching' })).toBeNull();
+  });
+
   it('has no Hatching section without a hatch layer', async () => {
     const { view } = await start(doc());
     expect(view.queryByRole('group', { name: 'Hatching' })).toBeNull();

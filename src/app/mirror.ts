@@ -92,9 +92,9 @@ export function useOrder(id: string | null | undefined, order: string): readonly
  * A map's layers as the panel lists them, top first: each its own or a base's, and a base's
  * perhaps hidden by this view.
  */
-export function useMapLayers(id: string): { id: string; base: boolean; hidden: boolean }[] {
+export function useMapLayers(id: string | null): { id: string; base: boolean; hidden: boolean }[] {
   return useSelected((m) => {
-    const map = m.node(id);
+    const map = id ? m.node(id) : undefined;
     if (!map) return [];
     const own = new Set(map.orders?.layers ?? []);
     const drawn = new Set(mapStack(m, map));

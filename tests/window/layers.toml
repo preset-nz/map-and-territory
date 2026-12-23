@@ -194,8 +194,8 @@ covers = "every kind on one map (crates/map-and-territory-model/tests/one_of_eve
 # dark and sparse where it is light; Disconnect is greyed while it is the source.
 # Two hatches on one source: select the terrain layer and Add Hatch Layer again: both hatch it,
 # and both rows' tooltips say "Hatches <terrain layer>".
-# Epic 35 story 13, the Hatching section: under the layer list (which stays flat), Hatching lists
-# each hatch layer with its source folded under it, joined by the └ line; folding hides the
+# Epic 35 story 13, the Hatching section: at the foot of the panel, one for the map that is drawn
+# (the layer list stays flat), Hatching lists each hatch layer with its source folded under it, joined by the └ line; folding hides the
 # source row. The toggle at the right of the heading switches to by source: the terrain layer
 # once, both hatches under it. Clicking any row selects that layer in the list too. Delete every
 # hatch layer and the section goes.

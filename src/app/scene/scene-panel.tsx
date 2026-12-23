@@ -23,7 +23,7 @@ import {
   useShownRow,
   useShownRowAt,
 } from '../mirror';
-import { type Selected, selection } from '../selection';
+import { type Selected, selection, useActiveMapId } from '../selection';
 import { useDelete } from './commands';
 import { CAMPAIGN_PATH } from './frame';
 import { useMapIds } from './maps';
@@ -91,6 +91,7 @@ export const ScenePanel = memo(function ScenePanel() {
           <p className="px-3 py-2 text-muted-foreground text-xs">No maps yet. Map ▸ New Map.</p>
         )}
       </div>
+      <HatchingSection selected={selected} named={maps.length > 1} />
     </div>
   );
 });
@@ -203,24 +204,11 @@ function MapItem({
   const mirror = useMirror();
   const furniture = useOrder(id, 'furniture');
   const [open, setOpen] = useState(true);
-  const [mode, setMode] = useState<HatchingMode>('hatch');
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
-  const hatching = useHatchingRows(
-    layers.map((l) => l.id),
-    mode,
-    folded,
-  );
   if (!row) return null;
   const fromBase = (layer: string): FromBase | undefined => {
     const l = layers.find((x) => x.id === layer);
     return l?.base ? { view: id, viewPath: row.path, hidden: l.hidden } : undefined;
   };
-  const toggleFold = (layer: string) =>
-    setFolded((f) => {
-      const next = new Set(f);
-      if (!next.delete(layer)) next.add(layer);
-      return next;
-    });
   return (
     <>
       <Item
@@ -264,30 +252,6 @@ function MapItem({
             from={fromBase(l.id)}
           />
         ))}
-      {open && hatching.length > 0 && (
-        // biome-ignore lint/a11y/useSemanticElements: a group inside a tree
-        <div
-          role="group"
-          aria-label="Hatching"
-          className="mt-2 border-sidebar-border border-t pt-1"
-        >
-          <div className="flex items-center justify-between py-1 pr-1 pl-2">
-            <p className="text-muted-foreground text-xs">Hatching</p>
-            <HatchingModeToggle mode={mode} onChange={setMode} />
-          </div>
-          {hatching.map((h) => (
-            <HatchingItem
-              key={h.key}
-              hatching={h}
-              selected={selected}
-              depth={depth + 1}
-              from={fromBase(h.layer)}
-              open={!folded.has(h.layer)}
-              onToggle={() => toggleFold(h.layer)}
-            />
-          ))}
-        </div>
-      )}
     </>
   );
 }
@@ -295,6 +259,64 @@ function MapItem({
 // Geometry of the guide: a row's icon sits 30 px in from its left padding (16 caret slot, 6 gap,
 // 8 to the icon's centre); a child is indented 20 px, so the line has room to turn.
 const CHILD_INDENT = 20;
+
+/**
+ * The hatches of the map that is drawn, under the list and in view however long the list is.
+ * One section for the panel: a booklet lists a map per page, and a section under each buried
+ * the pages (Georg, 2026-12-24). With several maps the heading says whose hatches they are.
+ */
+function HatchingSection({ selected, named }: { selected: Selected; named: boolean }) {
+  const id = useActiveMapId();
+  const map = useShownRow(id);
+  const layers = useMapLayers(id);
+  const mirror = useMirror();
+  const [mode, setMode] = useState<HatchingMode>('hatch');
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const hatching = useHatchingRows(
+    layers.map((l) => l.id),
+    mode,
+    folded,
+  );
+  if (!map || hatching.length === 0) return null;
+  const fromBase = (layer: string): FromBase | undefined => {
+    const l = layers.find((x) => x.id === layer);
+    return l?.base ? { view: map.id, viewPath: map.path, hidden: l.hidden } : undefined;
+  };
+  const toggleFold = (layer: string) =>
+    setFolded((f) => {
+      const next = new Set(f);
+      if (!next.delete(layer)) next.add(layer);
+      return next;
+    });
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled part of the panel, not a form's fieldset
+    <div
+      role="group"
+      aria-label="Hatching"
+      className="flex max-h-2/5 shrink-0 flex-col border-sidebar-border border-t px-1 pt-1 pb-2"
+    >
+      <div className="flex items-center justify-between gap-2 py-1 pr-1 pl-2">
+        <p className="min-w-0 truncate text-muted-foreground text-xs">
+          Hatching{named && ` on ${displayName(map, mirror.schema)}`}
+        </p>
+        <HatchingModeToggle mode={mode} onChange={setMode} />
+      </div>
+      <div role="tree" aria-label="Hatching" className="min-h-0 overflow-y-auto">
+        {hatching.map((h) => (
+          <HatchingItem
+            key={h.key}
+            hatching={h}
+            selected={selected}
+            depth={0}
+            from={fromBase(h.layer)}
+            open={!folded.has(h.layer)}
+            onToggle={() => toggleFold(h.layer)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /**
  * A row of the Hatching section: a parent with its fold arrow, or a child under it with a line
