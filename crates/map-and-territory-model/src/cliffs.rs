@@ -7,6 +7,9 @@
 //! point and crowding into an inside corner.
 //!
 //! All lengths are in hex radii.
+//!
+//! A terrain edge's wall (epic 41) is hachured from the same seeds, the other way about: all
+//! round, the thick end on the line and the thin end out in the rock.
 
 use super::field::{Classes, Field, Grid, NEIGHBOURS};
 use super::hatch::fnv1a64;
@@ -29,6 +32,22 @@ const ENDS: f64 = 0.3;
 const GROWS: (f64, f64) = (0.9, 2.8);
 /// How far behind the edge the hex is looked for that says what the land there is.
 const BEHIND: f64 = 0.7;
+/// A wall's stroke from the line's middle, before its light and its own length.
+const ROCK: f64 = 0.82;
+/// What the light makes of `ROCK`, facing the sun and facing away.
+const ROCK_LIGHT: (f64, f64) = (0.8, 1.15);
+/// A stroke's own share of that, the least and the most. Most are near the least.
+const ROCK_OWN: (f64, f64) = (0.85, 1.5);
+/// The longest and shortest a wall's stroke is left: the longest stays inside the band.
+pub(crate) const ROCK_MOST: f64 = 1.02;
+const ROCK_LEAST: f64 = 0.35;
+/// No two of a wall's strokes come nearer than this: sparser than a cliff's.
+pub(crate) const ROCK_APART: f64 = 0.23;
+/// The width of its thick end, facing the sun and facing away.
+const ROCK_WIDTH: (f64, f64) = (0.14, 0.21);
+/// How much of its length a point of a stroke keeps clear of every wall: less, and it is
+/// running along a wall or at the one across a corner.
+const ROCK_CLEAR: f64 = 0.7;
 /// The sun's bearing is 270, due west: this points towards it on the paper.
 const SUN: (f64, f64) = (-1.0, 0.0);
 
@@ -53,15 +72,9 @@ pub(crate) fn hachures(
     seed: &str,
 ) -> Vec<f32> {
     let size = grid.size;
-    let mut seeds = seeds(edge, grid, cliff, seed);
-    seeds.sort_by_key(|s| {
-        // a fixed order, so the same strokes give way every time
-        let (x, y) = s.foot;
-        (s.hash, x.to_bits(), y.to_bits())
-    });
+    let seeds = in_turn(edge, grid, cliff, seed);
     let mut kept: Vec<((f64, f64), (f64, f64))> = Vec::new();
     let mut out = Vec::new();
-    let tenth = |v: f64| (v * 10.0).round() as f32 / 10.0;
     for s in seeds {
         let (foot, down) = (s.foot, s.down);
         let behind = (
@@ -74,8 +87,7 @@ pub(crate) fn hachures(
         if !cliff.contains(inland) {
             continue;
         }
-        // 0 facing the sun, 1 facing away
-        let shade = (1.0 - (down.0 * SUN.0 + down.1 * SUN.1)) / 2.0;
+        let shade = shade(down);
         let full = ENDS + (1.0 - ENDS) * from_beach(grid, land, cliff, foot);
         let own = 0.75 + 0.5 * ((s.hash >> 8) % 1000) as f64 / 1000.0;
         let length = (LENGTH.0 + (LENGTH.1 - LENGTH.0) * shade) * full * own * size;
@@ -85,18 +97,90 @@ pub(crate) fn hachures(
                 foot.0 - down.0 * length * cut,
                 foot.1 - down.1 * length * cut,
             );
-            if kept
-                .iter()
-                .all(|&other| apart((top, foot), other) >= CLOSEST * size)
-            {
-                kept.push((top, foot));
-                let stroke: [f64; STRIDE] = [top.0, top.1, foot.0, foot.1, width * cut.sqrt()];
-                out.extend(stroke.map(tenth));
+            if push(&mut kept, (top, foot), CLOSEST * size) {
+                out.extend(stroke(top, foot, width * cut.sqrt()));
                 break;
             }
         }
     }
     out
+}
+
+/// The strokes outward from the whole of a wall, the zero line of `edge`, round `floor`.
+/// `open` is the true distance to that line. A stroke that would come near another stretch of
+/// wall, as in an inside corner, or near another stroke, is cut shorter from its thin end, or
+/// left out.
+pub(crate) fn rock(
+    edge: &Field,
+    open: &Field,
+    grid: Grid,
+    floor: &Classes,
+    seed: &str,
+) -> Vec<f32> {
+    let size = grid.size;
+    let mut kept: Vec<((f64, f64), (f64, f64))> = Vec::new();
+    let mut out = Vec::new();
+    for s in in_turn(edge, grid, floor, seed) {
+        let (foot, down) = (s.foot, s.down);
+        let along = |t: f64| (foot.0 + down.0 * t, foot.1 + down.1 * t);
+        let shade = shade(down);
+        let own = ((s.hash >> 8) % 1000) as f64 / 1000.0;
+        let own = ROCK_OWN.0 + (ROCK_OWN.1 - ROCK_OWN.0) * own.powi(3);
+        let light = ROCK_LIGHT.0 + (ROCK_LIGHT.1 - ROCK_LIGHT.0) * shade;
+        let wanted = (ROCK * light * own).min(ROCK_MOST) * size;
+        // as far as it stays clear, walked in steps
+        let step = 0.1 * size;
+        let mut length = 0.0;
+        while length < wanted {
+            let next = (length + step).min(wanted);
+            let (x, y) = along(next);
+            if next > 0.3 * size && open.at(x, y) < ROCK_CLEAR * next {
+                break;
+            }
+            length = next;
+        }
+        let width = (ROCK_WIDTH.0 + (ROCK_WIDTH.1 - ROCK_WIDTH.0) * shade) * size;
+        for cut in CUT {
+            if length * cut < ROCK_LEAST * size {
+                break;
+            }
+            if push(&mut kept, (foot, along(length * cut)), ROCK_APART * size) {
+                out.extend(stroke(foot, along(length * cut), width * cut.sqrt()));
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// The seeds in the order they take their places: a fixed one, so the same strokes give way
+/// every time.
+fn in_turn(edge: &Field, grid: Grid, near: &Classes, seed: &str) -> Vec<Seed> {
+    let mut seeds = seeds(edge, grid, near, seed);
+    seeds.sort_by_key(|s| {
+        let (x, y) = s.foot;
+        (s.hash, x.to_bits(), y.to_bits())
+    });
+    seeds
+}
+
+/// 0 facing the sun, 1 facing away.
+fn shade(down: (f64, f64)) -> f64 {
+    (1.0 - (down.0 * SUN.0 + down.1 * SUN.1)) / 2.0
+}
+
+/// Keeps a stroke that is `gap` paper px or more from every one kept so far.
+fn push(kept: &mut Vec<Segment>, stroke: Segment, gap: f64) -> bool {
+    let clear = kept.iter().all(|&other| apart(stroke, other) >= gap);
+    if clear {
+        kept.push(stroke);
+    }
+    clear
+}
+
+/// A stroke's numbers, to a tenth of a paper px.
+fn stroke(thick: (f64, f64), thin: (f64, f64), width: f64) -> [f32; STRIDE] {
+    [thick.0, thick.1, thin.0, thin.1, width].map(|v| (v * 10.0).round() as f32 / 10.0)
 }
 
 /// Where the edge crosses the seed lines, near a cliff hex on the paper.

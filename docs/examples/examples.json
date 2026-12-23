@@ -166,14 +166,14 @@
     }
   },
   {
-    "caption": "On the left, two rooms painted on a Freeform layer, with a passage and a door one hex wide. On the right, the same hexes under a Terrain Edge layer: a heavy wall round the floor, on a pale band.",
+    "caption": "On the left, two rooms with a passage and a door one hex wide, under a Terrain Edge layer: a heavy wall round the floor, hachured into a pale band. On the right, the same hexes as painted on the Freeform layer.",
     "image": "terrain-edge-before-after",
-    "maps": ["Painted hexes", "Terrain edge"],
+    "maps": ["Terrain edge", "Painted hexes"],
     "page": "terrain-edge",
     "thumb": {
-      "w": 0.6,
-      "x": 0.2,
-      "y": 0.2
+      "w": 0.3,
+      "x": 0.04,
+      "y": 0.08
     }
   },
   {
