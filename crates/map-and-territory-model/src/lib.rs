@@ -10,6 +10,7 @@ mod booklet;
 mod commands;
 mod compass;
 mod derived;
+pub mod field;
 mod freeform;
 mod hatch;
 mod kinds;
@@ -32,6 +33,8 @@ mod commands_tests;
 mod compass_tests;
 #[cfg(test)]
 mod derived_tests;
+#[cfg(test)]
+mod field_tests;
 #[cfg(test)]
 mod freeform_tests;
 #[cfg(test)]
