@@ -133,6 +133,18 @@ describe('the locations adapter', () => {
     expect(ctx.texts.some((t) => t.text === 'Gallows Ford')).toBe(true);
   });
 
+  it('sets a name on the other side of its marker when the trim would cut it there', () => {
+    // 'Sunken Chapel' is 65 wide on the mock and its marker about 69 right of the middle of 800
+    const at = (trim?: number) =>
+      draw({ ...state, trim }).texts.find((n) => n.text === 'Sunken Chapel')!.x;
+    const marker = draw().texts.find((n) => n.text === '2')!.x;
+    expect(at()).toBeGreaterThan(marker);
+    expect(at(10)).toBeGreaterThan(marker);
+    expect(at(300)).toBeLessThan(marker);
+    // no room on either side: it stays where it was
+    expect(at(395)).toBeGreaterThan(marker);
+  });
+
   it('draws a hidden place faint, its ring dashed', () => {
     const ctx = draw();
     expect(ctx.texts.find((t) => t.text === 'Sunken Chapel')?.alpha).toBeCloseTo(HIDDEN_ALPHA);

@@ -81,7 +81,7 @@
         },
         {
           "default": 10.0,
-          "description": "The plain white border around everything on a printed page.",
+          "description": "The plain border around everything on a printed page.",
           "key": "pageMargin",
           "kind": "float",
           "label": "Page margin",
@@ -90,6 +90,13 @@
             40.0
           ],
           "unit": "mm"
+        },
+        {
+          "default": false,
+          "description": "Gives every page of an exported PDF 3 mm extra all round, for a printer to trim off. Off, the page ends at its finished size.",
+          "key": "bleed",
+          "kind": "bool",
+          "label": "Bleed"
         },
         {
           "choice_labels": {
@@ -1630,7 +1637,7 @@
             "map-band"
           ],
           "default": "map-top",
-          "description": "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page.",
+          "description": "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page. In a PDF, odd pages are right-hand ones and even pages left-hand, so the outer and inner sides change over with the page.",
           "key": "layout",
           "kind": "choice",
           "label": "Layout"

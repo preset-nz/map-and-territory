@@ -123,17 +123,19 @@ fn split_manifest<'a>(body: &'a [u8], manifest: &str) -> Result<Vec<(&'a [u8], S
         .collect())
 }
 
-/// Lays each map out from the document; a map that isn't there is an error.
+/// Lays each map out from the document on the PDF page it falls on, counting the pages the
+/// keys before it ran on to; a map that isn't there is an error.
 fn sheets_of(
     parts: Vec<(&[u8], String)>,
-    sheet: impl Fn(&str) -> Option<Sheet>,
+    sheet: impl Fn(&str, usize) -> Option<Sheet>,
 ) -> Result<Vec<(&[u8], Sheet)>, String> {
+    let mut number = 1;
     parts
         .into_iter()
         .map(|(png, map)| {
-            sheet(&map)
-                .map(|s| (png, s))
-                .ok_or_else(|| format!("there is no map at {map}"))
+            let s = sheet(&map, number).ok_or_else(|| format!("there is no map at {map}"))?;
+            number += s.pages();
+            Ok((png, s))
         })
         .collect()
 }
@@ -184,7 +186,9 @@ pub fn export_write_pdf(
     let parts = split_manifest(body, &percent_decode(header("manifest")?)?)?;
     let wanted = parts.iter().flat_map(|(_, map)| document.key_icons(map));
     let (icons, unused) = load_icons(wanted.collect());
-    let laid = sheets_of(parts, |map| document.sheet_with(map, &icons))?;
+    let laid = sheets_of(parts, |map, number| {
+        document.sheet_with(map, &icons, number)
+    })?;
     let sheets: Vec<(&[u8], &Sheet)> = laid.iter().map(|(png, s)| (*png, s)).collect();
     let pdf = build_pdf(&sheets)?;
     write_file(Path::new(&percent_decode(header("path")?)?), "pdf", &pdf)?;
@@ -326,7 +330,7 @@ mod tests {
     #[test]
     fn a_map_missing_from_the_document_is_an_error() {
         use map_and_territory_model::print::{lay_out, MapLayout, PageSpec};
-        let there = |map: &str| {
+        let there = |map: &str, _| {
             (map == "/maps/fen")
                 .then(|| lay_out(PageSpec::default(), 1.6, MapLayout::default(), None))
         };
@@ -334,6 +338,36 @@ mod tests {
         assert_eq!(ok.len(), 1);
         let err = sheets_of(vec![(&b"a"[..], "/maps/gone".into())], there).unwrap_err();
         assert!(err.contains("/maps/gone"), "{err}");
+    }
+
+    #[test]
+    fn each_map_is_laid_out_on_the_page_after_the_ones_before_it_ran_to() {
+        use map_and_territory_model::locations::{Key, KeyEntry};
+        use map_and_territory_model::print::{lay_out, MapLayout, PageSpec};
+        let entry = |n| KeyEntry {
+            number: Some(n),
+            name: format!("Place {n}"),
+            category: "Landmark".into(),
+            at: None,
+            description: "Held by the Vane since the flood (they say).".into(),
+            icon: None,
+            hidden: false,
+        };
+        let long = Key {
+            map: "Fen".into(),
+            entries: (1..=60).map(entry).collect(),
+        };
+        let seen = std::cell::RefCell::new(Vec::new());
+        let sheet = |map: &str, number: usize| {
+            seen.borrow_mut().push(number);
+            let key = (map == "long").then_some(&long);
+            Some(lay_out(PageSpec::default(), 1.6, MapLayout::Alone, key))
+        };
+        let maps = ["long", "short", "short"].map(|m| (&b"a"[..], m.to_string()));
+        let laid = sheets_of(maps.to_vec(), sheet).unwrap();
+        let first = laid[0].1.pages();
+        assert!(first > 2, "the key runs over: {first}");
+        assert_eq!(*seen.borrow(), [1, 1 + first, 2 + first]);
     }
 
     #[test]

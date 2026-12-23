@@ -313,9 +313,14 @@ pub fn declare(k: &mut Kinds) {
                 ValueSpec::float("pageMargin", 0.0..=40.0, DEFAULT_PAGE_MARGIN_MM)
                     .described(
                         "Page margin",
-                        "The plain white border around everything on a printed page.",
+                        "The plain border around everything on a printed page.",
                     )
                     .unit("mm"),
+            )
+            .bool("bleed", false)
+            .described(
+                "Bleed",
+                "Gives every page of an exported PDF 3 mm extra all round, for a printer to trim off. Off, the page ends at its finished size.",
             )
             .choice("booklet", super::booklet::BOOKLETS, "none")
             .described("Booklet", "A loose collection of maps, each printed on its own pages, or a booklet of pages: cover, pages, back.")
@@ -346,7 +351,7 @@ pub fn declare(k: &mut Kinds) {
                 "Notes about this map, such as the region it covers.",
             )
             .choice("layout", MAP_LAYOUTS, "map-top")
-            .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page.")
+            .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page. In a PDF, odd pages are right-hand ones and even pages left-hand, so the outer and inner sides change over with the page.")
             .choice_labels(&[
                 ("map-top", "Map on top, key below"),
                 ("map-top-2col", "Map on top, key in two columns"),

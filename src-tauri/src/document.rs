@@ -140,17 +140,18 @@ impl DocumentHost {
     /// map there. Without the key's icons, which don't move the map.
     pub fn sheet(&self, map: &str) -> Option<map_and_territory_model::print::Sheet> {
         self.pom
-            .read(|d| map_and_territory_model::print::sheet(d, map))
+            .read(|d| map_and_territory_model::print::sheet(d, map, 1))
     }
 
-    /// [`Self::sheet`] with the masks of the icons its key prints.
+    /// [`Self::sheet`] as PDF page `number`, with the masks of the icons its key prints.
     pub fn sheet_with(
         &self,
         map: &str,
         icons: &map_and_territory_model::print::Icons,
+        number: usize,
     ) -> Option<map_and_territory_model::print::Sheet> {
         self.pom
-            .read(|d| map_and_territory_model::print::sheet_with(d, map, icons))
+            .read(|d| map_and_territory_model::print::sheet_with(d, map, icons, number))
     }
 
     /// The icons the key of the map at `map` prints: each path as written, with where it is

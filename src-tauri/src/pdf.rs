@@ -108,14 +108,23 @@ fn pdf_string(text: &str) -> String {
     out
 }
 
+/// The page with its bleed, as `x y width height`: the trimmed page stays at the origin, so
+/// nothing on it moves when there is bleed.
+fn bled_page((w, h): (f64, f64), bleed: f64) -> String {
+    let at = num(0.0 - bleed);
+    format!(
+        "{at} {at} {} {}",
+        num(w + 2.0 * bleed),
+        num(h + 2.0 * bleed)
+    )
+}
+
 /// The whole page filled with its ground, leaving the key's ink as the fill.
 fn ground_content(sheet: &Sheet) -> String {
-    let (page_w, page_h) = sheet.page;
     format!(
-        "{} rg\n0 0 {} {} re f\n{} rg\n",
+        "{} rg\n{} re f\n{} rg\n",
         rgb_of(sheet.inks.ground),
-        num(page_w),
-        num(page_h),
+        bled_page(sheet.page, sheet.bleed),
         rgb_of(sheet.inks.ink),
     )
 }
@@ -123,16 +132,15 @@ fn ground_content(sheet: &Sheet) -> String {
 /// A map's page: its ground, the image at its rectangle, and a thin black border round a map
 /// that doesn't run off the page.
 fn map_content(sheet: &Sheet) -> String {
-    let (page_w, page_h) = sheet.page;
+    let page_h = sheet.page.1;
     let r = sheet.map;
     // PDF's y axis is bottom-up: the rectangle's bottom edge is page height minus its lower edge.
     let bottom = page_h - (r.y + r.h);
     let half = BORDER_PT / 2.0;
     let mut out = format!(
-        "{ground} rg\n0 0 {pw} {ph} re f\nq\n{w} 0 0 {h} {x} {y} cm\n/Im0 Do\nQ\n",
+        "{ground} rg\n{page} re f\nq\n{w} 0 0 {h} {x} {y} cm\n/Im0 Do\nQ\n",
         ground = rgb_of(sheet.inks.ground),
-        pw = num(page_w),
-        ph = num(page_h),
+        page = bled_page(sheet.page, sheet.bleed),
         w = num(r.w),
         h = num(r.h),
         x = num(r.x),
@@ -178,6 +186,8 @@ fn runs_content(runs: &[Run], page_h: f64, inks: Inks) -> String {
 
 /// A page of the file, before it is numbered.
 struct Page {
+    /// The bleed round `size`, in points.
+    bleed: f64,
     /// Width and height, in points.
     size: (f64, f64),
     content: String,
@@ -242,6 +252,7 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
         }
         pages.push(Page {
             size: sheet.page,
+            bleed: sheet.bleed,
             content,
             map: Some(i),
             icons: used,
@@ -252,6 +263,7 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
             content.push_str(&key_content(p, sheet, &numbers, &mut used));
             pages.push(Page {
                 size: sheet.page,
+                bleed: sheet.bleed,
                 content,
                 map: None,
                 icons: used,
@@ -349,13 +361,20 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
         } else {
             format!(" /XObject <<{refs} >>")
         };
+        // with no bleed the trim is the media box, and it alone is written
+        let trim = format!("0 0 {} {}", num(pw), num(ph));
+        let boxes = if page.bleed > 0.0 {
+            let b = page.bleed;
+            let bled = [-b, -b, pw + b, ph + b].map(num).join(" ");
+            format!("/MediaBox [{bled}] /BleedBox [{bled}] /TrimBox [{trim}]")
+        } else {
+            format!("/MediaBox [{trim}]")
+        };
         object(
             &mut out,
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] \
+                "<< /Type /Page /Parent 2 0 R {boxes} \
                  /Resources << /Font << /F1 3 0 R /F2 4 0 R >>{xobject} >> /Contents {} 0 R >>",
-                num(pw),
-                num(ph),
                 first_page + 2 * i + 1
             ),
             None,
@@ -388,7 +407,7 @@ mod tests {
     use super::*;
     use map_and_territory_model::locations::{Key, KeyEntry};
     use map_and_territory_model::print::{
-        lay_out, lay_out_with, Icons, MapLayout, PageSize, PageSpec,
+        lay_out, lay_out_with, mm_to_pt, Icons, MapLayout, PageSize, PageSpec,
     };
 
     /// A 2×1 RGBA PNG: an opaque red pixel and a fully transparent one.
@@ -409,6 +428,7 @@ mod tests {
             size: PageSize::A5,
             landscape: false,
             margin_mm: 10.0,
+            bleed: false,
         };
         lay_out(page, 128.0 / 90.0, layout, key)
     }
@@ -693,6 +713,50 @@ mod tests {
     }
 
     #[test]
+    fn bleed_grows_every_pages_boxes_and_ground_and_moves_nothing() {
+        let key = the_key();
+        let page = PageSpec {
+            size: PageSize::A5,
+            landscape: false,
+            margin_mm: 10.0,
+            bleed: false,
+        };
+        let pdf_of = |page| {
+            let sheet = lay_out(page, 1.6, MapLayout::Alone, Some(&key));
+            (text(&build_pdf(&[(&tiny_png(), &sheet)]).unwrap()), sheet)
+        };
+        let (off, sheet) = pdf_of(page);
+        let (on, _) = pdf_of(PageSpec {
+            bleed: true,
+            ..page
+        });
+        let (w, h) = sheet.page;
+        let b = mm_to_pt(3.0);
+        assert_eq!(page_count(&on), 2);
+        let trim = format!("0 0 {} {}", num(w), num(h));
+        assert_eq!(off.matches(&format!("/MediaBox [{trim}]")).count(), 2);
+        assert!(!off.contains("/TrimBox") && !off.contains("/BleedBox"));
+        let bled = [-b, -b, w + b, h + b].map(num).join(" ");
+        for boxes in [
+            format!("/MediaBox [{bled}]"),
+            format!("/BleedBox [{bled}]"),
+            format!("/TrimBox [{trim}]"),
+        ] {
+            assert_eq!(on.matches(&boxes).count(), 2, "{boxes}");
+        }
+        // the ground fills the whole media box, on the key's page too
+        let ground = [-b, -b, w + 2.0 * b, h + 2.0 * b].map(num).join(" ");
+        assert_eq!(on.matches(&format!("{ground} re f")).count(), 2);
+        assert_eq!(off.matches(&format!("{trim} re f")).count(), 2);
+        // the map's matrix is the same with bleed or without
+        let matrix = |s: &str| {
+            let at = s.find(" cm\n/Im0 Do").unwrap();
+            s[..at].rsplit('\n').next().unwrap().to_string()
+        };
+        assert_eq!(matrix(&on), matrix(&off));
+    }
+
+    #[test]
     fn map_top_sets_the_key_under_the_map_on_the_maps_page_flipped_to_pdf_y() {
         let key = the_key();
         let sheet = sheet_of(Some(&key), MapLayout::Top(1));
@@ -712,6 +776,7 @@ mod tests {
             size: PageSize::A5,
             landscape: false,
             margin_mm: 10.0,
+            bleed: false,
         };
         let full = lay_out(page, 128.0 / 190.0, MapLayout::Top(1), Some(&key));
         let s = text(&build_pdf(&[(&tiny_png(), &full)]).unwrap());

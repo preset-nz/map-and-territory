@@ -43,8 +43,8 @@ export interface RowSource {
  */
 interface FrameProjection {
   numbers?: Record<string, number>;
-  /** Each map's paper in paper px. */
-  papers?: Record<string, { w: number; h: number }>;
+  /** Each map's paper in paper px, and its trim on the shapes made to be trimmed. */
+  papers?: Record<string, { w: number; h: number; trim?: number }>;
   /** Each map's grid ink as a CSS colour, by map id (Rust's `print::grid_ink`). */
   inks?: Record<string, string>;
   /** How each terrain hatches: palette node id, then terrain id (Rust's `hatch::styles`). */
@@ -548,11 +548,13 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     numbers: Record<string, number> | undefined,
     ink: string,
     paper: string,
+    trim: number | undefined,
   ): Record<string, unknown> => {
     const children = locationRows(rows, row);
     const base = stateOf(row);
     const face = sheetStyle(base.face, map.values?.face);
-    const key = JSON.stringify([children.map((c) => numbers?.[c.id] ?? null), ink, paper, face]);
+    const places = children.map((c) => numbers?.[c.id] ?? null);
+    const key = JSON.stringify([places, ink, paper, face, trim]);
     const known = locationsStates.get(row);
     if (
       known &&
@@ -576,7 +578,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         size: v.size as number,
       };
     });
-    const state = { ...base, locations, face, ink, paper };
+    const state = { ...base, locations, face, ink, paper, ...(trim ? { trim } : {}) };
     locationsStates.set(row, { key, children, state });
     return state;
   };
@@ -605,7 +607,15 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         const row = rows.node(id);
         if (!row) continue;
         if (row.type === 'locations') {
-          const whole = locationsState(rows, row, map, derived.numbers, ink, paperColour);
+          const whole = locationsState(
+            rows,
+            row,
+            map,
+            derived.numbers,
+            ink,
+            paperColour,
+            paperSize.trim,
+          );
           // built once: both entries (the areas and the over-grid marks) share this object
           const state = print ? withoutHiddenPlaces(whole) : whole;
           const visible = state.visible !== false;
