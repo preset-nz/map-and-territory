@@ -1,24 +1,20 @@
 Render Pipeline (Overview)
 
-- SceneFrame is constructed in the UI (CanvasViewport) from store state (size, paper, camera, layers, palette).
-- A render service receives resize + frame messages and drives a backend:
-  - Worker service (src/render/service.ts + src/render/worker.ts): uses OffscreenCanvas and a dedicated thread.
-- Backend (src/render/backends/canvas2d.ts): orchestrates drawing and delegates visuals to layer adapters.
+- A SceneFrame (size, pixel ratio, paper, camera, layers, palette, paper edge) is built from the document mirror by `src/app/scene/frame.ts`; `src/app/canvas-host.tsx` sends it on.
+- `RenderService` (`service.ts`) posts resizes, delta-encoded frames (`delta.ts`), textures and exports to a worker (`worker.ts`), which draws on an OffscreenCanvas.
+- The backend (`backends/canvas2d.ts`) orchestrates drawing and leaves the visuals to layer adapters.
 
 Key points
 
-- Single source of truth: the backend calls getLayerType(layer.type).adapter.drawMain(ctx, state, env) for each visible layer (bottom → top).
-- The backend computes screen-space layout once per frame:
-  - the paper view via paperView (src/render/geometry.ts): the paper's screen rect and the fit that scales its size in paper px (from the projection, `print::paper_size` in Rust) into it.
-  - grid hint via deriveGridHint for adapters that align to the grid.
+- The backend draws the visible layers bottom to top with `getLayerType(layer.type).adapter.drawMain(ctx, state, env)`, or `drawOverGrid` for an entry whose `pass` is `over-grid`.
+- Once per frame the backend works out:
+  - the paper view (`paperView`, `geometry.ts`): the paper's screen rect and the fit that scales its size in paper px (from the projection, `print::paper_size` in Rust) into it.
+  - the hex grid's size and orientation (`gridEnv`, `grid-env.ts`) for adapters that align to the grid.
 - The Paper adapter draws the paper fill; the backend draws only a simple paper outline, in the colour the frame carries (`paperEdge`, resolved by `src/app/scene/paper-edge.ts`).
 - The canvas element and its bitmap keep the screen's size and the wrapper clips them (`src/app/canvas-buffer.ts`, `canvas-surface.ts`): the window resizing never stretches or clears the picture. The worker sets the bitmap's size only in the task that draws.
+- Shared by adapters: `faces.ts` (every canvas `font` string), `hand.ts` (drawing by hand), `furniture.ts` (anchors and insets), `measure.ts` (text widths).
 
-Worker vs. Fallback
+Worker
 
-- In development/production, the app uses the worker exclusively and halts if unsupported.
-- Fallback renderer has been removed; tests and E2E run with the worker.
-
-Debugging
-
-- The canvas element exposes data attributes during worker init (stage, error) and a small overlay can be enabled with NEXT_PUBLIC_DEBUG=renderer.
+- The worker is the only renderer. If it can't start, the service logs the stage it failed at and no map is drawn.
+- Unit tests call the backend and adapters with mock contexts, without a worker.

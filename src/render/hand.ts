@@ -155,23 +155,6 @@ export function handRing(c: Pt, r: number, hand: Hand, seed: string): Pt[] {
   return out;
 }
 
-/**
- * Strokes the circle of radius `r` about `c` in `hand` at `width`. Scratched goes round again,
- * thinner, with a wobble of its own.
- */
-export function strokeRing(ctx: Pen, c: Pt, r: number, hand: Hand, seed: string, width: number) {
-  ctx.lineWidth = width;
-  trace(ctx, handRing(c, r, hand, seed));
-  ctx.closePath();
-  ctx.stroke();
-  if (hand !== 'clean' && HANDS[hand].twice) {
-    ctx.lineWidth = width * SECOND_STROKE;
-    trace(ctx, handRing(c, r, hand, `${seed}:again`));
-    ctx.closePath();
-    ctx.stroke();
-  }
-}
-
 /** How far a stroke in `hand` can stray past where it is drawn: its wobble and overshoot. */
 export function handStray(hand: Hand): number {
   return hand === 'clean' ? 0 : HANDS[hand].amp + HANDS[hand].overshoot;
@@ -195,33 +178,40 @@ function trace(ctx: Pen, pts: Pt[]) {
 }
 
 /**
- * Strokes `a`→`b` in `hand` at `width`, in the context's stroke style. Scratched goes over it
- * again, thinner, with a wobble of its own.
+ * Strokes the path `points` gives for `seed` at `width`, in the context's stroke style. A hand
+ * that goes twice goes over it again, thinner, with a wobble of its own.
  */
-export function strokeByHand(ctx: Pen, a: Pt, b: Pt, hand: Hand, seed: string, width: number) {
-  ctx.lineWidth = width;
-  trace(ctx, handLine(a, b, hand, seed));
-  ctx.stroke();
-  if (hand !== 'clean' && HANDS[hand].twice) {
-    ctx.lineWidth = width * SECOND_STROKE;
-    trace(ctx, handLine(a, b, hand, `${seed}:again`));
+function strokeTwice(
+  ctx: Pen,
+  points: (seed: string) => Pt[],
+  hand: Hand,
+  seed: string,
+  width: number,
+  closed = false,
+) {
+  const stroke = (w: number, s: string) => {
+    ctx.lineWidth = w;
+    trace(ctx, points(s));
+    if (closed) ctx.closePath();
     ctx.stroke();
-  }
+  };
+  stroke(width, seed);
+  if (hand !== 'clean' && HANDS[hand].twice) stroke(width * SECOND_STROKE, `${seed}:again`);
 }
 
-/**
- * Strokes the side `a`→`b` in `hand` at `width`, held at both ends (`handEdge`). Scratched goes
- * over it again, thinner, with a wobble of its own.
- */
+/** Strokes the open stroke `a`→`b` in `hand` at `width` (`handLine`). */
+export function strokeByHand(ctx: Pen, a: Pt, b: Pt, hand: Hand, seed: string, width: number) {
+  strokeTwice(ctx, (s) => handLine(a, b, hand, s), hand, seed, width);
+}
+
+/** Strokes the side `a`→`b` in `hand` at `width`, held at both ends (`handEdge`). */
 export function strokeEdge(ctx: Pen, a: Pt, b: Pt, hand: Hand, seed: string, width: number) {
-  ctx.lineWidth = width;
-  trace(ctx, handEdge(a, b, hand, seed));
-  ctx.stroke();
-  if (hand !== 'clean' && HANDS[hand].twice) {
-    ctx.lineWidth = width * SECOND_STROKE;
-    trace(ctx, handEdge(a, b, hand, `${seed}:again`));
-    ctx.stroke();
-  }
+  strokeTwice(ctx, (s) => handEdge(a, b, hand, s), hand, seed, width);
+}
+
+/** Strokes the circle of radius `r` about `c` in `hand` at `width` (`handRing`). */
+export function strokeRing(ctx: Pen, c: Pt, r: number, hand: Hand, seed: string, width: number) {
+  strokeTwice(ctx, (s) => handRing(c, r, hand, s), hand, seed, width, true);
 }
 
 /** Fills the closed outline through `pts` as given, in the context's fill style. */

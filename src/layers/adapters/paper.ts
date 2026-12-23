@@ -44,5 +44,3 @@ export const PaperType = {
   adapter: PaperAdapter,
   policy: { canDelete: false, canDuplicate: false, maxInstances: 1 },
 } as const;
-
-// Properties schema is registered by the paper plugin during activation.

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { HANDS, handLine, handOf, handOutline, handTilt, rectCorners } from '@/render/hand';
+import {
+  HANDS,
+  handLine,
+  handOf,
+  handOutline,
+  handTilt,
+  rectCorners,
+  SECOND_STROKE,
+  strokeByHand,
+  strokeEdge,
+  strokeRing,
+} from '@/render/hand';
 
 // Drawing by hand (design/drawing-by-hand.md): the wobble is seeded, bounded by the hand's
 // amplitude, and overshoots open strokes by no more than the hand allows.
@@ -58,4 +69,61 @@ describe('the hand', () => {
       }
     });
   }
+});
+
+/** The strokes a helper makes: each one's width, first point and whether it was closed. */
+function pen(draw: (ctx: CanvasRenderingContext2D) => void) {
+  const strokes: { width: number; start: string; closed: boolean }[] = [];
+  let start = '';
+  let closed = false;
+  const ctx = {
+    lineWidth: 0,
+    beginPath() {
+      closed = false;
+    },
+    moveTo(x: number, y: number) {
+      start = `${x},${y}`;
+    },
+    lineTo() {},
+    closePath() {
+      closed = true;
+    },
+    stroke() {
+      strokes.push({ width: this.lineWidth, start, closed });
+    },
+    fill() {},
+  };
+  draw(ctx as unknown as CanvasRenderingContext2D);
+  return strokes;
+}
+
+describe('the hand’s strokes', () => {
+  const helpers = [
+    ['stroke', false, (c, h) => strokeByHand(c, a, b, h, 's', 10)],
+    ['edge', false, (c, h) => strokeEdge(c, a, b, h, 's', 10)],
+    ['ring', true, (c, h) => strokeRing(c, a, 50, h, 's', 10)],
+  ] as const satisfies readonly (readonly [
+    string,
+    boolean,
+    (c: CanvasRenderingContext2D, h: 'clean' | 'drawn' | 'scratched') => void,
+  ])[];
+
+  for (const [name, closed, draw] of helpers) {
+    it(`${name}: once when clean or drawn, again thinner when scratched`, () => {
+      for (const hand of ['clean', 'drawn'] as const) {
+        const once = pen((c) => draw(c, hand));
+        expect(once.map((s) => [s.width, s.closed])).toEqual([[10, closed]]);
+      }
+      const twice = pen((c) => draw(c, 'scratched'));
+      expect(twice.map((s) => [s.width, s.closed])).toEqual([
+        [10, closed],
+        [10 * SECOND_STROKE, closed],
+      ]);
+    });
+  }
+
+  it('gives the second stroke a wobble of its own', () => {
+    const [first, again] = pen((c) => strokeByHand(c, a, b, 'scratched', 's', 10));
+    expect(again.start).not.toBe(first.start);
+  });
 });

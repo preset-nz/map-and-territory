@@ -39,10 +39,6 @@ export class Canvas2DBackend implements RenderBackend {
       this.ctx.lineCap = 'butt';
       this.ctx.lineJoin = 'miter';
       this.ctx.miterLimit = 10;
-      this.ctx.shadowOffsetX = 10;
-      this.ctx.shadowOffsetY = 10;
-      this.ctx.shadowBlur = 0;
-      this.ctx.shadowColor = 'rgba(0, 0, 0, 0)';
     }
   }
 
