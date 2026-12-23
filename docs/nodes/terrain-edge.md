@@ -39,6 +39,8 @@ The wall is hachured on its outer side, so it reads as cut into rock: short tape
 
 The wall follows the map's hand. A clean one is smooth; the drawn and scratched hands lay it in uneven stone. The wall and its hachures are drawn in the grid's ink, and their weight and the band's width follow the hex size.
 
+[Draw floors and walls](../guides/floors-and-walls.md) goes through a whole floor plan, from the painted hexes to the furniture.
+
 A Freeform layer shows one Coast or Terrain Edge layer at a time: the topmost one reading it. A Hatch layer above a Terrain Edge marks what is outside and leaves the band clear.
 
 ## Examples
