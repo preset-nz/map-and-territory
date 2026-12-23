@@ -1003,7 +1003,7 @@ fn a_changed_aspect_keeps_the_painted_hexes_and_undoes() {
     let layer = format!("{MAP}/freeform");
     d.run(
         "freeform.paint",
-        &json!({ "at": layer, "cells": [{ "q": 15, "r": 0, "terrainId": "water" }] }),
+        &json!({ "at": layer, "cells": [{ "q": 15, "r": 0, "terrainId": "blood-mires" }] }),
     )
     .unwrap();
     let painted = |d: &Doc| {
