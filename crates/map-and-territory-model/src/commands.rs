@@ -223,7 +223,7 @@ struct AtArgs {
     at: String,
 }
 
-/// Where a move would put the layer at `at`, or why it can't move. The anchors hold the ends
+/// The layer's map and its `layers` after the move, or why it can't move. The anchors hold the ends
 /// of `layers` (paper first, hexgrid last), so a move stays in `1..len-1`.
 fn moved(d: &Doc, at: &str, how: Move) -> Result<(NodeId, Vec<NodeId>), String> {
     let node = d.tree().at(at).ok_or_else(|| format!("no node at {at}"))?;
@@ -249,7 +249,7 @@ fn moved(d: &Doc, at: &str, how: Move) -> Result<(NodeId, Vec<NodeId>), String> 
     }
     let id = ids.remove(from);
     ids.insert(to, id);
-    Ok((node.id(), ids))
+    Ok((map.id(), ids))
 }
 
 fn declare_move(c: &mut Commands<MapAndTerritory>, id: &str, label: &'static str, how: Move) {
@@ -259,13 +259,7 @@ fn declare_move(c: &mut Commands<MapAndTerritory>, id: &str, label: &'static str
         move |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| moved(d, &a.at, how).is_ok()),
         move |d: &mut Doc, p: &Json| {
             let a: AtArgs = payload(p)?;
-            let (_, ids) = moved(d, &a.at, how).map_err(refuse)?;
-            let map = d
-                .tree()
-                .at(a.at.as_str())
-                .and_then(|n| n.parent())
-                .map(|m| m.id())
-                .expect("moved() found the map");
+            let (map, ids) = moved(d, &a.at, how).map_err(refuse)?;
             Ok(Outcome::from(
                 d.edit(label, |tx| tx.set_order(map, LAYERS, ids))?.1,
             ))
@@ -366,9 +360,15 @@ fn declare_duplicate(c: &mut Commands<MapAndTerritory>) {
 
 /// After a copy under a map: the copy only in its own family's order, paper first and hexgrid
 /// last in `layers`.
-fn tidy_orders(tx: &mut Edit<'_>, map: NodeId, copy: NodeId) -> rhizome_core::Result<()> {
+pub(crate) fn tidy_orders(
+    tx: &mut Edit<'_>,
+    map: NodeId,
+    copy: NodeId,
+) -> rhizome_core::Result<()> {
     let plan: Vec<(&str, Vec<NodeId>)> = {
-        let m = tx.at(map).expect("the map exists");
+        let m = tx.at(map).ok_or_else(|| {
+            rhizome_core::Error::Structural("the copy's map isn't in the campaign".into())
+        })?;
         let is_furniture = m
             .children()
             .find(|c| c.id() == copy)
