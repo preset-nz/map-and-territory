@@ -11,7 +11,7 @@ import {
   cn,
   Icons,
 } from '@preset.nz/ux-kit';
-import { type KeyboardEvent, memo, useState } from 'react';
+import { type KeyboardEvent, memo, useEffect, useState } from 'react';
 import { useRun } from '../document';
 import {
   PAGES_PATH,
@@ -407,44 +407,38 @@ function LayerItem({
   const row = useShownRow(id);
   const mirror = useMirror();
   const source = useShownRow(row?.type === 'hatch' ? row.refs?.source?.node : null);
+  const places = useOrder(id, 'locations');
+  const [open, setOpen] = useState(true);
+  // a place picked on the map shows its row, also in a folded layer
+  const picked = places.find((p) => isRowSelected(selected, p, from));
+  useEffect(() => {
+    if (picked) setOpen(true);
+  }, [picked]);
   if (!row) return null;
   const link = hatchLink(row, source, mirror.schema);
+  const foldable = places.length > 0;
   return (
     <>
       <Item
         row={row}
         depth={depth}
         title={link?.title}
+        expanded={foldable ? open : undefined}
+        onToggleExpanded={foldable ? () => setOpen((o) => !o) : undefined}
         from={from}
         selected={isRowSelected(selected, id, from)}
         onSelect={() => selection.selectLayer(id, from?.view)}
         icon={from ? <Icons.Link /> : row.type === 'locations' ? <Icons.MapPinArea /> : icon}
       />
-      {row.type === 'locations' && (
-        <LocationItems layerId={id} selected={selected} depth={depth + 1} from={from} />
-      )}
+      {open &&
+        places.map((place) => (
+          <LocationItem key={place} id={place} selected={selected} depth={depth + 1} from={from} />
+        ))}
     </>
   );
 }
 
-/** A locations layer's places, under it in its order (epic 28); each selects as a layer does. */
-function LocationItems({
-  layerId,
-  selected,
-  depth,
-  from,
-}: {
-  layerId: string;
-  selected: Selected;
-  depth: number;
-  from?: FromBase;
-}) {
-  const ids = useOrder(layerId, 'locations');
-  return ids.map((id) => (
-    <LocationItem key={id} id={id} selected={selected} depth={depth} from={from} />
-  ));
-}
-
+/** A place, under its locations layer in that layer's order (epic 28); selects as a layer does. */
 function LocationItem({
   id,
   selected,

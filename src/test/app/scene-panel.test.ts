@@ -572,6 +572,42 @@ describe('the scene panel', () => {
     expect(view.queryByRole('group', { name: 'Furniture' })).toBeNull();
   });
 
+  it('folds a locations layer, and opens it for a place picked on the map', async () => {
+    const rows = doc()
+      .map((r) => (r.id === 'm' ? { ...r, orders: { layers: ['p', 'l', 'g'] } } : r))
+      .concat([
+        row('l', '/maps/map/locations', 'locations', {
+          parent: 'm',
+          values: { name: 'Furniture', visible: true },
+          orders: { locations: ['bed'] },
+        }),
+        row('bed', '/maps/map/locations/bed', 'location', {
+          parent: 'l',
+          values: { name: 'Bed', visible: true },
+        }),
+      ]);
+    const { view, mirror } = mount(rows);
+    await act(async () => {
+      await mirror.start();
+    });
+    const layer = () => view.getByRole('treeitem', { name: /Furniture/ });
+    const fold = (name: string) => within(layer()).getByLabelText(name);
+    await act(async () => {
+      fireEvent.click(fold('Collapse'));
+    });
+    expect(view.queryByText('Bed')).toBeNull();
+    await act(async () => {
+      selection.selectLayer('bed');
+    });
+    expect(view.getByText('Bed')).toBeTruthy();
+    // it folds again with the place still selected
+    await act(async () => {
+      fireEvent.click(fold('Collapse'));
+    });
+    expect(view.queryByText('Bed')).toBeNull();
+    expect(fold('Expand')).toBeTruthy();
+  });
+
   it('shows a hidden layer with the eye, as one command', async () => {
     const { view, mirror, ran } = mount();
     await act(async () => {

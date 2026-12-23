@@ -1,6 +1,6 @@
 ---
 title: Draw floors and walls
-summary: A building or a cave from painted hexes, with a wall round it, doors, a flooded floor and furniture.
+summary: A building or a cave from painted hexes, with a wall round it, doors, water and furniture.
 order: 2
 ---
 
@@ -37,16 +37,21 @@ Adding the layer ticks every terrain you have painted so far, except water. When
 1. Select the Freeform layer and paint one hex of floor out through the wall, or between two rooms. A passage one hex wide stays open.
 2. For a closed door, put a [place with an icon](#to-add-stairs-doors-and-furniture) on that hex, with a bar for its drawing.
 
-## To flood a floor
+## To put water inside the walls
 
-A flooded floor needs a water terrain of its own. If it shared one with the sea, ticking it would put the sea inside the wall.
+A pool, a sewer, a cistern and a flooded cellar are all made the same way. Two settings decide what a hex looks like:
+
+- **Its terrain's Type** decides whether it's water. Water gets wave marks: rows of them inside the wall, a few single ones outside.
+- **The Floor box** for its terrain decides whether it's inside the wall.
+
+So water inside the walls is a water terrain with its Floor box ticked. It needs to be a different terrain from any water outside, because the box counts for the whole layer.
 
 1. In the setting strip, click a terrain the map doesn't use. If the setting has a lock beside its name, click **Make It Ours** first.
 2. Set its **Type** to **Water**, and pick a colour.
-3. Select the Freeform layer and paint the floor with it.
+3. Select the Freeform layer and paint the pool, or the whole floor, with it.
 4. Select the Terrain Edge layer and tick that terrain under **Floor**.
 
-![Left, a flooded floor and the sea painted in the same dark colour: the floor can't be seen. Right, with the Terrain Edge layer, the wall shows and rows of waves cross the flooded floor.](img/floors-flooded.webp)
+![Left, a flooded cellar and the sea painted in the same dark colour: the cellar can't be seen. Right, with the Terrain Edge layer, the wall shows and rows of waves cross the cellar.](img/floors-flooded.webp)
 
 ## To add stairs, doors and furniture
 
