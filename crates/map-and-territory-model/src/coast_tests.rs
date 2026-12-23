@@ -7,7 +7,7 @@ use rhizome_core::{IdSource, Value};
 use rhizome_pom::{Document, MemoryStore};
 use serde_json::{json, Value as Json};
 
-use super::cliffs::{apart, CLOSEST, STRIDE};
+use super::cliffs::{apart, CLOSEST, ROCK_APART, ROCK_MOST, STRIDE};
 use super::coast::{Coast, Curve, Region, BAND};
 use super::field::{Grid, Hand, STEP};
 use super::terrain::Terrains;
@@ -1003,7 +1003,7 @@ fn floors() -> (Doc, Grid, BTreeSet<(i64, i64)>) {
     floor.extend((from.0..to.0).map(|q| (q, from.1)));
     let mut cells = Vec::new();
     for q in -40..=60 {
-        for r in -5..=30 {
+        for r in -20..=30 {
             let (x, y) = g.centre((q, r));
             if (0.0..1200.0).contains(&x) && (0.0..750.0).contains(&y) {
                 let id = if floor.contains(&(q, r)) { &sand } else { &sea };
@@ -1058,7 +1058,7 @@ fn every_floor_has_its_wall_and_every_hex_centre_keeps_its_side() {
         let wall = flatten(&edge.line);
         let band = flatten(&edge.band);
         for q in -40..=60 {
-            for r in -5..=30 {
+            for r in -20..=30 {
                 let c = g.centre((q, r));
                 if !(0.0..1200.0).contains(&c.0) || !(0.0..750.0).contains(&c.1) {
                     continue;
@@ -1141,4 +1141,86 @@ fn terrain_edge_timing() {
             bytes as f64 / 1000.0
         );
     }
+}
+
+// --- the wall's hachures (epic 41 story 2) ------------------------------------------------
+
+#[test]
+fn every_wall_stroke_starts_on_the_line_and_ends_outside_it_in_the_band() {
+    for hand in ["clean", "drawn", "scratched"] {
+        let (mut d, g, _) = floors();
+        run(
+            &mut d,
+            "value.set",
+            json!({ "at": MAP, "key": "hand", "value": hand }),
+        );
+        let derived = Derived::of(d.tree());
+        let (wall, band) = (
+            flatten(&shape(&derived).line),
+            flatten(&shape(&derived).band),
+        );
+        let all = strokes(&d);
+        assert!(all.len() > 200, "{hand}: {}", all.len());
+        for s in &all {
+            let (foot, tip) = ((s[0], s[1]), (s[2], s[3]));
+            assert!(against(&wall, foot).1 < 1.5, "{hand}: off the line: {s:?}");
+            let (inside, off) = against(&wall, tip);
+            assert!(!inside && off > 0.2 * g.size, "{hand}: {s:?}");
+            assert!(against(&band, tip).0, "{hand}: past the band: {s:?}");
+            assert!(length(s) <= (ROCK_MOST * g.size) + 0.15, "{s:?}");
+            // nowhere along it does it come back to a wall
+            for t in [0.5, 0.75, 1.0] {
+                let p = (foot.0 + (tip.0 - foot.0) * t, foot.1 + (tip.1 - foot.1) * t);
+                let (inside, off) = against(&wall, p);
+                assert!(!inside && off > 0.4 * t * length(s), "{hand}: {s:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn wall_strokes_keep_apart_at_the_door_and_the_passage() {
+    let (d, g, _) = floors();
+    let all = strokes(&d);
+    // the door's tip, a sharp corner outwards; the passage's mouth, a sharp one inwards
+    let door = g.centre({
+        let (q, r) = g.hex_at(200.0, 150.0);
+        (q + 4, r)
+    });
+    let mouth = g.centre({
+        let (q, r) = g.hex_at(300.0, 500.0);
+        (q + 4, r)
+    });
+    for (name, at) in [("door", door), ("mouth", mouth)] {
+        let near = all
+            .iter()
+            .filter(|s| (s[0] - at.0).hypot(s[1] - at.1) < 3.0 * g.size)
+            .count();
+        assert!(near > 3, "{name}: {near}");
+    }
+    for (i, a) in all.iter().enumerate() {
+        for b in &all[i + 1..] {
+            let gap = apart(((a[0], a[1]), (a[2], a[3])), ((b[0], b[1]), (b[2], b[3])));
+            assert!(gap > ROCK_APART * g.size - 0.15, "{gap}: {a:?} {b:?}");
+        }
+    }
+}
+
+#[test]
+fn wall_strokes_are_longer_on_the_shaded_side_and_the_same_every_time() {
+    let (d, ..) = floors();
+    let all = strokes(&d);
+    assert_eq!(all, strokes(&d), "the same document, the same strokes");
+    let mean = |east: f64| {
+        let side: Vec<f64> = all
+            .iter()
+            .filter(|s| east * (s[2] - s[0]) / length(s) > 0.7)
+            .map(length)
+            .collect();
+        assert!(side.len() > 20);
+        side.iter().sum::<f64>() / side.len() as f64
+    };
+    // the sun is in the west
+    let (lit, shaded) = (mean(-1.0), mean(1.0));
+    assert!(shaded > lit * 1.15, "{lit} {shaded}");
 }

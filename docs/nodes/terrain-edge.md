@@ -31,14 +31,16 @@ Floor lists the terrains inside the wall. When the layer is added these are all 
 
 A door is one hex painted out through the wall. A passage one hex wide stays open, and a hex's centre always stays on its own side of the wall.
 
-The wall follows the map's hand. A clean one is smooth; the drawn and scratched hands lay it in uneven stone. It is drawn in the grid's ink, and its weight and the band's width follow the hex size.
+The wall is hachured on its outer side, so it reads as cut into rock: short tapered strokes that start on the wall and point out into the band, a few of them long. They are longer and heavier on faces turned away from the sun, which is always in the west, and shorter or left out where they would crowd, as in an inside corner.
+
+The wall follows the map's hand. A clean one is smooth; the drawn and scratched hands lay it in uneven stone. The wall and its hachures are drawn in the grid's ink, and their weight and the band's width follow the hex size.
 
 A Freeform layer shows one Coast or Terrain Edge layer at a time: the topmost one reading it. A Hatch layer above a Terrain Edge marks what is outside and leaves the band clear.
 
 ## Examples
 
 <!-- examples:begin — `just examples` rewrites this block; write outside it -->
-![On the left, two rooms painted on a Freeform layer, with a passage and a door one hex wide. On the right, the same hexes under a Terrain Edge layer: a heavy wall round the floor, on a pale band.](img/terrain-edge-before-after.webp)
+![On the left, two rooms with a passage and a door one hex wide, under a Terrain Edge layer: a heavy wall round the floor, hachured into a pale band. On the right, the same hexes as painted on the Freeform layer.](img/terrain-edge-before-after.webp)
 
-*On the left, two rooms painted on a Freeform layer, with a passage and a door one hex wide. On the right, the same hexes under a Terrain Edge layer: a heavy wall round the floor, on a pale band.*
+*On the left, two rooms with a passage and a door one hex wide, under a Terrain Edge layer: a heavy wall round the floor, hachured into a pale band. On the right, the same hexes as painted on the Freeform layer.*
 <!-- examples:end -->

@@ -103,7 +103,12 @@ function hachure(ctx: CanvasRenderingContext2D, strokes: number[]) {
   ctx.fill();
 }
 
-function strokeLine(ctx: CanvasRenderingContext2D, shape: CoastShape, ink = '#000000') {
+function strokeLine(
+  ctx: CanvasRenderingContext2D,
+  shape: CoastShape,
+  ink = '#000000',
+  lineOnly = false,
+) {
   ctx.save();
   ctx.strokeStyle = ink;
   ctx.lineJoin = 'round';
@@ -122,7 +127,8 @@ function strokeLine(ctx: CanvasRenderingContext2D, shape: CoastShape, ink = '#00
   fine(shape.broken, BROKEN);
   ctx.globalAlpha = whole;
   // under the coast line, which covers their thin ends
-  if (shape.hachures) {
+  // a terrain edge's go under its floor, with the fills; with no fills drawn, here
+  if (shape.hachures && (!shape.band || lineOnly)) {
     ctx.fillStyle = ink;
     hachure(ctx, shape.hachures);
   }
@@ -167,6 +173,10 @@ function drawFills(ctx: CanvasRenderingContext2D, state: CoastState, env: Render
     trace(ctx, shape.band);
     ctx.fillStyle = state.paper ?? '#ffffff';
     ctx.fill('evenodd');
+    if (shape.hachures) {
+      ctx.fillStyle = state.ink ?? '#000000';
+      hachure(ctx, shape.hachures);
+    }
   }
   within(shape.flats);
   within(shape.land);
@@ -176,11 +186,11 @@ export const CoastAdapter: LayerAdapter<CoastState> = {
   title: 'Coast',
   drawMain(ctx, state, env) {
     drawFills(ctx, state, env);
-    if (state.shape) strokeLine(ctx, state.shape, state.ink);
+    if (state.shape) strokeLine(ctx, state.shape, state.ink, state.lineOnly);
   },
   drawFills,
   drawLine(ctx, state) {
-    if (state.shape) strokeLine(ctx, state.shape, state.ink);
+    if (state.shape) strokeLine(ctx, state.shape, state.ink, state.lineOnly);
   },
   getInvalidationKey(state) {
     const colours = state.colours?.join() ?? '';

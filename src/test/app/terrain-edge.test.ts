@@ -52,7 +52,7 @@ describe('a terrain edge', () => {
     expect(coasted(layers(undefined).source.state)).toBe(false);
   });
 
-  it('draws the band in the paper’s colour under the floor, and the wall on top', () => {
+  const drawn = (of: CoastShape, more: { lineOnly?: boolean } = {}) => {
     const calls: string[] = [];
     const ctx = {
       globalAlpha: 1,
@@ -76,14 +76,32 @@ describe('a terrain edge', () => {
         calls.push(`stroke ${this.lineWidth}`);
       },
     };
-    const state = { shape, colours: ['#101010', '#a0a0a0'], ink: '#000', paper: '#fafafa' };
-    TerrainEdgeType.adapter.drawMain(ctx as unknown as CanvasRenderingContext2D, state, {
-      size: { w: 100, h: 100 },
-      grid: { size: 10, orientation: 'pointy' },
-    } as never);
-    const band = calls.indexOf('fill #fafafa');
-    expect(band).toBeGreaterThan(-1);
-    expect(calls.indexOf('clip')).toBeGreaterThan(band);
-    expect(calls.at(-1)).toBe('stroke 6');
+    const state = { shape: of, colours: ['#101010', '#a0a0a0'], ink: '#000', paper: '#fafafa' };
+    TerrainEdgeType.adapter.drawMain(
+      ctx as unknown as CanvasRenderingContext2D,
+      { ...state, ...more },
+      { size: { w: 100, h: 100 }, grid: { size: 10, orientation: 'pointy' } } as never,
+    );
+    return calls;
+  };
+  const hachured = { ...shape, hachures: [20, 50, 12, 50, 2] };
+
+  it('draws outside, band, hachures, floor, wall, in that order', () => {
+    expect(drawn(hachured)).toMatchInlineSnapshot(`
+      [
+        "fill #101010",
+        "fill #a0a0a0",
+        "fill #fafafa",
+        "fill #000",
+        "clip",
+        "fill #101010",
+        "fill #a0a0a0",
+        "stroke 6",
+      ]
+    `);
+  });
+
+  it('keeps the hachures where the source’s image leaves it the line alone', () => {
+    expect(drawn(hachured, { lineOnly: true })).toEqual(['fill #000', 'stroke 6']);
   });
 });

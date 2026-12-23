@@ -19,7 +19,7 @@ use rhizome_pom::{payload, Commands, Document, Error, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
-use super::cliffs::hachures;
+use super::cliffs::{hachures, rock};
 use super::commands::add_layer;
 use super::field::{joined, Classes, Field, Grid, Hand, Hexes, Path, LOOSENESS, NEIGHBOURS, STEP};
 use super::freeform::{CHUNK, CHUNKS};
@@ -231,7 +231,7 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
     }
     c.add(
         "coast.link",
-        |_| "Set Coast Source".into(),
+        |_| "Set Source".into(),
         |d: &Doc, p: &Json| payload::<LinkArgs>(p).is_ok_and(|a| ok(d, &a).is_ok()),
         |d: &mut Doc, p: &Json| {
             let a: LinkArgs = payload(p)?;
@@ -239,9 +239,14 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
             let coast = d.tree().at(a.at.as_str()).expect("checked");
             let source = d.tree().at(a.source.as_str()).expect("checked").id();
             let coast_id = coast.id();
+            let label = if coast.type_name() == TERRAIN_EDGE.id {
+                "Set Terrain Edge Source"
+            } else {
+                "Set Coast Source"
+            };
             let same = coast.resolve(SOURCE).is_some_and(|s| s.id() == source);
             Ok(Outcome::from(
-                d.edit("Set Coast Source", |tx| {
+                d.edit(label, |tx| {
                     if same {
                         return Ok(());
                     }
@@ -503,7 +508,7 @@ pub struct Coast {
     /// The wet sand's broken lines, each dash a curve of its own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub broken: Vec<Curve>,
-    /// The cliff hachures, `cliffs::STRIDE` numbers to a stroke.
+    /// The cliff hachures, or a terrain edge's all round, `cliffs::STRIDE` numbers to a stroke.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hachures: Vec<f32>,
     /// A terrain edge's band: what is inside it, even-odd, is paper under the floor.
@@ -692,6 +697,9 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
         // signed, so this is the outer side alone
         let open = low.halved().from_line(&edge);
         out.band = curves(&open.contours(BAND * grid.size));
+        // from the first line alone; the scratched hand's second go has no strokes
+        let floor = Classes::of(grid, &core, reach);
+        out.hachures = rock(&high, &open, grid, &floor, &inputs.seed);
     }
     if inputs.ripple {
         out.ripples = ripples(&low, &edge, grid.size);

@@ -614,13 +614,13 @@ fn terrain_edge_page(d: &mut Doc, _: &Path) -> Vec<Example> {
     run(d, "terrain-edge.add", json!({ "at": t }));
 
     vec![Example {
-        maps: &["Painted hexes", "Terrain edge"],
-        thumb: Some([0.2, 0.2, 0.6]),
+        maps: &["Terrain edge", "Painted hexes"],
+        thumb: Some([0.04, 0.08, 0.3]),
         ..ex(
             "terrain-edge",
             "",
             "terrain-edge-before-after",
-            "On the left, two rooms painted on a Freeform layer, with a passage and a door one hex wide. On the right, the same hexes under a Terrain Edge layer: a heavy wall round the floor, on a pale band.",
+            "On the left, two rooms with a passage and a door one hex wide, under a Terrain Edge layer: a heavy wall round the floor, hachured into a pale band. On the right, the same hexes as painted on the Freeform layer.",
         )
     }]
 }
