@@ -4,6 +4,7 @@ use rhizome_core::{IdSource, Ref, Value};
 use rhizome_pom::{Document, MemoryStore, ObjectModel};
 use serde_json::{json, Value as Json};
 
+use super::coords;
 use super::derived::Derived;
 use super::locations::key;
 use super::views;
@@ -386,10 +387,25 @@ fn a_view_has_its_bases_paper_and_grid() {
     let mut d = doc();
     set(&mut d, &format!("{BASE}/paper"), "aspect", json!("4:3"));
     set(&mut d, &format!("{BASE}/hexgrid"), "size", json!(40.0));
+    set(
+        &mut d,
+        &format!("{BASE}/hexgrid"),
+        "coordinates",
+        json!("edges"),
+    );
+    set(
+        &mut d,
+        &format!("{BASE}/hexgrid"),
+        "coordinateEvery",
+        json!(2),
+    );
     let derived = Derived::of(d.tree());
     let (base, view) = (id(&d, BASE), id(&d, VIEW));
     assert_eq!(derived.papers[&view], derived.papers[&base]);
     assert_eq!(derived.coordinates[&view], derived.coordinates[&base]);
+    // and so its border
+    assert_eq!(derived.coordinates[&view].border.columns[1].text, "C");
+    assert!(coords::printed(&d.tree().at(VIEW).unwrap()));
     assert_eq!(derived.inks[&view], derived.inks[&base]);
     assert_eq!(derived.stacks.keys().collect::<Vec<_>>(), [&view]);
 }

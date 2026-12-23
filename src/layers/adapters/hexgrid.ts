@@ -58,6 +58,38 @@ export interface HexgridState {
   floor?: HexFloor;
   /** The icons standing on the map: a name one of them touches is left out. */
   icons?: HexIcons;
+  /** While the map prints names on the border: what it says, and in what (epic 38). */
+  border?: HexBorder;
+}
+
+/** A column's or a row's label, and where it stands along the two sides that carry it. */
+export interface BorderLabel {
+  text: string;
+  near: number;
+  far: number;
+}
+
+/** A map's border as Rust derives it (`coords.rs`): all in paper px. */
+export interface BorderNames {
+  /** How far in from each edge of the paper the neatline is. */
+  neat: number;
+  /** The letters' size. */
+  size: number;
+  /** Left to right: `near` along the top, `far` along the bottom. */
+  columns: BorderLabel[];
+  /** Top to bottom: `near` down the left, `far` down the right. */
+  rows: BorderLabel[];
+}
+
+/** The border as the frame gathers it for the grid's state. */
+export interface HexBorder extends BorderNames {
+  /** The names' key: changes whenever a label can. */
+  key: string;
+  /** Where the strip starts: the trim, or the paper's edge. */
+  inset: number;
+  face: string;
+  ink: string;
+  paper: string;
 }
 
 /** The place icons over a map's grid, as the frame gathers them; with `names` only. */
@@ -85,12 +117,17 @@ export interface HexNames {
   anchor: number;
   /** The trim in from each edge of the paper, in paper px; 0 on a shape that isn't trimmed. */
   inset: number;
+  border: BorderNames;
 }
 
 /** A name's letters against the hex's radius. */
 const NAME_SIZE = 0.3;
 /** Letters under this many device px are specks: the screen leaves every name out. */
 const NAME_MIN_DEVICE_PX = 4;
+/** The neatline's width in paper px. */
+const NEATLINE = 1.5;
+/** The least room between two border labels, against their size. */
+const LABEL_GAP = 0.35;
 
 // (removed unused pattern cache helper)
 
@@ -131,7 +168,8 @@ function split(name: string): number {
  * Each hex's name in its top, in the map's face and the grid's ink, muted. Text to read, so it
  * doesn't fade with the grid's line strength, and it has its own path past the ink noise. The
  * screen sets only the names in view; an export sets them all. A name the paper's edge (the trim,
- * on a shape made to be trimmed) would cut is left out: half of "A5" reads as a different hex.
+ * on a shape made to be trimmed) would cut is left out: half of "A5" reads as a different hex. So
+ * is one the border would cut or cover.
  *
  * Each name is set as two pieces. Every hex's name differs, and WebKit shapes a few thousand
  * different strings afresh on each draw; the pieces repeat, so their shapes stay cached (6,500
@@ -207,7 +245,7 @@ function drawNames(
     const headWidth = widthOf(head);
     const half = (headWidth + widthOf(tail)) / 2;
     const left = c.x + dx! - half;
-    const { inset } = names;
+    const inset = state.border?.neat ?? names.inset;
     if (
       left < inset ||
       left + half * 2 > env.size.w - inset ||
@@ -237,6 +275,80 @@ function drawNames(
     ctx.fillText(tail, left + headWidth, y);
     ctx.fillStyle = own;
     if (dark) ctx.globalAlpha = full * MUTED_INK_ALPHA;
+  }
+  ctx.restore();
+}
+
+/**
+ * Which of a side's labels to set so no two run together: every one, or every second, third and
+ * so on from the first, as `extent` (the widest, or the letters' height) needs.
+ */
+export function labelStep(at: readonly number[], extent: number, gap: number): number {
+  let pitch = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < at.length; i++) pitch = Math.min(pitch, Math.abs(at[i]! - at[i - 1]!));
+  return Number.isFinite(pitch) && pitch > 0 ? Math.max(1, Math.ceil((extent + gap) / pitch)) : 1;
+}
+
+/**
+ * The border: a strip of paper over the map's outer edge, a neatline round what is left, and
+ * each column's and row's label in the strip. It is drawn over the map and moves nothing. The
+ * strip starts at the trim; the paper runs on under the bleed, so a cut a little off shows no
+ * ground. A label that would reach into a corner is left out.
+ */
+function drawBorder(ctx: CanvasRenderingContext2D, border: HexBorder, env: RenderEnv) {
+  const { w, h } = env.size;
+  const { neat, inset, size, columns, rows } = border;
+  if (w <= neat * 2 || h <= neat * 2) return;
+  ctx.save();
+  ctx.fillStyle = border.paper;
+  // one ring, not four strips: their shared edges would show the map through in hairlines
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.rect(neat, neat, w - neat * 2, h - neat * 2);
+  ctx.fill('evenodd');
+  ctx.strokeStyle = border.ink;
+  ctx.lineWidth = NEATLINE;
+  ctx.strokeRect(neat, neat, w - neat * 2, h - neat * 2);
+  if (env.exporting || size * (env.deviceScale || 1) >= NAME_MIN_DEVICE_PX) {
+    ctx.fillStyle = border.ink;
+    ctx.font = faceFont(border.face, size);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const gap = size * LABEL_GAP;
+    const middle = (inset + neat) / 2;
+    const widths = columns.map((c) => ctx.measureText(c.text).width);
+    const widest = Math.max(0, ...widths);
+    for (const [side, y] of [
+      ['near', middle],
+      ['far', h - middle],
+    ] as const) {
+      const step = labelStep(
+        columns.map((c) => c[side]),
+        widest,
+        gap,
+      );
+      columns.forEach((c, i) => {
+        const x = c[side];
+        const half = widths[i]! / 2;
+        if (i % step === 0 && x - half >= neat && x + half <= w - neat) ctx.fillText(c.text, x, y);
+      });
+    }
+    for (const [side, x] of [
+      ['near', middle],
+      ['far', w - middle],
+    ] as const) {
+      const step = labelStep(
+        rows.map((r) => r[side]),
+        size,
+        gap,
+      );
+      rows.forEach((r, i) => {
+        const y = r[side];
+        if (i % step === 0 && y - size / 2 >= neat && y + size / 2 <= h - neat) {
+          ctx.fillText(r.text, x, y);
+        }
+      });
+    }
   }
   ctx.restore();
 }
@@ -431,13 +543,19 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
     // jittered with their corners
     if (state.names) drawNames(ctx, state, state.names, env, wobble?.shift ?? { x: 0, y: 0 });
   },
+  // above every other layer's drawing, and under the places, which stay in sight
+  drawOverGrid(ctx, state, env) {
+    if (state.border) drawBorder(ctx, state.border, env);
+  },
   getInvalidationKey(state) {
     const s = state;
     const colorKey = s.usePaletteColor ? 'palette' : s.color;
     const names = s.names ? `:${s.names.key}:${s.face}:${s.ink}` : '';
     const floor = s.floor ? `:floor:${s.floor.key}` : '';
     const icons = s.icons ? `:icons:${s.icons.key}` : '';
-    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}${names}${floor}${icons}`;
+    const b = s.border;
+    const border = b ? `:border:${b.key}:${b.face}:${b.ink}:${b.paper}` : '';
+    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}${names}${floor}${icons}${border}`;
   },
 };
 

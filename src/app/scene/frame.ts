@@ -10,7 +10,7 @@ import {
 } from '@/layers/adapters/coast';
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
-import type { HexFloor, HexIcons, HexNames } from '@/layers/adapters/hexgrid';
+import type { BorderNames, HexFloor, HexIcons, HexNames } from '@/layers/adapters/hexgrid';
 import {
   type LocationMarker,
   type LocationsState,
@@ -119,6 +119,9 @@ export function settingFollowers(rows: RowSource, map: FrameRow | undefined): Fr
 export interface FrameSchema {
   types: { name: string; values?: { key: string; kind: string }[] }[];
 }
+
+/** The room between the border's neatline and the furniture inside it, in paper px. */
+const BORDER_CLEAR = 8;
 
 export const CAMPAIGN_PATH = '/campaign/campaign';
 export const MAPS_PATH = '/maps';
@@ -502,12 +505,22 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   };
 
   /**
-   * The hexgrid's adapter state: its values, and while the map prints names in its hexes, the
-   * projection's names (epic 38) with the map's face and the grid's ink. The names are the
-   * projection's own object, the first one seen with its key: a later commit mirrors an equal
-   * copy, which is not taken up, so the state stays put and nothing is posted again.
+   * The hexgrid's adapter state: its values, and while the map prints names (epic 38), the
+   * projection's with the map's face and the grid's ink: `names` in the hexes, `border` round
+   * the map on the paper's colour. The names are the projection's own object, the first one
+   * seen with its key: a later commit mirrors an equal copy, which is not taken up, so the
+   * state stays put and nothing is posted again.
    */
-  const hexgridStates = new WeakMap<FrameRow, Record<string, unknown>>();
+  const hexgridStates = new WeakMap<
+    FrameRow,
+    {
+      from: HexNames;
+      face: unknown;
+      ink: string;
+      paper: string;
+      state: Record<string, unknown>;
+    }
+  >();
   // by map, across edits of the grid's row that leave the names as they were
   const hexNames = new Map<string, HexNames>();
   // by map: the union of its terrain edges' floors, the same object while their shapes are
@@ -564,11 +577,12 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     row: FrameRow,
     map: FrameRow,
     ink: string,
+    paper: string,
     carried: HexNames | undefined,
     floor: HexFloor | undefined,
     over: () => HexIcons | undefined,
   ): Record<string, unknown> => {
-    const named = namedState(row, map, ink, carried);
+    const named = namedState(row, map, ink, paper, carried);
     const icons = named.names ? over() : undefined;
     if (!floor && !icons) return named;
     const known = flooredStates.get(named);
@@ -583,19 +597,48 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     row: FrameRow,
     map: FrameRow,
     ink: string,
+    paper: string,
     carried: HexNames | undefined,
   ): Record<string, unknown> => {
     const base = stateOf(row);
-    if (base.coordinates !== 'cells' || !carried) return base;
+    const cells = printsCells(base.coordinates);
+    const edges = printsEdges(base.coordinates);
+    if (!(cells || edges) || !carried) return base;
     const held = hexNames.get(map.id);
     const names = held?.key === carried.key ? held : carried;
     hexNames.set(map.id, names);
     const face = map.values?.face;
     const known = hexgridStates.get(row);
-    if (known && known.names === names && known.face === face && known.ink === ink) return known;
-    const state = { ...base, names, face, ink };
-    hexgridStates.set(row, state);
+    if (
+      known &&
+      known.from === names &&
+      known.face === face &&
+      known.ink === ink &&
+      known.paper === paper
+    ) {
+      return known.state;
+    }
+    const state = {
+      ...base,
+      ...(cells ? { names, face, ink } : {}),
+      ...(edges
+        ? { border: { ...names.border, key: names.key, inset: names.inset, face, ink, paper } }
+        : {}),
+    };
+    hexgridStates.set(row, { from: names, face, ink, paper, state });
     return state;
+  };
+
+  // the border's pass over the map: the grid's state at full strength, since the strip is paper
+  // and the grid's Opacity and Blend are for its lines and names
+  const solid = new WeakMap<object, Record<string, unknown>>();
+  const solidState = (state: Record<string, unknown>): Record<string, unknown> => {
+    let out = solid.get(state);
+    if (!out) {
+      out = { ...state, opacity: 1, blend: 'normal' };
+      solid.set(state, out);
+    }
+    return out;
   };
 
   /** The paper's adapter state: its values plus the texture's path, kept per row. */
@@ -677,6 +720,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     ink: string,
     paper: string,
     compass: Record<string, string[]> | undefined,
+    clear: number | undefined,
   ): Record<string, unknown> => {
     const base = stateOf(row);
     const resolved = row.type === 'title' ? resolveTitle(base.title, map.values?.name) : undefined;
@@ -684,7 +728,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     const labels = row.type === 'compass' ? compass?.[row.id] : undefined;
     const face = sheetStyle(base.face, map.values?.face);
     const hand = sheetStyle(base.hand, map.values?.hand);
-    const key = JSON.stringify([resolved?.text, labels, titleInk, ink, paper, face, hand]);
+    const key = JSON.stringify([resolved?.text, labels, titleInk, ink, paper, face, hand, clear]);
     const known = furnitureStates.get(row);
     if (known && known.key === key) return known.state;
     const state = {
@@ -696,6 +740,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       seed: row.id,
       ink,
       paper,
+      // how far in from the edges it keeps, so it sits inside a border
+      ...(clear ? { clear } : {}),
     };
     furnitureStates.set(row, { key, state });
     return state;
@@ -814,6 +860,12 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const ink = derived.inks?.[map.id] ?? DefaultPalette.grid.line;
       const paper: PaperSpec = { size: paperSize, color: stateOf(paperRow).color as string };
       const paperColour = paper.color;
+      // the border the map draws, when it draws one (`coords.rs`)
+      const grid = stateOf(gridRow);
+      const border: BorderNames | undefined =
+        printsEdges(grid.coordinates) && grid.visible !== false
+          ? derived.coordinates?.[map.id]?.border
+          : undefined;
       // the second entry of each layer whose kind declares `drawOverGrid` (epic 28)
       const overGrid: SceneLayer[] = [];
       // which edge draws a source, and in what shape, is this map's own answer
@@ -821,7 +873,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const read = new Set(Object.values(shapes ?? {}).map((c) => c.source));
       const placesOn = (row: FrameRow) => {
         const { numbers } = derived;
-        const whole = locationsState(rows, row, map, numbers, ink, paperColour, paperSize.trim);
+        // a name turns to the other side of its marker rather than run into the border, as it
+        // does for the trim
+        const edge = border?.neat ?? paperSize.trim;
+        const whole = locationsState(rows, row, map, numbers, ink, paperColour, edge);
         return print ? withoutHiddenPlaces(whole) : whole;
       };
       const icons = () =>
@@ -858,6 +913,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                     row,
                     map,
                     ink,
+                    paperColour,
                     derived.coordinates?.[map.id],
                     hexFloor(rows, map.id, order, shapes),
                     icons,
@@ -892,7 +948,12 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         }
         const entry: SceneLayer = { id, type: row.type, visible: state.visible !== false, state };
         layers.push(entry);
-        if (OVER_GRID.has(row.type)) overGrid.push({ ...entry, pass: 'over-grid' });
+        if (row.type === 'hexgrid') {
+          // first over the map, so the places' marks stay on top of the strip
+          if (state.border) {
+            overGrid.unshift({ ...entry, state: solidState(state), pass: 'over-grid' });
+          }
+        } else if (OVER_GRID.has(row.type)) overGrid.push({ ...entry, pass: 'over-grid' });
       }
       lineOverHatch(rows, layers);
       layers.push(...overGrid);
@@ -901,7 +962,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       for (const id of map.orders?.furniture ?? []) {
         const row = rows.node(id);
         if (!row) continue;
-        const state = furnitureState(row, map, ink, paper.color, derived.compass);
+        const clear = border && border.neat + BORDER_CLEAR;
+        const state = furnitureState(row, map, ink, paper.color, derived.compass, clear);
         layers.push({ id, type: row.type, visible: state.visible !== false, state });
       }
       const theme = mapTheme(rows, map.id);
@@ -912,6 +974,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     },
   };
 }
+
+/** Whether Coordinates prints a name in every hex, and whether it prints them round the map. */
+const printsCells = (coordinates: unknown) => coordinates === 'cells' || coordinates === 'both';
+const printsEdges = (coordinates: unknown) => coordinates === 'edges' || coordinates === 'both';
 
 /** A grey level (0..255, from Rust) as a CSS colour. */
 const greyCss = (g: number): string => {

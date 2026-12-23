@@ -52,6 +52,8 @@ export interface CompassState {
   points: number;
   anchor: Anchor;
   inset: number;
+  /** From the projection: the least inset while the map has a border to stay inside. */
+  clear?: number;
   backing: boolean;
   /** A line round the backing disc, drawn in the compass's hand. */
   ring: boolean;
@@ -144,7 +146,7 @@ export function reachOf(s: CompassState, labels: Label[]): number {
 /** Where the compass's centre sits: its reach at `anchor`, `inset` in from the paper's edges. */
 export function centreOf(s: CompassState, reach: number, paper: { w: number; h: number }): Pt {
   const box = { w: 2 * reach, h: 2 * reach };
-  const at = placeBox(s.anchor, s.inset, box, paper);
+  const at = placeBox(s.anchor, Math.max(s.inset, s.clear ?? 0), box, paper);
   return { x: at.x + reach, y: at.y + reach };
 }
 
@@ -279,6 +281,7 @@ export const CompassAdapter: LayerAdapter<CompassState> = {
       shareOf(s),
       s.anchor,
       s.inset,
+      s.clear,
       s.backing,
       s.ring,
       s.face,

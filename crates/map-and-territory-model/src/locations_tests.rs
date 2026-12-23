@@ -396,6 +396,21 @@ fn a_place_is_at_its_hexs_name_and_an_area_at_its_first_in_reading_order() {
 }
 
 #[test]
+fn the_key_names_a_places_hex_wherever_the_names_are_printed() {
+    let mut d = doc();
+    on(&mut d, LAYER, "Keep", &[(3, 2)]);
+    set(&mut d, GRID, "coordinates", json!("cells"));
+    let cells = at_of(&d);
+    assert!(cells[0].is_some());
+    for coordinates in ["edges", "both"] {
+        set(&mut d, GRID, "coordinates", json!(coordinates));
+        assert_eq!(at_of(&d), cells, "{coordinates}");
+    }
+    set(&mut d, GRID, "coordinates", json!("none"));
+    assert_eq!(at_of(&d), [None]);
+}
+
+#[test]
 fn unnumbered_places_are_listed_by_where_they_are_only_on_a_map_that_prints_names() {
     let mut d = doc();
     d.run("node.add", &json!({ "parent": MAP, "type": "locations" }))

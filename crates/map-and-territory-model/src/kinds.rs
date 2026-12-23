@@ -19,7 +19,7 @@ pub const TRIMMED_ASPECTS: &[&str] = &["18:5", "77:108"];
 /// A paper's aspect when it says none.
 pub const DEFAULT_ASPECT: &str = "16:10";
 pub const ORIENTATIONS: &[&str] = &["pointy", "flat"];
-pub const COORDINATES: &[&str] = &["none", "cells"];
+pub const COORDINATES: &[&str] = &["none", "cells", "edges", "both"];
 pub const COORDINATE_SCHEMES: &[&str] = &["chess", "numeric"];
 pub const ROWS_FROM: &[&str] = &["top", "bottom"];
 pub const PAGE_SIZES: &[&str] = &["a5", "a4"];
@@ -602,9 +602,14 @@ pub fn declare(k: &mut Kinds) {
             .choice("coordinates", COORDINATES, "none")
             .described(
                 "Coordinates",
-                "Whether every hex prints its name.",
+                "Whether the map prints its hexes' names: in every hex, as letters and numbers on a border round the map, or both. The border covers the map's outer strip and moves nothing.",
             )
-            .choice_labels(&[("none", "None"), ("cells", "In every hex")])
+            .choice_labels(&[
+                ("none", "None"),
+                ("cells", "In every hex"),
+                ("edges", "On the border"),
+                ("both", "Both"),
+            ])
             .choice("coordinateScheme", COORDINATE_SCHEMES, "chess")
             .described(
                 "Naming",
@@ -626,7 +631,12 @@ pub fn declare(k: &mut Kinds) {
                 "Count rows from",
                 "Whether row numbers run down the map from the top, or up it from the bottom.",
             )
-            .choice_labels(&[("top", "Top"), ("bottom", "Bottom")]),
+            .choice_labels(&[("top", "Top"), ("bottom", "Bottom")])
+            .int("coordinateEvery", 1..=10, 1)
+            .described(
+                "Label every",
+                "Which columns and rows the border labels: 1 labels each, 5 every fifth. Names in the hexes are all printed.",
+            ),
     )
     .max_per_parent(1)
     .not_deletable()

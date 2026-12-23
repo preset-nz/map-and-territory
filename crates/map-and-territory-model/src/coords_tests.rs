@@ -7,7 +7,7 @@ use rhizome_core::IdSource;
 use rhizome_pom::{Document, MemoryStore};
 use serde_json::json;
 
-use super::coords::{name, names, parse, Grid, Scheme};
+use super::coords::{name, names, parse, Grid, Label, Scheme};
 use super::derived::Derived;
 use super::MapAndTerritory;
 
@@ -22,6 +22,7 @@ fn grid(flat: bool) -> Grid {
         start_column: 1,
         start_row: 1,
         from_bottom: false,
+        every: 1,
     }
 }
 
@@ -372,4 +373,162 @@ fn a_trimmed_shape_names_only_the_hexes_inside_the_trim() {
     // any other shape has no trim
     set(&mut d, "/maps/map/paper", "aspect", json!("16:9"));
     assert_eq!(d.projection().coordinates[&id].inset, 0.0);
+}
+
+/// The border's labels as text.
+fn texts(labels: &[Label]) -> Vec<&str> {
+    labels.iter().map(|l| l.text.as_str()).collect()
+}
+
+/// Every named hex's name starts with a column the border labels and ends with a row it does,
+/// and the labels stand in the middle of those columns and rows.
+#[test]
+fn the_border_labels_the_columns_and_rows_the_names_use() {
+    for flat in [false, true] {
+        for scheme in [Scheme::Chess, Scheme::Numeric] {
+            for from_bottom in [false, true] {
+                let g = Grid {
+                    scheme,
+                    from_bottom,
+                    start_column: 3,
+                    start_row: 11,
+                    ..grid(flat)
+                };
+                let all = names(g.clone());
+                let (columns, rows) = (&all.border.columns, &all.border.rows);
+                for i in 0..all.name.len() {
+                    let (x, y) = centre((all.q[i], all.r[i]), &g);
+                    let name = all.name[i].as_str();
+                    let column = columns
+                        .iter()
+                        .find(|c| match scheme {
+                            Scheme::Chess => {
+                                name.trim_end_matches(|d: char| d.is_ascii_digit()) == c.text
+                            }
+                            Scheme::Numeric => name.starts_with(&c.text),
+                        })
+                        .unwrap_or_else(|| panic!("no column for {name}"));
+                    let row = rows
+                        .iter()
+                        .find(|r| match scheme {
+                            Scheme::Chess => name.trim_start_matches(char::is_alphabetic) == r.text,
+                            Scheme::Numeric => name.ends_with(&r.text),
+                        })
+                        .unwrap_or_else(|| panic!("no row for {name}"));
+                    // straight ones exactly, zigzags within half a hex
+                    let half = 3f64.sqrt() * 12.0 + 1e-9;
+                    let (across, down) = if g.flat { (1e-9, half) } else { (half, 1e-9) };
+                    assert!((column.near - x).abs() <= across, "{name} {}", column.near);
+                    assert!((column.far - x).abs() <= across, "{name} {}", column.far);
+                    assert!((row.near - y).abs() <= down, "{name} {}", row.near);
+                    assert!((row.far - y).abs() <= down, "{name} {}", row.far);
+                }
+            }
+        }
+    }
+}
+
+/// A zigzag's label stands by the first hex inside the neatline, from its own side.
+#[test]
+fn a_zigzags_label_stands_by_the_hex_next_to_it() {
+    // columns 36 px apart from the middle (600): the first inside the neatline (24) is 15
+    // columns left of it, an odd one; the last is 15 to the right
+    let g = grid(true);
+    let all = names(g.clone());
+    let by = |text: &str| centre(hex(text, &g), &g).1;
+    let (first, last) = (600.0 - 36.0 * 15.0, 600.0 + 36.0 * 15.0);
+    let near = all
+        .name
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| (centre((all.q[*i], all.r[*i]), &g).0 - first).abs() < 1e-6)
+        .map(|(_, n)| n.as_str())
+        .collect::<Vec<_>>();
+    for label in &all.border.rows {
+        if let Some(name) = near
+            .iter()
+            .find(|n| n.trim_start_matches(char::is_alphabetic) == label.text)
+        {
+            assert!((label.near - by(name)).abs() < 1e-9, "{name}");
+        }
+    }
+    assert!(all
+        .border
+        .columns
+        .iter()
+        .any(|c| (c.near - last).abs() < 1e-9));
+    // both ends odd: rows stand at the same height on both sides
+    assert!(all
+        .border
+        .rows
+        .iter()
+        .all(|r| (r.near - r.far).abs() < 1e-9));
+}
+
+#[test]
+fn the_border_labels_every_nth_from_the_first() {
+    for flat in [false, true] {
+        let one = names(grid(flat));
+        let three = names(Grid {
+            every: 3,
+            ..grid(flat)
+        });
+        assert_eq!(three.name, one.name, "the hexes all keep their names");
+        assert_ne!(three.key, one.key);
+        assert_eq!(&texts(&three.border.columns)[..3], ["A", "D", "G"]);
+        assert_eq!(&texts(&three.border.rows)[..3], ["1", "4", "7"]);
+        assert_eq!(
+            three.border.columns.len(),
+            one.border.columns.len().div_ceil(3)
+        );
+        // counted up the page from the bottom row, too
+        let up = names(Grid {
+            every: 5,
+            from_bottom: true,
+            start_row: 11,
+            scheme: Scheme::Numeric,
+            ..grid(flat)
+        });
+        assert_eq!(up.border.rows.last().unwrap().text, "11");
+        assert_eq!(up.border.columns[0].text, "01");
+        assert_eq!(up.border.columns[1].text, "06");
+    }
+}
+
+#[test]
+fn the_border_starts_at_the_trim() {
+    let plain = names(grid(true));
+    assert_eq!((plain.border.neat, plain.border.size), (24.0, 12.0));
+    let inset = 1200.0 / 72.0;
+    let trimmed = names(Grid {
+        inset,
+        ..grid(true)
+    });
+    assert!((trimmed.border.neat - inset - 24.0).abs() < 1e-9);
+}
+
+#[test]
+fn coordinates_moves_no_name_and_every_is_read_from_the_grid() {
+    let mut d: Document<MapAndTerritory> =
+        Document::new_with_ids(MemoryStore::default(), IdSource::sequential()).unwrap();
+    d.run("node.add", &json!({ "parent": "/maps", "type": "map" }))
+        .unwrap();
+    let id = d.tree().at("/maps/map").unwrap().id().to_string();
+    let set = |d: &mut Document<MapAndTerritory>, key: &str, value: serde_json::Value| {
+        d.run(
+            "value.set",
+            &json!({ "at": "/maps/map/hexgrid", "key": key, "value": value }),
+        )
+        .unwrap();
+    };
+    let before = d.projection().coordinates[&id].clone();
+    for choice in ["cells", "edges", "both", "none"] {
+        set(&mut d, "coordinates", json!(choice));
+        assert_eq!(d.projection().coordinates[&id], before, "{choice}");
+    }
+    set(&mut d, "coordinateEvery", json!(2));
+    let after = &d.projection().coordinates[&id];
+    assert_ne!(after.key, before.key);
+    assert_eq!(after.name, before.name);
+    assert_eq!(after.border.columns[1].text, "C");
 }

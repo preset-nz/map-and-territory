@@ -10,6 +10,9 @@
 //! - `chess`: the column as letters (A to Z, then AA), the row as a number: `C4`.
 //! - `numeric`: column then row in two digits each, `0304`. When either is past 99, both take
 //!   three, so a name is four digits or six and reads one way.
+//!
+//! The border round the map (Coordinates on the border) labels the same columns and rows
+//! ([`Border`]). It is drawn over the map's outer strip, so it has no say in any name.
 
 use rhizome_core::{Node, Value};
 use serde::Serialize;
@@ -21,6 +24,11 @@ use super::views;
 const PADDING: i32 = 2;
 /// How far above its centre a hex's name sits, as a share of the hex's radius.
 pub const ANCHOR: f64 = 0.62;
+/// The width of the border's strip, in paper px: from the paper's edge, or its trim, to the
+/// neatline.
+pub const BORDER_WIDTH: f64 = 24.0;
+/// The border's letters, in paper px.
+pub const BORDER_TYPE: f64 = 12.0;
 /// Slack for a centre or anchor exactly on the paper's edge.
 const EDGE: f64 = 1e-6;
 
@@ -50,6 +58,8 @@ pub struct Grid {
     pub start_row: u32,
     /// Rows count up the page.
     pub from_bottom: bool,
+    /// The border labels every this many columns and rows, from the first.
+    pub every: u32,
 }
 
 impl Grid {
@@ -83,6 +93,10 @@ impl Grid {
             start_column: start("startColumn"),
             start_row: start("startRow"),
             from_bottom: is("rowsFrom", "bottom"),
+            every: match value("coordinateEvery") {
+                Some(Value::Int(i)) => i.clamp(1, 10) as u32,
+                _ => 1,
+            },
         }
     }
 
@@ -160,7 +174,7 @@ fn offset(q: i32, r: i32, flat: bool) -> (i32, i32) {
 /// Whether the map prints its hexes' names (the grid's Coordinates).
 pub(crate) fn printed(map: &Node<'_>) -> bool {
     views::anchor(map, "hexgrid")
-        .is_some_and(|g| matches!(g.value("coordinates"), Some(Value::Choice(c)) if c == "cells"))
+        .is_some_and(|g| matches!(g.value("coordinates"), Some(Value::Choice(c)) if c != "none"))
 }
 
 /// Where the hex at axial `(q, r)` stands in reading order: its row from the top of the page,
@@ -180,6 +194,7 @@ fn within(n: i64) -> i32 {
 pub(crate) struct Naming<'a> {
     grid: &'a Grid,
     left: i32,
+    right: i32,
     top: i32,
     bottom: i32,
 }
@@ -195,10 +210,12 @@ impl<'a> Naming<'a> {
             let n = found.get_or_insert(Self {
                 grid,
                 left: t.col,
+                right: t.col,
                 top: t.row,
                 bottom: t.row,
             });
             n.left = n.left.min(t.col);
+            n.right = n.right.max(t.col);
             n.top = n.top.min(t.row);
             n.bottom = n.bottom.max(t.row);
         }
@@ -216,20 +233,107 @@ impl<'a> Naming<'a> {
         if !self.grid.on_paper(col, row) {
             return None;
         }
-        let column = self.grid.start_column + (col - self.left).unsigned_abs();
+        let column = self.column(col);
+        let row = self.row(row);
+        Some(match self.grid.scheme {
+            Scheme::Chess => format!("{}{row}", letters(column)),
+            Scheme::Numeric => {
+                let width = width(column.max(row));
+                format!("{column:0width$}{row:0width$}")
+            }
+        })
+    }
+
+    /// The number of the offset column `col`, one of the named ones.
+    fn column(&self, col: i32) -> u32 {
+        self.grid.start_column + (col - self.left).unsigned_abs()
+    }
+
+    /// The number of the offset row `row`, one of the named ones.
+    fn row(&self, row: i32) -> u32 {
         let from = if self.grid.from_bottom {
             self.bottom - row
         } else {
             row - self.top
         };
-        let row = self.grid.start_row + from.unsigned_abs();
-        Some(match self.grid.scheme {
-            Scheme::Chess => format!("{}{row}", letters(column)),
-            Scheme::Numeric => {
-                let width = if column > 99 || row > 99 { 3 } else { 2 };
-                format!("{column:0width$}{row:0width$}")
-            }
-        })
+        self.grid.start_row + from.unsigned_abs()
+    }
+
+    /// What the border says round the map: every named column and row, or every nth.
+    ///
+    /// Columns zigzag down a pointy-top grid and rows across a flat-top one, half a hex. A
+    /// label stands by the hex it sits next to: the first whose centre is inside the neatline,
+    /// from that side.
+    fn border(&self) -> (Vec<Label>, Vec<Label>) {
+        let g = self.grid;
+        let sqrt3 = 3f64.sqrt();
+        let (w, h) = g.paper;
+        let neat = g.inset + BORDER_WIDTH;
+        // the outermost tiling columns or rows, `step` apart, whose centres are inside
+        let within = |length: f64, step: f64| {
+            let reach = (length / 2.0 - neat) / step;
+            ((-reach + EDGE).ceil() as i32, (reach - EDGE).floor() as i32)
+        };
+        let shifted = |at: i32| if at & 1 == 1 { 0.5 } else { 0.0 };
+        // flat: rows shift by the column beside them; pointy: columns by the row beside them
+        let (near, far) = if g.flat {
+            within(w, 1.5 * g.size)
+        } else {
+            within(h, 1.5 * g.size)
+        };
+        let along = |index: i32, shift: i32, length: f64| {
+            length / 2.0 + sqrt3 * g.size * (f64::from(index) + shifted(shift))
+        };
+        let straight = |index: i32, length: f64| length / 2.0 + 1.5 * g.size * f64::from(index);
+        let wanted = |number: u32, first: u32| (number - first).is_multiple_of(g.every);
+        let columns = (self.left..=self.right)
+            .filter(|&col| wanted(self.column(col), g.start_column))
+            .map(|col| {
+                let number = self.column(col);
+                let (a, b) = if g.flat {
+                    (straight(col, w), straight(col, w))
+                } else {
+                    (along(col, near, w), along(col, far, w))
+                };
+                Label {
+                    text: match g.scheme {
+                        Scheme::Chess => letters(number),
+                        Scheme::Numeric => format!("{number:0w$}", w = width(number)),
+                    },
+                    near: a,
+                    far: b,
+                }
+            })
+            .collect();
+        let rows = (self.top..=self.bottom)
+            .filter(|&row| wanted(self.row(row), g.start_row))
+            .map(|row| {
+                let number = self.row(row);
+                let (a, b) = if g.flat {
+                    (along(row, near, h), along(row, far, h))
+                } else {
+                    (straight(row, h), straight(row, h))
+                };
+                Label {
+                    text: match g.scheme {
+                        Scheme::Chess => number.to_string(),
+                        Scheme::Numeric => format!("{number:0w$}", w = width(number)),
+                    },
+                    near: a,
+                    far: b,
+                }
+            })
+            .collect();
+        (columns, rows)
+    }
+}
+
+/// The digits a numeric name's part takes.
+fn width(n: u32) -> usize {
+    if n > 99 {
+        3
+    } else {
+        2
     }
 }
 
@@ -264,6 +368,28 @@ pub fn parse(text: &str, grid: &Grid) -> Option<(i32, i32)> {
         .map(|t| (t.q, t.r))
 }
 
+/// The strip round the map that names its columns and rows. It starts at the trim
+/// ([`HexNames::inset`]) and ends at the neatline.
+#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+pub struct Border {
+    /// How far in from each edge of the paper the neatline is, in paper px.
+    pub neat: f64,
+    /// The letters' size, in paper px.
+    pub size: f64,
+    /// Left to right: `near` is where the label stands along the top, `far` along the bottom.
+    pub columns: Vec<Label>,
+    /// Top to bottom: `near` is where the label stands down the left, `far` down the right.
+    pub rows: Vec<Label>,
+}
+
+/// A column's or a row's label, and where it stands along the two sides that carry it.
+#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+pub struct Label {
+    pub text: String,
+    pub near: f64,
+    pub far: f64,
+}
+
 /// Every named hex of one map, parallel arrays so the mirror stays small: hex `i` is axial
 /// `(q[i], r[i])`, called `name[i]`.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
@@ -277,6 +403,8 @@ pub struct HexNames {
     pub anchor: f64,
     /// The trim in from each edge ([`Grid::inset`]): the drawing leaves out a name it would cut.
     pub inset: f64,
+    /// The border round the map, drawn when Coordinates asks for it.
+    pub border: Border,
     #[serde(skip)]
     pub(crate) grid: Grid,
 }
@@ -287,9 +415,15 @@ pub(crate) fn names(grid: Grid) -> HexNames {
         key: format!("{grid:?}"),
         anchor: ANCHOR,
         inset: grid.inset,
+        border: Border {
+            neat: grid.inset + BORDER_WIDTH,
+            size: BORDER_TYPE,
+            ..Border::default()
+        },
         ..HexNames::default()
     };
     if let Some(naming) = Naming::of(&grid) {
+        (out.border.columns, out.border.rows) = naming.border();
         for t in tiles(grid.paper, grid.size, grid.flat) {
             if let Some(name) = naming.at(t.col, t.row) {
                 out.q.push(t.q);

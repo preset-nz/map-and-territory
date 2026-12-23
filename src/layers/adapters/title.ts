@@ -52,6 +52,8 @@ export interface TitleState {
   titleSize: number;
   anchor: Anchor;
   inset: number;
+  /** From the projection: the least inset while the map has a border to stay inside. */
+  clear?: number;
   backing: boolean;
   /** `map` is resolved by the projection, so the adapter sees a face id. */
   face: string;
@@ -164,7 +166,7 @@ export function boxOf(
     2 * PAD_Y * size +
     lines.reduce((sum, l) => sum + l.size * LINE_HEIGHT, 0) +
     Math.max(0, lines.length - 1) * LINE_GAP * size;
-  return { ...placeBox(s.anchor, s.inset, { w, h }, paper), w, h };
+  return { ...placeBox(s.anchor, Math.max(s.inset, s.clear ?? 0), { w, h }, paper), w, h };
 }
 
 /** The box a title draws in, measured in its own fonts. */
@@ -284,6 +286,7 @@ export const TitleAdapter: LayerAdapter<TitleState> = {
       sizeOf(s),
       s.anchor,
       s.inset,
+      s.clear,
       s.backing,
       s.face,
       handOf(s.hand),

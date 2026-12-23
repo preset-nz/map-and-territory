@@ -1296,15 +1296,19 @@
         },
         {
           "choice_labels": {
+            "both": "Both",
             "cells": "In every hex",
+            "edges": "On the border",
             "none": "None"
           },
           "choices": [
             "none",
-            "cells"
+            "cells",
+            "edges",
+            "both"
           ],
           "default": "none",
-          "description": "Whether every hex prints its name.",
+          "description": "Whether the map prints its hexes' names: in every hex, as letters and numbers on a border round the map, or both. The border covers the map's outer strip and moves nothing.",
           "key": "coordinates",
           "kind": "choice",
           "label": "Coordinates"
@@ -1360,6 +1364,17 @@
           "key": "rowsFrom",
           "kind": "choice",
           "label": "Count rows from"
+        },
+        {
+          "default": 1,
+          "description": "Which columns and rows the border labels: 1 labels each, 5 every fifth. Names in the hexes are all printed.",
+          "key": "coordinateEvery",
+          "kind": "int",
+          "label": "Label every",
+          "range": [
+            1.0,
+            10.0
+          ]
         }
       ]
     },

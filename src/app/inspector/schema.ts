@@ -189,6 +189,13 @@ function disabledWhen(
   if (type === 'compass' && key === 'labelN') {
     return { path: 'labels', equals: 'none' };
   }
+  if (type === 'hexgrid' && key === 'coordinateEvery') {
+    // it thins the border's labels, and there is no border
+    return [
+      { path: 'coordinates', equals: 'none' },
+      { path: 'coordinates', equals: 'cells' },
+    ];
+  }
   if (type === 'hexgrid' && key === 'color') {
     // the palette's line colour wins while it is on
     return { path: 'usePaletteColor', equals: true };

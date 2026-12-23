@@ -299,6 +299,15 @@ describe('the inspector schema', () => {
     expect(byId('usePaletteColor').disabledWhen).toBeUndefined();
   });
 
+  it("greys the border's Label every while there is no border", () => {
+    const values = [{ key: 'coordinateEvery', kind: 'int' }];
+    const rows = schemaFor(values, [], 'hexgrid').groups[0]?.rows ?? [];
+    expect((rows[0] as never as Record<string, unknown>).disabledWhen).toEqual([
+      { path: 'coordinates', equals: 'none' },
+      { path: 'coordinates', equals: 'cells' },
+    ]);
+  });
+
   it("greys the grid's line width while Hairline is on", () => {
     const values = [
       { key: 'lineWidth', kind: 'float' },
