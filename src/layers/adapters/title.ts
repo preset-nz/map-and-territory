@@ -167,6 +167,12 @@ export function boxOf(
   return { ...placeBox(s.anchor, s.inset, { w, h }, paper), w, h };
 }
 
+/** The box a title draws in, measured in its own fonts. */
+export function titleBox(ctx: Measure, s: TitleState, paper: { w: number; h: number }): TitleBox {
+  const lines = linesOf(s);
+  return boxOf(s, widths(ctx, lines), lines, paper);
+}
+
 type Ctx = CanvasRenderingContext2D;
 
 /** A ruled box `inset` in from `box`'s edges at `width`: one rect when clean, four strokes by hand. */

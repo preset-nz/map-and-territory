@@ -6,6 +6,10 @@ import { gridEnv } from '@/render/grid-env';
 import { PrefixPlanner } from '@/render/prefixCache';
 import type { RenderBackend, SceneFrame } from '@/render/types';
 
+/** The visible titles' states, for the compass to keep clear of (`RenderEnv.titles`). */
+const titlesOf = (frame: SceneFrame) =>
+  frame.layers.filter((l) => l.type === 'title' && l.visible).map((l) => l.state);
+
 export class Canvas2DBackend implements RenderBackend {
   private ctx: (CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) | null = null;
   // where a layer with opacity or a blend mode is drawn before it is composited
@@ -116,6 +120,7 @@ export class Canvas2DBackend implements RenderBackend {
       pixelRatio: dpr,
       deviceScale: dpr * view.fit * zoom,
       size: view.size,
+      titles: titlesOf(frame),
       paperRect,
       camera: frame.camera,
       palette: frame.palette,
@@ -171,7 +176,7 @@ export class Canvas2DBackend implements RenderBackend {
   renderExport(
     ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
     frame: SceneFrame,
-    logical: { w: number; h: number },
+    logical: { w: number; h: number; trim?: number },
     out: { w: number; h: number },
   ) {
     const lw = Math.max(1, logical.w);
@@ -190,7 +195,8 @@ export class Canvas2DBackend implements RenderBackend {
       zoom: 1,
       pixelRatio: frame.pixelRatio || 1,
       deviceScale: sx,
-      size: { w: lw, h: lh },
+      size: { ...logical, w: lw, h: lh },
+      titles: titlesOf(frame),
       paperRect: { x: 0, y: 0, w: lw, h: lh },
       camera,
       palette: frame.palette,

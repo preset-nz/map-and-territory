@@ -10,6 +10,7 @@ import {
   styleOf,
   turn,
 } from '@/layers/adapters/compass-shapes';
+import { type TitleBox, type TitleState, titleBox } from '@/layers/adapters/title';
 import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { faceCaps, faceFont } from '@/render/faces';
 import { type Anchor, placeBox } from '@/render/furniture';
@@ -148,6 +149,32 @@ export function centreOf(s: CompassState, reach: number, paper: { w: number; h: 
 }
 
 /**
+ * Where the compass goes when a title at the same edge is in its way, on a narrow map: below a
+ * title at the top, above one at the bottom. `gap` is left between the two.
+ */
+export function clearOfTitles(
+  c: Pt,
+  reach: number,
+  anchor: Anchor,
+  titles: { anchor: Anchor; box: TitleBox }[],
+  gap: number,
+): Pt {
+  const top = anchor.startsWith('top');
+  let { y } = c;
+  for (const t of titles) {
+    if (t.anchor.startsWith('top') !== top) continue;
+    const { box } = t;
+    const meets =
+      c.x - reach < box.x + box.w &&
+      c.x + reach > box.x &&
+      y - reach < box.y + box.h &&
+      y + reach > box.y;
+    if (meets) y = top ? box.y + box.h + gap + reach : box.y - gap - reach;
+  }
+  return { x: c.x, y };
+}
+
+/**
  * The points, shape by shape: its rings, each half filled through its sides, then every side
  * stroked once, so a later shape lies over the whole of an earlier one.
  */
@@ -194,7 +221,17 @@ export const CompassAdapter: LayerAdapter<CompassState> = {
     ctx.save();
     const origin = { x: 0, y: 0 };
     const placed = labelsOf(ctx, state, origin);
-    const c = centreOf(state, reachOf(state, placed), env.size);
+    const reach = reachOf(state, placed);
+    let c = centreOf(state, reach, env.size);
+    const { trim } = env.size;
+    // only on a paper with a trim (Long and Page), which are the narrow ones
+    if (trim) {
+      const titles = ((env.titles ?? []) as TitleState[]).map((t) => ({
+        anchor: t.anchor,
+        box: titleBox(ctx, t, env.size),
+      }));
+      c = clearOfTitles(c, reach, state.anchor, titles, trim);
+    }
     const hand = handOf(state.hand);
     const seed = state.seed;
     // backings stay clean (drawing by hand)

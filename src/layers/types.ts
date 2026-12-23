@@ -14,7 +14,9 @@ export interface RenderEnv {
   /** The bitmap the view needs, in device px; the canvas itself may be larger. */
   device?: { w: number; h: number };
   /** The paper in paper px (epic 07 story 6): what adapters draw in, from the projection. */
-  size: { w: number; h: number };
+  size: { w: number; h: number; trim?: number };
+  /** The states of the frame's visible title layers: the compass keeps clear of them. */
+  titles?: readonly unknown[];
   /** Where the paper sits in the canvas, in CSS px; no adapter reads it. */
   paperRect: { x: number; y: number; w: number; h: number };
   camera: { x: number; y: number; zoom: number };

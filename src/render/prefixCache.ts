@@ -21,6 +21,8 @@ type Global = Pick<SceneFrame, 'size' | 'pixelRatio' | 'paper' | 'camera' | 'pal
   grid: ReturnType<typeof gridEnv>;
   /** Counts textures and faces that arrived; the backend's. */
   resources: number;
+  /** The titles, which the compass below or above them in the stack draws round. */
+  titles: string;
 };
 
 export interface PrefixPlan {
@@ -49,6 +51,7 @@ const sameGlobal = (a: Global, b: Global) =>
   a.camera.zoom === b.camera.zoom &&
   a.palette === b.palette &&
   a.resources === b.resources &&
+  a.titles === b.titles &&
   a.grid?.size === b.grid?.size &&
   a.grid?.orientation === b.grid?.orientation;
 
@@ -60,6 +63,10 @@ const globalOf = (f: SceneFrame, resources: number): Global => ({
   palette: f.palette,
   grid: gridEnv(f),
   resources,
+  titles: f.layers
+    .filter((l) => l.type === 'title' && l.visible)
+    .map((l) => layerKey(l.type, l.state))
+    .join('\n'),
 });
 
 export class PrefixPlanner {
