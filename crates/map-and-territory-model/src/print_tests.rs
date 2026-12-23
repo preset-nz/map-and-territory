@@ -675,18 +675,18 @@ fn a_long_category_wraps_under_the_name() {
 #[test]
 fn the_line_under_a_name_counts_towards_the_page() {
     let bottom = mm_to_pt(210.0 - 10.0);
-    let s = named_sheet(
-        60,
-        Some("AA12"),
-        "Waystation of the long drowned pilgrim road",
-    );
-    assert!(s.key.len() > 1);
-    let mut names = 0;
-    for p in &s.key {
-        for r in &p.runs {
-            assert!(r.y <= bottom, "{} at {}", r.text, r.y);
-            names += u32::from(r.text.starts_with("Place "));
+    let long = "Waystation of the long drowned pilgrim road";
+    // with a hex's name and without
+    for (at, category) in [(Some("AA12"), long), (None, "Waystation of the road")] {
+        let s = named_sheet(60, at, category);
+        assert!(s.key.len() > 1);
+        let mut names = 0;
+        for p in &s.key {
+            for r in &p.runs {
+                assert!(r.y <= bottom, "{} at {}", r.text, r.y);
+                names += u32::from(r.text.starts_with("Place "));
+            }
         }
+        assert_eq!(names, 60);
     }
-    assert_eq!(names, 60);
 }

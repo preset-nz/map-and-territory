@@ -377,17 +377,14 @@ fn key_pages(
         let tag = tag_of(e);
         if after_of(e) + text_width(&tag, KEY_TEXT) <= col_w {
             Vec::new()
-        } else if e.at.is_some() {
-            wrap(&tag, KEY_TEXT, col_w - indent)
         } else {
-            vec![tag]
+            wrap(&tag, KEY_TEXT, col_w - indent)
         }
     };
     let height_of = |e: &KeyEntry, body: &[String]| {
-        // without a hex's name the line under the name isn't counted, as before there was one
         let under = match under_of(e).len() {
-            n if n > 0 && e.at.is_some() => KEY_TEXT * (CATEGORY_DROP + (n - 1) as f64 * TEXT_LINE),
-            _ => 0.0,
+            0 => 0.0,
+            n => KEY_TEXT * (CATEGORY_DROP + (n - 1) as f64 * TEXT_LINE),
         };
         KEY_GAP + KEY_NAME * (1.0 + NAME_LEAD) + under + body.len() as f64 * KEY_TEXT * TEXT_LINE
     };
