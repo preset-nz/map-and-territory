@@ -14,7 +14,7 @@ import { createElement } from 'react';
 import { vi } from 'vitest';
 import { ChannelProvider } from '@/app/document';
 import { noiseTarget } from '@/app/inspector/palette-strip';
-import { settingOptions } from '@/app/inspector/schema';
+import { layerOptions, settingOptions } from '@/app/inspector/schema';
 import { notice } from '@/app/notice';
 import { sceneCommandState } from '@/app/scene/commands';
 import { createFrameBuilder, mapPaletteName } from '@/app/scene/frame';
@@ -138,6 +138,86 @@ describe('a view’s frame', () => {
   });
 });
 
+describe('a view with its own coast over the base’s painting', () => {
+  const curve = (x: number) => ({ closed: true, points: [0, 0, 0, 0, x, 0, x, 0] });
+  const region = (q: number[], fill: number, x?: number) => ({
+    q,
+    r: q.map(() => 0),
+    fill: q.map(() => fill),
+    path: x === undefined ? [] : [curve(x)],
+  });
+  const shape = (key: string, land: number, flats: number[]) => ({
+    key,
+    source: 'low',
+    fills: [{ terrainId: 'sand' }, { terrainId: 'sea' }],
+    sea: region([3], 1),
+    flats: region(flats, 0, flats.length ? land + 1 : undefined),
+    land: region([0], 0, land),
+    line: [curve(land)],
+    again: [],
+    width: 2,
+  });
+  const rows = () => {
+    const extra = [
+      layer('bc', 'base', 'coast', {}),
+      layer('bh', 'base', 'hatch', {}),
+      layer('vc', 'view', 'coast', {}),
+    ].map((r) => (r.type === 'paper' ? r : { ...r, refs: { source: { node: 'low' } } }));
+    const stack = ['paper', 'low', 'bc', 'vc', 'bh', 'high', 'grid'];
+    const all = doc().map((r) =>
+      r.id === 'base'
+        ? { ...r, orders: { layers: ['paper', 'low', 'bc', 'bh', 'high', 'places', 'grid'] } }
+        : r.id === 'view'
+          ? { ...r, orders: { layers: ['mine', 'vc'] } }
+          : r,
+    );
+    return {
+      ...source([...all, ...extra]),
+      projection: {
+        ...projection,
+        stacks: { view: stack },
+        coast: { bc: shape('low-water', 10, [1]) },
+        viewCoast: { view: { vc: shape('high-tide', 20, []) } },
+      },
+    };
+  };
+  const states = (mapId: string) => {
+    const frame = createFrameBuilder(schema).build(rows(), mapId, SIZE, 1);
+    return (id: string) =>
+      frame?.layers.find((l) => l.id === id)?.state as Record<string, never> | undefined;
+  };
+
+  it('draws the view’s coast and not the base’s, and no fill on the source', () => {
+    const view = states('view');
+    expect(view('vc')?.shape).toMatchObject({ key: 'high-tide' });
+    expect(view('bc')?.shape).toBeUndefined();
+    expect(view('low')?.coasted).toBe(true);
+  });
+
+  it('clips the base’s hatch to the edge each map draws: the flats are sea in the view', () => {
+    const regions = (mapId: string) =>
+      (states(mapId)('bh')?.coast as { regions: object[] } | undefined)?.regions.map((r) =>
+        Object.keys(r),
+      );
+    expect(regions('view')).toEqual([['3,0'], [], ['0,0']]);
+    expect(regions('base')).toEqual([['3,0'], ['1,0'], ['0,0']]);
+  });
+
+  it('leaves the base drawing its own', () => {
+    expect(states('base')('bc')?.shape).toMatchObject({ key: 'low-water' });
+  });
+
+  it('lists the base’s layers as sources in the view, marked with its name', () => {
+    expect(layerOptions(rows(), 'vc', 'coast', 'source').map((o) => o.label)).toContain(
+      'Low (Stretch)',
+    );
+    expect(layerOptions(rows(), 'bc', 'coast', 'source').map((o) => o.label)).toEqual([
+      'High',
+      'Low',
+    ]);
+  });
+});
+
 describe('a base layer selected in a view', () => {
   const picked = (id: string) => ({ kind: 'layer', id, view: 'view' }) as const;
 
@@ -150,7 +230,7 @@ describe('a base layer selected in a view', () => {
     expect(ownLayer({ kind: 'layer', id: 'low' }, source())).toBe('low');
   });
 
-  it('offers no delete, move, hatch or coast, but a layer can go above it', () => {
+  it('offers no delete or move, but a layer can go above it', () => {
     const state = sceneCommandState(picked('low'), source());
     expect(state.target).toBeNull();
     expect(state.canMove).toEqual({ forward: false, backward: false });

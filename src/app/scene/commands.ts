@@ -143,9 +143,15 @@ export function useSceneBindings(): Record<string, Binding> {
     void version;
     return sceneCommandState(selected, mirror).ownPath;
   }, [selected, version, mirror]);
-  const hatchEnabled = useCommandEnabled(HATCH_ADD.runs, ownPath ? { at: ownPath } : null);
-  const coastEnabled = useCommandEnabled(COAST_ADD.runs, ownPath ? { at: ownPath } : null);
-  const edgeEnabled = useCommandEnabled(TERRAIN_EDGE_ADD.runs, ownPath ? { at: ownPath } : null);
+  // a base's layer can be read from a view too: the new layer then goes in the view
+  const reading = useMemo(() => {
+    void version;
+    const { layerPath, mapPath } = sceneCommandState(selected, mirror);
+    return layerPath && mapPath ? { at: layerPath, view: mapPath } : null;
+  }, [selected, version, mirror]);
+  const hatchEnabled = useCommandEnabled(HATCH_ADD.runs, reading);
+  const coastEnabled = useCommandEnabled(COAST_ADD.runs, reading);
+  const edgeEnabled = useCommandEnabled(TERRAIN_EDGE_ADD.runs, reading);
   // enabled by Rust: the selected layer is a hatch layer whose source resolves
   const disconnectEnabled = useCommandEnabled(
     HATCH_DISCONNECT.runs,
@@ -191,16 +197,16 @@ export function useSceneBindings(): Record<string, Binding> {
       // enabled by Rust (`hatch.add`'s enabled closure): a freeform layer is selected
       [HATCH_ADD.command]: {
         enabled: hatchEnabled,
-        run: () => s.ownPath && run(HATCH_ADD.runs, { at: s.ownPath }),
+        run: () => reading && run(HATCH_ADD.runs, reading),
       },
       // enabled by Rust (`coast.add`): a freeform layer is selected
       [COAST_ADD.command]: {
         enabled: coastEnabled,
-        run: () => s.ownPath && run(COAST_ADD.runs, { at: s.ownPath }),
+        run: () => reading && run(COAST_ADD.runs, reading),
       },
       [TERRAIN_EDGE_ADD.command]: {
         enabled: edgeEnabled,
-        run: () => s.ownPath && run(TERRAIN_EDGE_ADD.runs, { at: s.ownPath }),
+        run: () => reading && run(TERRAIN_EDGE_ADD.runs, reading),
       },
       [HATCH_DISCONNECT.command]: {
         enabled: disconnectEnabled,
@@ -221,5 +227,6 @@ export function useSceneBindings(): Record<string, Binding> {
     coastEnabled,
     edgeEnabled,
     disconnectEnabled,
+    reading,
   ]);
 }

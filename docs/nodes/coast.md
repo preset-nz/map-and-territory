@@ -44,6 +44,8 @@ Cliffs names one terrain that drops straight to the water; blank, which a new Co
 
 The line follows the map's hand: clean, drawn or scratched. It is drawn in the grid's ink, and only the topmost Coast layer reading a Freeform layer draws. A Freeform layer filled with an image keeps its image, and the Coast layer draws the line alone.
 
+In a view of a map, a Coast layer added on one of the base map's Freeform layers replaces the base's coast there and leaves the base map as it was.
+
 ## Examples
 
 <!-- examples:begin — `just examples` rewrites this block; write outside it -->

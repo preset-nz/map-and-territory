@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use super::coast::{self, Coast};
 use super::coords::{self, HexNames};
+use super::field::joined;
 use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
 use super::print::PaperSize;
@@ -39,6 +40,10 @@ pub struct Derived {
     /// What each coast layer that is drawn draws, by layer id (epic 36, `coast.rs`): the
     /// topmost visible coast of each source. A source named here draws no fill of its own.
     pub coast: BTreeMap<String, Coast>,
+    /// The same for each view, by map node id then layer id: a view can draw another edge over
+    /// a source than its base does, and the same one in another shape.
+    #[serde(rename = "viewCoast", skip_serializing_if = "BTreeMap::is_empty")]
+    pub view_coast: BTreeMap<String, BTreeMap<String, Coast>>,
     /// What a painted hex naming a terrain its setting lacks draws as: palette node id (`""`
     /// with none), then `terrainId|baseType`, to a terrain id (`terrain.rs`).
     pub stands: BTreeMap<String, BTreeMap<String, String>>,
@@ -71,6 +76,7 @@ impl Derived {
             settings: setting::facts(tree),
             ..Self::default()
         };
+        let mut jobs: Vec<Job> = Vec::new();
         for map in tree.nodes().into_iter().filter(|n| n.type_name() == "map") {
             for layer in map
                 .order("layers")
@@ -84,12 +90,34 @@ impl Derived {
                 cells.settle(tree, &layer, &map);
                 out.noise.insert(id, cells);
             }
+            let view = views::is_view(&map).then(|| map.id().to_string());
+            let mut before_here = view
+                .as_ref()
+                .and_then(|v| before.view_coast.remove(v))
+                .unwrap_or_default();
+            if let Some(v) = &view {
+                out.view_coast.entry(v.clone()).or_default();
+            }
             for (layer, source) in coast::drawn(&map) {
                 let inputs = coast::inputs_of(tree, &layer, &source, &map);
                 let id = layer.id().to_string();
-                let kept = before.coast.remove(&id).filter(|c| c.inputs() == &inputs);
-                let shape = kept.unwrap_or_else(|| coast::derive(source.id().to_string(), inputs));
-                out.coast.insert(id, shape);
+                let kept = match view {
+                    Some(_) => before_here.remove(&id),
+                    None => before.coast.remove(&id),
+                };
+                match kept.filter(|c| c.inputs() == &inputs) {
+                    Some(shape) => out.put(view.clone(), id, shape),
+                    // a base's coast a view draws unchanged is worked out once
+                    None => match jobs.iter_mut().find(|j| j.id == id && j.inputs == inputs) {
+                        Some(job) => job.maps.push(view.clone()),
+                        None => jobs.push(Job {
+                            maps: vec![view.clone()],
+                            id,
+                            source: source.id().to_string(),
+                            inputs,
+                        }),
+                    },
+                }
             }
             for node in map.order("furniture") {
                 if node.type_name() == "compass" {
@@ -124,8 +152,36 @@ impl Derived {
                 out.listed.insert(id_of, listed.iter().map(id).collect());
             }
         }
+        // side by side: painting a base changes its coast and each view's at once
+        let shapes: Vec<Coast> = std::thread::scope(|s| {
+            let threads: Vec<_> = jobs
+                .iter()
+                .map(|j| s.spawn(|| coast::derive(j.source.clone(), j.inputs.clone())))
+                .collect();
+            threads.into_iter().map(joined).collect()
+        });
+        for (job, shape) in jobs.into_iter().zip(shapes) {
+            for view in job.maps {
+                out.put(view, job.id.clone(), shape.clone());
+            }
+        }
         out
     }
+
+    fn put(&mut self, view: Option<String>, layer: String, shape: Coast) {
+        match view {
+            Some(v) => self.view_coast.entry(v).or_default().insert(layer, shape),
+            None => self.coast.insert(layer, shape),
+        };
+    }
+}
+
+/// A coast still to be worked out, and the maps that draw it (`None`: a map that is no view).
+struct Job {
+    maps: Vec<Option<String>>,
+    id: String,
+    source: String,
+    inputs: coast::Inputs,
 }
 
 /// A colour as the webview writes one: `#rrggbb`, with alpha after when it isn't opaque.

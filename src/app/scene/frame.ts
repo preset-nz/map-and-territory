@@ -63,6 +63,8 @@ interface FrameProjection {
   compass?: Record<string, string[]>;
   /** What each drawn coast draws, by layer id (Rust's `coast.rs`). */
   coast?: Record<string, CoastShape>;
+  /** The same for each view, by map id then layer id: a view's are never read from `coast`. */
+  viewCoast?: Record<string, Record<string, CoastShape>>;
   /** What a terrain id a palette lacks draws as, by palette node id (Rust's `terrain.rs`). */
   stands?: Record<string, Record<string, string>>;
   /** Each map's named hexes, by map id (Rust's `coords.rs`). */
@@ -733,7 +735,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const paperColour = paper.color;
       // the second entry of each layer whose kind declares `drawOverGrid` (epic 28)
       const overGrid: SceneLayer[] = [];
-      const read = new Set(Object.values(derived.coast ?? {}).map((c) => c.source));
+      // which edge draws a source, and in what shape, is this map's own answer
+      const shapes = derived.viewCoast?.[map.id] ?? derived.coast;
+      const read = new Set(Object.values(shapes ?? {}).map((c) => c.source));
       for (const id of order) {
         const row = rows.node(id);
         if (!row) continue;
@@ -777,10 +781,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                           derived.hatch,
                           ink,
                           derived.noise,
-                          derived.coast,
+                          shapes,
                         )
                       : EDGE_KINDS.has(row.type)
-                        ? coastState(rows, row, derived.coast?.[row.id], palette, ink, paperColour)
+                        ? coastState(rows, row, shapes?.[row.id], palette, ink, paperColour)
                         : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean
