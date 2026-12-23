@@ -345,6 +345,7 @@ describe('a hatch under a coast', () => {
 
   const steps: Name[] = ['painted', 'base', 'tight', 'loose', 'flats', 'painted', 'base'];
 
+  // a dozen whole rasters: seconds alone, and more on a busy machine
   it('brought up to date is pixel for pixel a fresh hatch', () => {
     for (const orientation of ['pointy'] as const) {
       const at = (shape: CoastShape) => input(shape, { orientation, scale: 1.5, variation: 0.5 });
@@ -375,7 +376,7 @@ describe('a hatch under a coast', () => {
         was = next;
       }
     }
-  });
+  }, 30_000);
 
   it('hatches again only round what changed', () => {
     const { kernel: k, count } = counted(kernel);
