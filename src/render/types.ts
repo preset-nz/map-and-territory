@@ -12,8 +12,9 @@ export interface PaperSpec {
   color: string;
 }
 
-/** A pass a layer kind declares (`drawOverGrid`): drawn above the grid, not at the layer's place. */
-export type LayerPass = 'over-grid';
+/** A part of a layer its kind draws on its own: what goes above the grid (`drawOverGrid`), or a
+ * coast's fills (`drawFills`) with its line above the marks hatched between them (`drawLine`). */
+export type LayerPass = 'over-grid' | 'fills' | 'line';
 
 export interface SceneLayer<State = unknown> {
   id: string;

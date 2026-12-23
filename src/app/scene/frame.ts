@@ -2,12 +2,13 @@
 // Pure, so it is tested without a window. Object model: guidance
 // projects/map-and-territory/design/object-model.md, "The mirror and the SceneFrame".
 
-import type { CoastShape, CoastState } from '@/layers/adapters/coast';
+import type { CoastRegion, CoastShape, CoastState } from '@/layers/adapters/coast';
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
 import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
+import type { HatchCoast, RasterCell } from '@/layers/hatch-raster';
 import { DefaultPalette } from '@/palettes/defaults';
 import { PLAINS_FILL, resolveTerrain } from '@/palettes/terrain-fill';
 import type { MapPalette, TerrainCategory } from '@/palettes/types';
@@ -283,6 +284,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       styles: string;
       fills: string;
       gridInk: string;
+      coast: HatchCoast | undefined;
       state: Record<string, unknown>;
     }
   >();
@@ -325,6 +327,26 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return cells;
   };
 
+  // what a hatch takes from the coast over its source, kept by layer while the coast's shape,
+  // the hexes taken out and the palette are
+  const hatchCoasts = new WeakMap<
+    FrameRow,
+    { key: string; palette: MapPalette; coast: HatchCoast }
+  >();
+  const hatchCoast = (row: FrameRow, shape: CoastShape, palette: MapPalette): HatchCoast => {
+    const excluded = row.values?.excluded;
+    const key = `${shape.key}|${JSON.stringify(excluded ?? [])}`;
+    const known = hatchCoasts.get(row);
+    if (known && known.key === key && known.palette === palette) return known.coast;
+    const regions = [shape.sea, shape.flats, shape.land].map((region) =>
+      resolvedCells(withoutExcluded(regionCells(shape, region), excluded), palette),
+    ) as HatchCoast['regions'];
+    const low = shape.flats.path.length > 0 ? shape.flats.path : shape.land.path;
+    const coast: HatchCoast = { key, regions, land: shape.land.path, low };
+    hatchCoasts.set(row, { key, palette, coast });
+    return coast;
+  };
+
   const hatchState = (
     rows: RowSource,
     row: FrameRow,
@@ -333,6 +355,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     table: HatchStyles | undefined,
     gridInk: string,
     noise: Record<string, NoiseCells> | undefined,
+    coasts: Record<string, CoastShape> | undefined,
   ): Record<string, unknown> => {
     const source = rows.node(row.refs?.source?.node ?? '');
     // linked: the source's cells, as they are now. Disconnected (no `source`): the layer's own
@@ -356,6 +379,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     const cells = unchanged
       ? (known.cells as Record<string, Voxel>)
       : resolvedCells(withoutExcluded(sourceCells, excluded), palette);
+    // a coast drawn over the same source gives the hexes, region by region, and clips them
+    const shape = source && Object.values(coasts ?? {}).find((c) => c.source === source.id);
+    const coast = shape ? hatchCoast(row, shape, palette) : undefined;
     const styles: Record<string, HatchStyle> | undefined =
       table?.[mapTheme(rows, map.id)?.id ?? ''];
     let stylesKey = '';
@@ -372,12 +398,21 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       known.cells === cells &&
       known.styles === stylesKey &&
       known.fills === fillsKey &&
-      known.gridInk === gridInk
+      known.gridInk === gridInk &&
+      known.coast === coast
     ) {
       if (!unchanged) hatches.set(row, { ...known, source: sourceCells, excluded, palette });
       return known.state;
     }
-    const state = { ...stateOf(row), cells, styles: styles ?? {}, fills, gridInk, seed: row.id };
+    const state = {
+      ...stateOf(row),
+      cells,
+      styles: styles ?? {},
+      fills,
+      gridInk,
+      seed: row.id,
+      ...(coast ? { coast } : {}),
+    };
     hatches.set(row, {
       source: sourceCells,
       excluded,
@@ -386,6 +421,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       styles: stylesKey,
       fills: fillsKey,
       gridInk,
+      coast,
       state,
     });
     return state;
@@ -658,7 +694,16 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                 : row.type === 'image'
                   ? imageState(row)
                   : row.type === 'hatch'
-                    ? hatchState(rows, row, map, palette, derived.hatch, ink, derived.noise)
+                    ? hatchState(
+                        rows,
+                        row,
+                        map,
+                        palette,
+                        derived.hatch,
+                        ink,
+                        derived.noise,
+                        derived.coast,
+                      )
                     : row.type === 'coast'
                       ? coastState(rows, row, derived.coast?.[row.id], palette, ink)
                       : stateOf(row);
@@ -676,6 +721,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         layers.push(entry);
         if (OVER_GRID.has(row.type)) overGrid.push({ ...entry, pass: 'over-grid' });
       }
+      lineOverHatch(rows, layers);
       layers.push(...overGrid);
       // Furniture after the grid, so no grid line crosses it (map furniture §1). One array: the
       // backend draws it in order and knows nothing of the two orders.
@@ -695,6 +741,37 @@ const greyCss = (g: number): string => {
   const h = g.toString(16).padStart(2, '0');
   return `#${h}${h}${h}`;
 };
+
+/** A hatch stops at the middle of its coast's line, so a coast with marks above it draws its
+ * fills at its place and its line over the topmost of them: whole, and once. */
+function lineOverHatch(rows: RowSource, layers: SceneLayer[]): void {
+  for (const coast of layers.filter((l) => l.type === 'coast' && l.visible)) {
+    const source = (coast.state as unknown as CoastState).shape?.source;
+    if (!source) continue;
+    let top = -1;
+    layers.forEach((l, i) => {
+      if (l.type === 'hatch' && l.visible && rows.node(l.id)?.refs?.source?.node === source)
+        top = i;
+    });
+    const at = layers.indexOf(coast);
+    if (top < at) continue;
+    layers.splice(top + 1, 0, { ...coast, pass: 'line' });
+    layers[at] = { ...coast, pass: 'fills' };
+  }
+}
+
+/** One of a coast's regions as painted cells: its own and spill hexes under their terrains. */
+export function regionCells(shape: CoastShape, region: CoastRegion): Record<string, RasterCell> {
+  const fills = shape.fills.map((f) => {
+    const color = f.color ? cssColour(f.color) : undefined;
+    return color ? { terrainId: f.terrainId, color } : { terrainId: f.terrainId };
+  });
+  const out: Record<string, RasterCell> = {};
+  region.q.forEach((q, i) => {
+    out[`${q},${region.r[i]}`] = fills[region.fill[i]!]!;
+  });
+  return out;
+}
 
 /** A hatch layer's cells: its source's, less the hexes in its `excluded` list. */
 export function withoutExcluded(

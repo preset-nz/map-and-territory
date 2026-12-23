@@ -49,6 +49,10 @@ export interface LayerAdapter<State = unknown> {
   // of the map's order (the grid) and before furniture, as its own scene layer with the same
   // state (`pass: 'over-grid'`). `drawMain` then draws only what belongs at the layer's own place.
   drawOverGrid?: (ctx: CanvasRenderingContext2D, state: State, env: RenderEnv) => void;
+  // The two halves of a layer whose line a hatch stops at: its fills at its own place
+  // (`pass: 'fills'`), its line above the hatch (`pass: 'line'`).
+  drawFills?: (ctx: CanvasRenderingContext2D, state: State, env: RenderEnv) => void;
+  drawLine?: (ctx: CanvasRenderingContext2D, state: State, env: RenderEnv) => void;
   // Optional scene/overview rendering
   drawSceneView?: (ctx: CanvasRenderingContext2D, state: State, env: RenderEnv) => void;
   // Optional hit testing for selection tools

@@ -6,7 +6,7 @@ Render Pipeline (Overview)
 
 Key points
 
-- The backend draws the visible layers bottom to top with `getLayerType(layer.type).adapter.drawMain(ctx, state, env)`, or `drawOverGrid` for an entry whose `pass` is `over-grid`.
+- The backend draws the visible layers bottom to top with `getLayerType(layer.type).adapter.drawMain(ctx, state, env)`, `drawOverGrid` for an entry whose `pass` is `over-grid`, or `drawFills` and `drawLine` for a coast with a hatch over it (`fills`, `line`).
 - Once per frame the backend works out:
   - the paper view (`paperView`, `geometry.ts`): the paper's screen rect and the fit that scales its size in paper px (from the projection, `print::paper_size` in Rust) into it.
   - the hex grid's size and orientation (`gridEnv`, `grid-env.ts`) for adapters that align to the grid.

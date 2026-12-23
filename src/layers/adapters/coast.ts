@@ -1,5 +1,5 @@
 import { traceHexPath } from '@/layers/adapters/freeform-hex';
-import type { LayerAdapter } from '@/layers/types';
+import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { toPoint } from '@/lib/hex/layout';
 
 /** A line of cubic curves in paper px (`Curve`, `coast.rs`). */
@@ -55,51 +55,61 @@ function trace(ctx: CanvasRenderingContext2D, curves: CoastCurve[]) {
   }
 }
 
+function strokeLine(ctx: CanvasRenderingContext2D, shape: CoastShape, ink = '#000000') {
+  ctx.save();
+  ctx.strokeStyle = ink;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = shape.width;
+  trace(ctx, shape.line);
+  ctx.stroke();
+  if (shape.again.length > 0) {
+    ctx.lineWidth = shape.width * AGAIN;
+    trace(ctx, shape.again);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawFills(ctx: CanvasRenderingContext2D, state: CoastState, env: RenderEnv) {
+  const { shape, colours = [] } = state;
+  if (!shape || state.lineOnly) return;
+  const { size, orientation } = env.grid;
+  const layout = { size, orientation, origin: { x: env.size.w / 2, y: env.size.h / 2 } };
+  // one path for each colour, so hexes of one colour meet with no seam
+  const fill = (region: CoastRegion) => {
+    colours.forEach((colour, c) => {
+      ctx.beginPath();
+      region.fill.forEach((f, i) => {
+        if (f !== c) return;
+        traceHexPath(ctx, toPoint({ q: region.q[i]!, r: region.r[i]! }, layout), layout);
+      });
+      ctx.fillStyle = colour;
+      ctx.fill();
+    });
+  };
+  const within = (region: CoastRegion) => {
+    if (region.q.length === 0) return;
+    ctx.save();
+    trace(ctx, region.path);
+    ctx.clip('evenodd');
+    fill(region);
+    ctx.restore();
+  };
+  fill(shape.sea);
+  within(shape.flats);
+  within(shape.land);
+}
+
 export const CoastAdapter: LayerAdapter<CoastState> = {
   title: 'Coast',
   drawMain(ctx, state, env) {
-    const { shape, colours = [] } = state;
-    if (!shape) return;
-    const { size, orientation } = env.grid;
-    const layout = { size, orientation, origin: { x: env.size.w / 2, y: env.size.h / 2 } };
-    // one path for each colour, so hexes of one colour meet with no seam
-    const fill = (region: CoastRegion) => {
-      colours.forEach((colour, c) => {
-        ctx.beginPath();
-        region.fill.forEach((f, i) => {
-          if (f !== c) return;
-          traceHexPath(ctx, toPoint({ q: region.q[i]!, r: region.r[i]! }, layout), layout);
-        });
-        ctx.fillStyle = colour;
-        ctx.fill();
-      });
-    };
-    const within = (region: CoastRegion) => {
-      if (region.q.length === 0) return;
-      ctx.save();
-      trace(ctx, region.path);
-      ctx.clip('evenodd');
-      fill(region);
-      ctx.restore();
-    };
-    ctx.save();
-    if (!state.lineOnly) {
-      fill(shape.sea);
-      within(shape.flats);
-      within(shape.land);
-    }
-    ctx.strokeStyle = state.ink ?? '#000000';
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    ctx.lineWidth = shape.width;
-    trace(ctx, shape.line);
-    ctx.stroke();
-    if (shape.again.length > 0) {
-      ctx.lineWidth = shape.width * AGAIN;
-      trace(ctx, shape.again);
-      ctx.stroke();
-    }
-    ctx.restore();
+    drawFills(ctx, state, env);
+    if (state.shape) strokeLine(ctx, state.shape, state.ink);
+  },
+  drawFills,
+  drawLine(ctx, state) {
+    if (state.shape) strokeLine(ctx, state.shape, state.ink);
   },
   getInvalidationKey(state) {
     const colours = state.colours?.join() ?? '';

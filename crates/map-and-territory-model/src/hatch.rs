@@ -313,9 +313,19 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
                 .map(|m| m.path().to_string())
                 .ok_or_else(|| rhizome_pom::Error::Payload("a layer has a map".into()))?;
             let source_id = source.id();
+            // a coast over the source fills it, so the marks go on top of the coast
+            let above = source
+                .parent()
+                .into_iter()
+                .flat_map(|m| m.order("layers"))
+                .rfind(|l| {
+                    l.type_name() == "coast"
+                        && l.resolve(SOURCE).is_some_and(|s| s.id() == source_id)
+                })
+                .map_or_else(|| a.at.clone(), |l| l.path().to_string());
             Ok(Outcome::from(
                 d.edit("Add Hatch Layer", |tx| {
-                    let layer = add_layer(tx, &map, &HATCH, None, Some(a.at.clone()))?;
+                    let layer = add_layer(tx, &map, &HATCH, None, Some(above))?;
                     tx.set_ref(layer, SOURCE, Ref::here(source_id))
                 })?
                 .1,

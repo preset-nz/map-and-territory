@@ -58,6 +58,11 @@ fn shape(derived: &Derived) -> &Coast {
 /// Paints the map's middle: land above a wavy line and on an island, water below, two
 /// terrains each side.
 fn paint_shore(d: &mut Doc) {
+    let cells = shore_cells(d);
+    run(d, "freeform.paint", json!({ "at": SOURCE, "cells": cells }));
+}
+
+fn shore_cells(d: &Doc) -> Vec<Json> {
     let [sand, grass, sea, brine] = four(d);
     let Some(Value::Float(size)) = value(d, "/maps/map/hexgrid", "size") else {
         panic!("no hex size");
@@ -90,7 +95,7 @@ fn paint_shore(d: &mut Doc) {
             cells.push(json!({ "q": q, "r": r, "terrainId": id }));
         }
     }
-    run(d, "freeform.paint", json!({ "at": SOURCE, "cells": cells }));
+    cells
 }
 
 fn shore() -> Doc {
@@ -529,4 +534,94 @@ fn coast_timing_layer() {
             }
         }
     }
+}
+
+/// The shore as the webview's hatch tests read it (`src/test/render/hatch-coast.test.ts`): the
+/// painted hexes and what the coast derives from them, before and after the edits a re-hatch has
+/// to follow. Written again after a change to the coast's shape.
+#[test]
+#[ignore = "writes src/test/render/fixtures/hatch-shore.json"]
+fn writes_the_hatch_fixture() {
+    let mut d = map();
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": "/maps/map/hexgrid", "key": "size", "value": 32.0 }),
+    );
+    paint_shore(&mut d);
+    run(&mut d, "coast.add", json!({ "at": SOURCE }));
+    let [sand, grass, _, brine] = four(&d);
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": COAST, "key": "inside", "value": [sand, grass] }),
+    );
+    let mut cells = serde_json::Map::new();
+    for c in shore_cells(&d) {
+        cells.insert(
+            format!("{},{}", c["q"], c["r"]),
+            json!({ "terrainId": c["terrainId"] }),
+        );
+    }
+    let grid = grid_of(&d);
+    let now = |d: &Doc| serde_json::to_value(shape(&Derived::of(d.tree()))).unwrap();
+    let mut shapes = serde_json::Map::new();
+    shapes.insert("base".into(), now(&d));
+    // one hex of land out into the sea, off the middle of the coast
+    let edge = |x: f64| 330.0 + 90.0 * (x / 95.0).sin() + 40.0 * (x / 37.0).sin();
+    let spit = grid.hex_at(420.0, edge(420.0) + 20.0);
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": [{ "q": spit.0, "r": spit.1, "terrainId": sand }] }),
+    );
+    shapes.insert("painted".into(), now(&d));
+    let mut painted = cells.clone();
+    painted.insert(
+        format!("{},{}", spit.0, spit.1),
+        json!({ "terrainId": sand }),
+    );
+    d.undo().unwrap();
+    for (name, loose) in [("tight", 0.0), ("loose", 1.0)] {
+        loosen(&mut d, loose);
+        shapes.insert(name.into(), now(&d));
+    }
+    loosen(&mut d, 0.5);
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": COAST, "key": "flats", "value": [brine] }),
+    );
+    shapes.insert("flats".into(), now(&d));
+    let out = json!({
+        "paper": { "w": grid.paper.0, "h": grid.paper.1 },
+        "hexSize": grid.size,
+        "terrains": { "sand": sand, "grass": grass, "brine": brine },
+        "cells": cells,
+        "paintedCells": painted,
+        "shapes": shapes,
+    });
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/test/render/fixtures/hatch-shore.json"
+    );
+    std::fs::create_dir_all(std::path::Path::new(path).parent().unwrap()).unwrap();
+    std::fs::write(path, format!("{out}\n")).unwrap();
+}
+
+#[test]
+fn a_hatch_added_to_a_coasted_layer_goes_over_the_coast() {
+    let mut d = shore();
+    run(&mut d, "coast.add", json!({ "at": SOURCE }));
+    run(&mut d, "hatch.add", json!({ "at": SOURCE }));
+    let order: Vec<String> = d
+        .tree()
+        .at("/maps/map")
+        .unwrap()
+        .order("layers")
+        .iter()
+        .map(|l| l.type_name().to_string())
+        .collect();
+    let at = |kind: &str| order.iter().position(|k| k == kind).unwrap();
+    assert!(at("hatch") > at("coast"), "{order:?}");
 }

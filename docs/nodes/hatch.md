@@ -35,6 +35,8 @@ A Hex Noise layer in Paint mode can be the source too, and the Hatch layer hatch
 
 Each terrain gets marks by its base type. Water takes horizontal lines, plains short dashes, forest dots, hills diagonal lines and mountains crosses. Terrains that share a base type turn their lines a few degrees apart, so they tell apart. The marks run on across hex edges and stop whole at the edge of an area.
 
+Where a Coast layer reads the same Freeform layer, the marks follow the coast instead of the hexes: each terrain's marks run right up to the line and stop there, flats keep theirs to the low-water line, and the line is drawn over them. The sea the coast fills is marked as sea, painted or not. A Hatch layer added after the Coast layer goes above it. Hide or delete the Coast layer and the marks follow the hexes again.
+
 Where the colour goes depends on the Freeform layer. While it shows, its colour stays behind the marks and the marks are a shade of it, set by Ink shade. Hide it and only the marks are drawn, in the terrain's colour, with the paper or the layer below showing between them.
 
 Set Ink to Grid ink to draw every mark in the grid's colour, the one the title and compass print in. Ink shade then has no effect, and Variation still lightens or darkens each mark; on a near-black grid ink the marks vary lighter, so they don't all go to black.
