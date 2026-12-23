@@ -116,9 +116,7 @@ describe('the setting’s other colours', () => {
   });
 
   it('gives the fallback’s grid line when nothing has a setting', () => {
-    expect(mapRoles(rows(), 'm')).toEqual([
-      { key: 'gridLine', label: 'Grid line', fill: '#333333' },
-    ]);
+    expect(mapRoles(rows(), 'm')).toEqual([{ key: 'gridLine', label: 'Grid', fill: '#333333' }]);
   });
 });
 

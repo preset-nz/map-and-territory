@@ -278,7 +278,14 @@ export const hatchSharpCount = () => [...cache.values()].filter((e) => e.sharp).
 export const HatchAdapter: LayerAdapter<HatchState> = {
   title: 'Hatch',
   settles: true,
-  drawMain(ctx, state, env) {
+  drawMain(to, state, env) {
+    // marks in the grid's ink take the ink on dark over marked ground
+    if (env.ground && state.ink === 'grid') {
+      const plain = { ...env, ground: undefined };
+      env.ground.tint(to, (c) => HatchAdapter.drawMain?.(c, state, plain));
+      return;
+    }
+    const ctx = to;
     const kernel = getHatchKernel();
     if (!kernel) return;
     const input = inputOf(state, env);

@@ -3,6 +3,8 @@ export type LayerTypeId = string;
 import type { MapPalette } from '@/palettes/types';
 
 export interface RenderEnv {
+  /** Absent when the setting marks no terrain: everything draws as ever. */
+  ground?: GroundEnv;
   zoom: number;
   /** The display's; it sizes backing stores. No adapter scales a drawing by it. */
   pixelRatio: number;
@@ -44,6 +46,15 @@ export interface RenderEnv {
   requestRedraw?: () => void;
   /** Set by the export path: an adapter that keeps a cache for the screen must not use it. */
   exporting?: true;
+}
+
+/** Where the ground takes the setting's ink on dark (`render/ground.ts`). */
+export interface GroundEnv {
+  ink: string;
+  /** Whether most of the ground in this box of paper px takes it. */
+  isDark(x: number, y: number, w: number, h: number): boolean;
+  /** Draws, then recolours to `ink` whatever of it lies over such ground. */
+  tint(ctx: CanvasRenderingContext2D, draw: (ctx: CanvasRenderingContext2D) => void): void;
 }
 
 export interface LayerAdapter<State = unknown> {

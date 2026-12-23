@@ -100,6 +100,7 @@ interface Terrain {
   baseType?: string;
   colour?: unknown;
   description?: string | null;
+  inkOnDark?: boolean | null;
 }
 
 /** The types a terrain can be, from the `palette` kind's shape for its terrains. */
@@ -140,6 +141,16 @@ function fieldsFor(terrain: boolean, types: string[], used: number, locked: bool
       options: types.map((value) => ({ value, label: title(value) })),
     },
     { kind: 'textarea', id: 'description', path: 'description', label: 'Description' },
+    {
+      kind: 'select',
+      id: 'inkOnDark',
+      path: 'inkOnDark',
+      label: 'Ink Over It',
+      options: [
+        { value: 'false', label: 'Ink' },
+        { value: 'true', label: 'Ink on dark' },
+      ],
+    },
   ];
 }
 
@@ -208,6 +219,7 @@ export function SettingEditor({ mapId, theme, slot, onClose }: Props) {
         name: t?.name ?? '',
         baseType: t?.baseType,
         description: t?.description ?? '',
+        inkOnDark: String(t?.inkOnDark === true),
       };
     },
     write: (key, value) => {
@@ -222,7 +234,7 @@ export function SettingEditor({ mapId, theme, slot, onClose }: Props) {
       return run(
         'setting.set-terrain',
         { at: theme.path, id: terrainId, key, value },
-        key === 'baseType' ? undefined : `${theme.id}:${slot}:${key}`,
+        key === 'baseType' || key === 'inkOnDark' ? undefined : `${theme.id}:${slot}:${key}`,
       );
     },
     gesture: {

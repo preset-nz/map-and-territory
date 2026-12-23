@@ -20,6 +20,13 @@ pub struct Setting {
     pub secondary: &'static str,
     pub accent: &'static str,
     pub background: &'static str,
+    /// The ink of furniture, names and symbols.
+    pub ink: &'static str,
+    /// The ink over the terrains in `on_dark`.
+    pub ink_on_dark: &'static str,
+    pub water: &'static str,
+    /// The ids of the terrains dark enough to take `ink_on_dark`.
+    pub on_dark: &'static [&'static str],
     pub terrains: &'static [Terrain],
 }
 
@@ -33,6 +40,10 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#FF1493",
         accent: "#0C0C0C",
         background: "#F8F8FF",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#3b4956",
+        on_dark: &["blood-mires", "ash-thickets", "iron-graves"],
         terrains: &[
             Terrain {
                 id: "blood-mires",
@@ -85,6 +96,10 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#F8F8FF",
         accent: "#DC143C",
         background: "#4FFF4F",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#1f3b73",
+        on_dark: &["empty-space", "derelict-ships"],
         terrains: &[
             Terrain {
                 id: "nebula-fields",
@@ -137,6 +152,15 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#8B0000",
         accent: "#696969",
         background: "#F8F8FF",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#1b2838",
+        on_dark: &[
+            "gravity-wells",
+            "empty-space-eh",
+            "asteroid-fields-eh",
+            "stellar-anomalies",
+        ],
         terrains: &[
             Terrain {
                 id: "gravity-wells",
@@ -189,6 +213,10 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#DEB887",
         accent: "#8B4513",
         background: "#40E0D0",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#2f6066",
+        on_dark: &["bone-mounds"],
         terrains: &[
             Terrain {
                 id: "plague-pools",
@@ -241,6 +269,10 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#4B0082",
         accent: "#FFD700",
         background: "#000000",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#3a3f8f",
+        on_dark: &["velvet-groves", "crystal-spires"],
         terrains: &[
             Terrain {
                 id: "mirror-lakes",
@@ -293,6 +325,10 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#00FFFF",
         accent: "#0066FF",
         background: "#1a1a2e",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#0d5273",
+        on_dark: &["corporate-zones", "server-forests", "core-mainframes"],
         terrains: &[
             Terrain {
                 id: "data-oceans",
@@ -345,6 +381,10 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#FF00FF",
         accent: "#1a1a2e",
         background: "#0066FF",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#2b5d80",
+        on_dark: &["scrap-heaps"],
         terrains: &[
             Terrain {
                 id: "acid-channels",
@@ -397,6 +437,15 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#D2B48C",
         accent: "#A0522D",
         background: "#2F2F2F",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#2b5d80",
+        on_dark: &[
+            "burnt-plains",
+            "withered-groves",
+            "crumbling-estates",
+            "fallen-citadels",
+        ],
         terrains: &[
             Terrain {
                 id: "salt-marshes",
@@ -449,6 +498,17 @@ pub const SETTINGS: &[Setting] = &[
         secondary: "#4682B4",
         accent: "#8FBC8F",
         background: "#2F4F4F",
+        ink: "#111111",
+        ink_on_dark: "#f2eee3",
+        water: "#2b5d80",
+        on_dark: &[
+            "ash-slurry",
+            "oil-slicks",
+            "blood-tides",
+            "tar-swamps",
+            "lightning-pools",
+            "void-depths",
+        ],
         terrains: &[
             Terrain {
                 id: "salt-flats",

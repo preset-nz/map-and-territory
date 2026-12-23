@@ -55,3 +55,5 @@ On a zine page this layer is the numbered marks on the map and the key that goes
 
 *Name style set to Plain, Outline, Glow and Label, over painted forest.*
 <!-- examples:end -->
+
+Over ground the setting marks dark, a marker or icon and its name take the ink on dark, with the glow in the ink ([Setting](palette.md)).

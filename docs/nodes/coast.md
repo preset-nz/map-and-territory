@@ -53,3 +53,5 @@ In a view of a map, a Coast layer added on one of the base map's Freeform layers
 
 *On the left, land and sea painted on a Freeform layer. On the right, the same hexes under a Coast layer: a smooth line between them, with the land and the sea filled right up to it.*
 <!-- examples:end -->
+
+Over ground the setting marks dark, the waves and ripples take the ink on dark. The coast line itself keeps the ink ([Setting](palette.md)).

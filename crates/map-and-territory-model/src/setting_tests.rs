@@ -4,8 +4,8 @@ use rhizome_core::{IdSource, Value};
 use rhizome_pom::{Document, MemoryStore};
 use serde_json::{json, Value as Json};
 
-use super::palette::{catalogue, rgba, terrains_of, PaletteAggregate, PaletteState};
-use super::setting::{built_in, facts, LOCKED};
+use super::palette::{catalogue, rgba, terrains_of, PaletteAggregate, PaletteState, Roles};
+use super::setting::{built_in, facts, state_of, LOCKED};
 use super::MapAndTerritory;
 use rhizome_pom::Aggregate;
 
@@ -252,4 +252,99 @@ fn our_setting_survives_save_and_reopen() {
     assert_eq!(follows(&d, CAMPAIGN).as_deref(), Some(OURS));
     assert_eq!(built_in(&d.tree().at(OURS).unwrap()), None);
     assert_eq!(state(&d, BUILT_IN), doom_forge());
+}
+
+fn luminance(c: [f64; 4]) -> f64 {
+    let lin = |x: f64| {
+        if x <= 0.04045 {
+            x / 12.92
+        } else {
+            ((x + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+}
+
+#[test]
+fn every_built_in_has_its_roles_and_its_marked_terrains_read() {
+    for (name, s) in catalogue() {
+        let (Some(_), Some(on_dark), Some(water)) = (s.ink, s.ink_on_dark, s.water) else {
+            panic!("{name} lacks a role");
+        };
+        assert!(s.terrains.iter().all(|t| t.colour != water), "{name}");
+        assert!(s.terrains.iter().any(|t| t.ink_on_dark), "{name}");
+        for t in s.terrains.iter().filter(|t| t.ink_on_dark) {
+            let ratio = (luminance(on_dark) + 0.05) / (luminance(t.colour) + 0.05);
+            assert!(ratio >= 3.0, "{name}, {}: {ratio:.2}", t.name);
+        }
+    }
+}
+
+/// A new document saved, its role values and marks taken out of the text, and opened again:
+/// what a file from before the roles is.
+fn without_roles(mut d: Doc, store: &MemoryStore) -> Doc {
+    fn strip(v: &mut Json) {
+        match v {
+            Json::Object(o) => {
+                for key in ["ink", "inkOnDark", "water"] {
+                    o.remove(key);
+                }
+                o.values_mut().for_each(strip);
+            }
+            Json::Array(a) => a.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    d.save_as("/old.campaign").unwrap();
+    let mut file: Json = serde_json::from_str(&store.get("/old.campaign").unwrap()).unwrap();
+    strip(&mut file);
+    store.put("/old.campaign", &file.to_string());
+    Document::open(store.clone(), "/old.campaign").unwrap().0
+}
+
+#[test]
+fn an_old_built_in_copy_stays_locked_and_takes_the_built_ins_roles() {
+    let store = MemoryStore::default();
+    let d = Document::new_with_ids(store.clone(), IdSource::sequential()).unwrap();
+    let mut d = without_roles(d, &store);
+    let theme = d.tree().at(BUILT_IN).unwrap();
+    assert!(!theme.is_set("ink"));
+    assert_eq!(built_in(&theme), Some("Doom Forge"));
+    assert_eq!(state_of(&theme), doom_forge());
+    make_ours(&mut d, CAMPAIGN, "Our Forge").unwrap();
+    let ours = d.tree().at(OURS).unwrap();
+    assert!(["ink", "inkOnDark", "water"].iter().all(|k| ours.is_set(k)));
+    assert_eq!(state(&d, OURS).terrains, doom_forge().terrains);
+}
+
+#[test]
+fn an_old_edited_setting_looks_as_it_did() {
+    let store = MemoryStore::default();
+    let mut d = Document::new_with_ids(store.clone(), IdSource::sequential()).unwrap();
+    make_ours(&mut d, CAMPAIGN, "Our Forge").unwrap();
+    let d = without_roles(d, &store);
+    let theme = d.tree().at(OURS).unwrap();
+    assert_eq!(built_in(&theme), None);
+    let roles = Roles::of(&state_of(&theme));
+    let was = doom_forge();
+    assert_eq!(roles.ink, was.grid_line);
+    assert_eq!(roles.ink_on_dark, was.background);
+    assert_eq!(roles.water, was.terrains[0].colour);
+    assert!(terrains_of(&theme).iter().all(|t| !t.ink_on_dark));
+}
+
+#[test]
+fn marking_a_terrain_is_one_undo_step_and_the_lock_refuses_it() {
+    let mark =
+        |at: &str| json!({ "at": at, "id": "bone-fields", "key": "inkOnDark", "value": "true" });
+    let mut d = new_doc();
+    let refused = run(&mut d, "setting.set-terrain", mark(BUILT_IN)).unwrap_err();
+    assert!(refused.contains(LOCKED), "{refused}");
+    make_ours(&mut d, CAMPAIGN, "Our Forge").unwrap();
+    let before = state(&d, OURS);
+    run(&mut d, "setting.set-terrain", mark(OURS)).unwrap();
+    assert!(state(&d, OURS).terrains[1].ink_on_dark);
+    assert_eq!(d.tree().undo_label(), Some("Set Ink"));
+    d.undo().unwrap();
+    assert_eq!(state(&d, OURS), before);
 }

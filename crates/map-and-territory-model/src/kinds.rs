@@ -293,6 +293,7 @@ fn terrain() -> Shape {
         ("name", Shape::Text),
         ("colour", Shape::Colour),
         ("description", Shape::optional(Shape::Text)),
+        ("inkOnDark", Shape::optional(Shape::Bool)),
     ])
 }
 
@@ -1073,6 +1074,12 @@ pub fn declare(k: &mut Kinds) {
             .described("Accent", "The setting's highlight colour.")
             .colour("background", WHITE)
             .described("Background", "The setting's background colour.")
+            .colour("ink", BLACK)
+            .described("Ink", "The ink of furniture, names and symbols; left unset, the grid line's colour.")
+            .colour("inkOnDark", WHITE)
+            .described("Ink on dark", "The ink over the terrains marked dark; left unset, the background's colour.")
+            .colour("water", BLACK)
+            .described("Water", "The setting's water colour; left unset, that of its first water terrain.")
             .shaped("terrains", Shape::list(terrain()))
             .described("Terrains", "The terrains painted with this setting: each a name, a base type, traits and a colour."),
     )

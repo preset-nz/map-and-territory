@@ -108,6 +108,7 @@ function strokeLine(
   shape: CoastShape,
   ink = '#000000',
   lineOnly = false,
+  ground?: RenderEnv['ground'],
 ) {
   ctx.save();
   ctx.strokeStyle = ink;
@@ -115,16 +116,29 @@ function strokeLine(
   ctx.lineCap = 'round';
   // the layer's opacity is already on the context
   const whole = ctx.globalAlpha;
-  const fine = (curves: CoastCurve[] | undefined, { width, alpha }: (typeof RIPPLES)[number]) => {
+  const fine = (
+    to: CanvasRenderingContext2D,
+    curves: CoastCurve[] | undefined,
+    { width, alpha }: (typeof RIPPLES)[number],
+    under = 1,
+  ) => {
     if (!curves?.length) return;
-    ctx.globalAlpha = whole * alpha;
-    ctx.lineWidth = shape.width * width;
-    trace(ctx, curves);
-    ctx.stroke();
+    to.globalAlpha = under * alpha;
+    to.lineWidth = shape.width * width;
+    trace(to, curves);
+    to.stroke();
   };
-  for (const [i, look] of RIPPLES.entries()) fine(shape.ripples?.[i], look);
-  fine(shape.tide, TIDE);
-  fine(shape.broken, BROKEN);
+  const waves = (to: CanvasRenderingContext2D, under: number) => {
+    to.strokeStyle = ink;
+    to.lineJoin = 'round';
+    to.lineCap = 'round';
+    for (const [i, look] of RIPPLES.entries()) fine(to, shape.ripples?.[i], look, under);
+  };
+  // the waves take the ink on dark over marked ground; the coast's own line keeps the ink
+  if (ground) ground.tint(ctx, (to) => waves(to, 1));
+  else waves(ctx, whole);
+  fine(ctx, shape.tide, TIDE, whole);
+  fine(ctx, shape.broken, BROKEN, whole);
   ctx.globalAlpha = whole;
   // under the coast line, which covers their thin ends
   // a terrain edge's go under its floor, with the fills; with no fills drawn, here
@@ -143,7 +157,13 @@ function strokeLine(
   ctx.restore();
 }
 
-function drawFills(ctx: CanvasRenderingContext2D, state: CoastState, env: RenderEnv) {
+export function drawFills(
+  ctx: CanvasRenderingContext2D,
+  state: CoastState,
+  env: RenderEnv,
+  /** Sets how one fill paints, in place of its colour; null is the band. For the ground mask. */
+  paint?: (fill: number | null) => void,
+) {
   const { shape, colours = [] } = state;
   if (!shape || state.lineOnly) return;
   const { size, orientation } = env.grid;
@@ -156,7 +176,8 @@ function drawFills(ctx: CanvasRenderingContext2D, state: CoastState, env: Render
         if (f !== c) return;
         traceHexPath(ctx, toPoint({ q: region.q[i]!, r: region.r[i]! }, layout), layout);
       });
-      ctx.fillStyle = colour;
+      if (paint) paint(c);
+      else ctx.fillStyle = colour;
       ctx.fill();
     });
   };
@@ -171,9 +192,10 @@ function drawFills(ctx: CanvasRenderingContext2D, state: CoastState, env: Render
   fill(shape.sea);
   if (shape.band) {
     trace(ctx, shape.band);
-    ctx.fillStyle = state.paper ?? '#ffffff';
+    if (paint) paint(null);
+    else ctx.fillStyle = state.paper ?? '#ffffff';
     ctx.fill('evenodd');
-    if (shape.hachures) {
+    if (shape.hachures && !paint) {
       ctx.fillStyle = state.ink ?? '#000000';
       hachure(ctx, shape.hachures);
     }
@@ -186,11 +208,13 @@ export const CoastAdapter: LayerAdapter<CoastState> = {
   title: 'Coast',
   drawMain(ctx, state, env) {
     drawFills(ctx, state, env);
-    if (state.shape) strokeLine(ctx, state.shape, state.ink, state.lineOnly);
+    if (state.shape) strokeLine(ctx, state.shape, state.ink, state.lineOnly, env.ground);
   },
-  drawFills,
-  drawLine(ctx, state) {
-    if (state.shape) strokeLine(ctx, state.shape, state.ink, state.lineOnly);
+  drawFills(ctx, state, env) {
+    drawFills(ctx, state, env);
+  },
+  drawLine(ctx, state, env) {
+    if (state.shape) strokeLine(ctx, state.shape, state.ink, state.lineOnly, env.ground);
   },
   getInvalidationKey(state) {
     const colours = state.colours?.join() ?? '';

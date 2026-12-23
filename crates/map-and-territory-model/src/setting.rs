@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
 use super::palette::{
-    catalogue, terrains_of, PaletteAggregate, PaletteState, TerrainState, REF, THEMES,
+    catalogue, terrains_of, PaletteAggregate, PaletteState, Roles, TerrainState, REF, THEMES,
 };
 use super::MapAndTerritory;
 
@@ -21,10 +21,39 @@ type Doc = Document<MapAndTerritory>;
 pub(crate) const LOCKED: &str = "This setting is built in. Make It Ours to edit it.";
 
 /// The setting's colours beside its terrains, as the `palette` kind names them.
-const ROLES: [&str; 5] = ["background", "gridLine", "primary", "secondary", "accent"];
+const ROLES: [&str; 8] = [
+    "background",
+    "gridLine",
+    "primary",
+    "secondary",
+    "accent",
+    "ink",
+    "inkOnDark",
+    "water",
+];
 
-/// The built-in that `node` still matches in every value, name included: what makes it locked.
+/// The built-in that `node` still matches in every value it stores, name included: what makes
+/// it locked. A copy from a file without the roles stores none of them and marks nothing.
 pub(crate) fn built_in(node: &Node<'_>) -> Option<&'static str> {
+    matching(node).map(|(name, _)| *name)
+}
+
+/// The setting as it draws: a built-in's copy takes the built-in's roles and marks.
+pub(crate) fn state_of(node: &Node<'_>) -> PaletteState {
+    matching(node).map_or_else(|| PaletteAggregate.get(*node), |(_, s)| s.clone())
+}
+
+/// `s` as a file from before the roles stored it.
+fn before_roles(s: &PaletteState) -> PaletteState {
+    let mut s = s.clone();
+    (s.ink, s.ink_on_dark, s.water) = (None, None, None);
+    for t in &mut s.terrains {
+        t.ink_on_dark = false;
+    }
+    s
+}
+
+fn matching(node: &Node<'_>) -> Option<&'static (&'static str, PaletteState)> {
     static BUILT_INS: OnceLock<Vec<(&'static str, PaletteState)>> = OnceLock::new();
     if node.type_name() != "palette" {
         return None;
@@ -33,8 +62,7 @@ pub(crate) fn built_in(node: &Node<'_>) -> Option<&'static str> {
     BUILT_INS
         .get_or_init(catalogue)
         .iter()
-        .find(|(_, s)| *s == state)
-        .map(|(name, _)| *name)
+        .find(|(_, s)| *s == state || before_roles(s) == state)
 }
 
 /// Why `at` can't be edited: it is a built-in's copy.
@@ -47,6 +75,10 @@ pub(crate) fn refusal(tree: &Tree, at: &str) -> Option<&'static str> {
 pub struct SettingFacts {
     /// A built-in's copy: shown, never edited.
     pub locked: bool,
+    /// Its six roles, every fallback applied.
+    pub roles: Roles,
+    /// The terrains that take the ink on dark, by id.
+    pub marked: Vec<String>,
     /// For each colour slot (`terrain:<id>`, `role:<key>`), every slot of the same colour,
     /// itself included: what a linked change takes with it.
     pub uses: BTreeMap<String, Vec<String>>,
@@ -60,7 +92,17 @@ fn hex_of(c: [f64; 4]) -> [u8; 4] {
 }
 
 fn slots(s: &PaletteState) -> Vec<(String, [u8; 4])> {
-    let roles = [s.background, s.grid_line, s.primary, s.secondary, s.accent];
+    let r = Roles::of(s);
+    let roles = [
+        s.background,
+        s.grid_line,
+        s.primary,
+        s.secondary,
+        s.accent,
+        r.ink,
+        r.ink_on_dark,
+        r.water,
+    ];
     s.terrains
         .iter()
         .map(|t| (format!("terrain:{}", t.id), hex_of(t.colour)))
@@ -80,7 +122,8 @@ pub(crate) fn facts(tree: &Tree) -> BTreeMap<String, SettingFacts> {
         return out;
     };
     for theme in themes.children().filter(|n| n.type_name() == "palette") {
-        let all = slots(&PaletteAggregate.get(theme));
+        let state = state_of(&theme);
+        let all = slots(&state);
         let uses = all
             .iter()
             .map(|(slot, colour)| {
@@ -92,6 +135,13 @@ pub(crate) fn facts(tree: &Tree) -> BTreeMap<String, SettingFacts> {
             theme.id().to_string(),
             SettingFacts {
                 locked: built_in(&theme).is_some(),
+                roles: Roles::of(&state),
+                marked: state
+                    .terrains
+                    .iter()
+                    .filter(|t| t.ink_on_dark)
+                    .map(|t| t.id.clone())
+                    .collect(),
                 uses,
                 maps: Vec::new(),
             },
@@ -171,7 +221,8 @@ fn ours(d: &Doc, a: &MakeOursArgs) -> Result<(String, PaletteState, String), Str
     if taken {
         return Err(format!("there is already a setting called {name}"));
     }
-    let mut state = PaletteAggregate.get(theme);
+    // every role written out, so the copy no longer leans on a fallback
+    let mut state = state_of(&theme);
     state.name = name.to_string();
     Ok((follower, state, path_name(name)))
 }
@@ -256,6 +307,10 @@ fn set_terrain(d: &mut Doc, a: TerrainArgs) -> rhizome_pom::Result<Outcome> {
         "baseType" => {
             t.base_type = a.value;
             "Set Type"
+        }
+        "inkOnDark" => {
+            t.ink_on_dark = a.value == "true";
+            "Set Ink"
         }
         "description" => {
             t.description = Some(a.value).filter(|v| !v.is_empty());

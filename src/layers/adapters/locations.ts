@@ -272,19 +272,25 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
       if (loc.hexes.length < 2) continue;
       ctx.save();
       if (loc.hidden) ctx.globalAlpha *= HIDDEN_ALPHA;
-      drawArea(ctx, loc.hexes, layout, ink);
+      if (env.ground) env.ground.tint(ctx, (to) => drawArea(to, loc.hexes, layout, ink));
+      else drawArea(ctx, loc.hexes, layout, ink);
       ctx.restore();
     }
   },
   drawOverGrid(ctx, state, env) {
     const layout = layoutOf(env);
-    const { ink, paper, face } = state;
+    const { face } = state;
     const caps = faceCaps(face);
     for (const loc of placesOf(state)) {
       const area = loc.hexes.length > 1;
       const c = anchorOf(loc.hexes, layout);
       // markers and names scale with the hex, the layer's size and the place's own
       const s = markerUnit(layout.size, state.size, loc.size);
+      // the mark takes one ink as a whole; over dark ground its paper is the plain ink
+      const g = env.ground;
+      const dark = g?.isDark(c.x - s * RING, c.y - s * RING, s * RING * 2, s * RING * 2);
+      let ink = dark ? g!.ink : state.ink;
+      let paper = dark ? state.ink : state.paper;
       ctx.save();
       if (loc.hidden) ctx.globalAlpha *= HIDDEN_ALPHA;
       ctx.fillStyle = ink;
@@ -294,7 +300,7 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
       let below = 0;
       if (loc.icon) {
         // a set icon is the marker, whatever the layer's Marker says
-        const r = drawPlaceIcon(ctx, loc.icon, c, s, loc.hidden, state, env);
+        const r = drawPlaceIcon(ctx, loc.icon, c, s, loc.hidden, { ...state, ink, paper }, env);
         reach = r.x;
         below = r.y;
       } else if (loc.marker === 'number' && loc.number !== null) {
@@ -342,6 +348,15 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
         ctx.font = faceFont(face, s * NAME_SIZE);
         const middle = area && below > 0 ? c.y + below + s * NAME_SIZE * UNDER_MARKER : c.y;
         const y = note ? middle - s * NAME_SIZE * NAME_RISE : middle;
+        // and so does the name, with its note
+        if (g) {
+          const wide = textWidth(ctx, name);
+          const from =
+            x - (ctx.textAlign === 'left' ? 0 : ctx.textAlign === 'right' ? wide : wide / 2);
+          const under = g.isDark(from, y - (s * NAME_SIZE) / 2, wide, s * NAME_SIZE);
+          ink = under ? g.ink : state.ink;
+          paper = under ? state.ink : state.paper;
+        }
         styledText(ctx, name, x, y, s * NAME_SIZE, style, s, paper, ink);
         if (note) {
           ctx.font = faceFont(face, s * NOTE_SIZE);

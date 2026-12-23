@@ -2104,6 +2104,42 @@
           "label": "Background"
         },
         {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The ink of furniture, names and symbols; left unset, the grid line's colour.",
+          "key": "ink",
+          "kind": "colour",
+          "label": "Ink"
+        },
+        {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "description": "The ink over the terrains marked dark; left unset, the background's colour.",
+          "key": "inkOnDark",
+          "kind": "colour",
+          "label": "Ink on dark"
+        },
+        {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The setting's water colour; left unset, that of its first water terrain.",
+          "key": "water",
+          "kind": "colour",
+          "label": "Water"
+        },
+        {
           "default": [],
           "description": "The terrains painted with this setting: each a name, a base type, traits and a colour.",
           "key": "terrains",
@@ -2165,6 +2201,12 @@
                   "description",
                   {
                     "optional": "text"
+                  }
+                ],
+                [
+                  "inkOnDark",
+                  {
+                    "optional": "bool"
                   }
                 ]
               ]

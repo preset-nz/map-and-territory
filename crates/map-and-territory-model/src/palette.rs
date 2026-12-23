@@ -41,6 +41,9 @@ pub(crate) struct TerrainState {
     pub colour: [f64; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Whether the setting's `inkOnDark` goes over this terrain rather than its `ink`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ink_on_dark: bool,
 }
 
 /// What a theme holds, and what a catalogue preset is.
@@ -54,6 +57,13 @@ pub struct PaletteState {
     pub secondary: [f64; 4],
     pub accent: [f64; 4],
     pub background: [f64; 4],
+    /// Absent in a file from before the roles: [`Roles`] resolves them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ink: Option<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ink_on_dark: Option<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub water: Option<[f64; 4]>,
     pub terrains: Vec<TerrainState>,
 }
 
@@ -67,6 +77,9 @@ impl PaletteState {
             secondary: rgba(s.secondary),
             accent: rgba(s.accent),
             background: rgba(s.background),
+            ink: Some(rgba(s.ink)),
+            ink_on_dark: Some(rgba(s.ink_on_dark)),
+            water: Some(rgba(s.water)),
             terrains: s
                 .terrains
                 .iter()
@@ -77,8 +90,39 @@ impl PaletteState {
                     name: t.name.into(),
                     colour: rgba(t.colour),
                     description: t.description.map(Into::into),
+                    ink_on_dark: s.on_dark.contains(&t.id),
                 })
                 .collect(),
+        }
+    }
+}
+
+/// A setting's six roles, resolved: the one place an absent value gets its fallback, so that
+/// a setting from before the roles looks as it did. Paper is `background` and grid `gridLine`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Roles {
+    pub paper: [f64; 4],
+    pub ink: [f64; 4],
+    pub ink_on_dark: [f64; 4],
+    pub grid: [f64; 4],
+    pub water: [f64; 4],
+    pub accent: [f64; 4],
+}
+
+impl Roles {
+    pub(crate) fn of(s: &PaletteState) -> Self {
+        let first_water = || s.terrains.iter().find(|t| t.base_type == "water");
+        Roles {
+            paper: s.background,
+            ink: s.ink.unwrap_or(s.grid_line),
+            ink_on_dark: s.ink_on_dark.unwrap_or(s.background),
+            grid: s.grid_line,
+            water: s
+                .water
+                .or_else(|| first_water().map(|t| t.colour))
+                .unwrap_or(s.background),
+            accent: s.accent,
         }
     }
 }
@@ -136,6 +180,11 @@ fn colour_of(n: &Node<'_>, key: &str) -> [f64; 4] {
     }
 }
 
+/// A colour the node stores itself: a role left out is absent, not the schema's default.
+fn stored_colour(n: &Node<'_>, key: &str) -> Option<[f64; 4]> {
+    n.is_set(key).then(|| colour_of(n, key))
+}
+
 fn text_of(n: &Node<'_>, key: &str) -> String {
     match n.value(key) {
         Some(Value::Text(t)) => t,
@@ -156,10 +205,22 @@ pub fn write(tx: &mut Edit<'_>, node: NodeId, s: &PaletteState) -> rhizome_core:
     ] {
         tx.set_value(node, key, Value::Colour(c))?;
     }
+    let roles = [
+        ("ink", s.ink),
+        ("inkOnDark", s.ink_on_dark),
+        ("water", s.water),
+    ];
+    let mut applied = 8;
+    for (key, c) in roles {
+        if let Some(c) = c {
+            tx.set_value(node, key, Value::Colour(c))?;
+            applied += 1;
+        }
+    }
     let terrains = serde_json::to_value(&s.terrains).expect("terrains serialise");
     tx.set_value(node, "terrains", Value::Shaped(terrains))?;
     Ok(Report {
-        applied: 8,
+        applied,
         skipped: vec![],
     })
 }
@@ -194,6 +255,9 @@ impl Aggregate for PaletteAggregate {
             secondary: colour_of(&n, "secondary"),
             accent: colour_of(&n, "accent"),
             background: colour_of(&n, "background"),
+            ink: stored_colour(&n, "ink"),
+            ink_on_dark: stored_colour(&n, "inkOnDark"),
+            water: stored_colour(&n, "water"),
             terrains,
         }
     }

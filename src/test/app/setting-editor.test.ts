@@ -202,7 +202,7 @@ describe('a terrain’s editor', () => {
 describe('a role’s editor', () => {
   it('has only its colour', async () => {
     const run = await strip({ locked: false });
-    await click('Grid line');
+    await click('Grid');
     expect(screen.getByRole('textbox', { name: 'Colour hex' })).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Description' })).toBeNull();

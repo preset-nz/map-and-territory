@@ -20,6 +20,9 @@ The world a map is drawn in: its terrains and their colours, for the maps that f
 | Secondary | colour | #000000 | The setting's second colour. |
 | Accent | colour | #000000 | The setting's highlight colour. |
 | Background | colour | #ffffff | The setting's background colour. |
+| Ink | colour | #000000 | The ink of furniture, names and symbols; left unset, the grid line's colour. |
+| Ink on dark | colour | #ffffff | The ink over the terrains marked dark; left unset, the background's colour. |
+| Water | colour | #000000 | The setting's water colour; left unset, that of its first water terrain. |
 | Terrains | structured | empty | The terrains painted with this setting: each a name, a base type, traits and a colour. |
 <!-- generated:end -->
 
@@ -44,3 +47,7 @@ On a zine page the setting is the colour of the printed map. It reaches three pl
 **Clean booklet.** Set Brittle Empire on the campaign. Its terrains are mostly tans and browns, and its grid line is a dark brown to match. Leave the maps on Campaign's.
 
 **Grimdark zine.** Set Doom Forge on the campaign. Blood Mires, Bone Fields and Ash Thickets give red, pale grey and grey ground, with Doom Crags in yellow for the peaks. Give one map a different setting, such as Hostile Waters, by selecting the map and choosing it in its Setting field, so a flooded level reads as another place.
+
+## Ink on dark
+
+A setting has six roles: paper (its background), ink, ink on dark, grid, water and accent. Each terrain says which ink goes over it, **Ink** or **Ink on dark**. Over ground marked dark, the grid, hex names, places and their icons, hatch marks in the grid's ink and a coast's waves and ripples take the ink on dark. A line changes where the ground changes, along a coast's smooth line. A name, icon or coordinate is one ink as a whole: that of most of the ground under it. The coast's own line, walls, cliffs and hachures keep the ink.

@@ -177,8 +177,13 @@ function drawNames(
     ) {
       continue;
     }
+    // one name, one ink: that of most of the ground under it
+    const dark = env.ground?.isDark(left, y - px / 2, half * 2, px);
+    const own: string | CanvasGradient | CanvasPattern = ctx.fillStyle;
+    if (dark) ctx.fillStyle = env.ground!.ink;
     ctx.fillText(head, left, y);
     ctx.fillText(tail, left + headWidth, y);
+    ctx.fillStyle = own;
   }
   ctx.restore();
 }
@@ -333,28 +338,32 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
     const mask = inkNoise > 0 ? getInkMask(ink) : null;
     const scratch = mask ? scratchFor(ctx, w, h, deviceScale, env.device) : null;
     const sctx = scratch?.getContext('2d') as CanvasRenderingContext2D | null | undefined;
-    if (mask && scratch && sctx) {
-      sctx.setTransform(1, 0, 0, 1, 0, 0);
-      sctx.clearRect(0, 0, scratch.width, scratch.height);
-      // the same transform as ctx's: the camera, the fit and the pixel ratio
-      if (ctx.getTransform) sctx.setTransform(ctx.getTransform());
-      else sctx.setTransform(deviceScale, 0, 0, deviceScale, 0, 0);
-      sctx.save();
-      styleCtx(sctx, 1);
-      paintInk(sctx);
-      sctx.restore();
-      applyInkMask(sctx, mask, ink);
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0); // the scratch is in device pixels
-      ctx.globalAlpha = a;
-      ctx.drawImage(scratch as CanvasImageSource, 0, 0);
-      ctx.restore();
-    } else {
-      ctx.save();
-      styleCtx(ctx, a);
-      paintInk(ctx);
-      ctx.restore();
-    }
+    const lines = (ctx: CanvasRenderingContext2D) => {
+      if (mask && scratch && sctx) {
+        sctx.setTransform(1, 0, 0, 1, 0, 0);
+        sctx.clearRect(0, 0, scratch.width, scratch.height);
+        // the same transform as ctx's: the camera, the fit and the pixel ratio
+        if (ctx.getTransform) sctx.setTransform(ctx.getTransform());
+        else sctx.setTransform(deviceScale, 0, 0, deviceScale, 0, 0);
+        sctx.save();
+        styleCtx(sctx, 1);
+        paintInk(sctx);
+        sctx.restore();
+        applyInkMask(sctx, mask, ink);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0); // the scratch is in device pixels
+        ctx.globalAlpha = a;
+        ctx.drawImage(scratch as CanvasImageSource, 0, 0);
+        ctx.restore();
+      } else {
+        ctx.save();
+        styleCtx(ctx, a);
+        paintInk(ctx);
+        ctx.restore();
+      }
+    };
+    if (env.ground) env.ground.tint(ctx, lines);
+    else lines(ctx);
     // after the lines and outside the ink noise's scratch, shifted with the lines but not
     // jittered with their corners
     if (state.names) drawNames(ctx, state, state.names, env, wobble?.shift ?? { x: 0, y: 0 });

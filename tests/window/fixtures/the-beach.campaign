@@ -280,7 +280,8 @@
       "type": "hatch",
       "values": {
         "density": 1.5,
-        "ink": "grid",
+        "ink": "hex",
+        "inkShade": -0.45,
         "name": "Hatch 01",
         "opacity": 0.45,
         "variation": 0.0
@@ -530,6 +531,18 @@
           0.2,
           1.0
         ],
+        "ink": [
+          0.06666666666666667,
+          0.06666666666666667,
+          0.06666666666666667,
+          1.0
+        ],
+        "inkOnDark": [
+          0.9490196078431372,
+          0.9333333333333333,
+          0.8901960784313725,
+          1.0
+        ],
         "name": "Doom Forge",
         "primary": [
           1.0,
@@ -554,6 +567,7 @@
             ],
             "description": "Stagnant pools of corrupted water",
             "id": "blood-mires",
+            "inkOnDark": true,
             "name": "Blood Mires",
             "traits": [
               "corrupted",
@@ -586,6 +600,7 @@
             ],
             "description": "Skeletal trees in perpetual smolder",
             "id": "ash-thickets",
+            "inkOnDark": true,
             "name": "Ash Thickets",
             "traits": [
               "burning",
@@ -602,6 +617,7 @@
             ],
             "description": "Hills of twisted metal and machinery",
             "id": "iron-graves",
+            "inkOnDark": true,
             "name": "Iron Graves",
             "traits": [
               "artificial",
@@ -624,6 +640,12 @@
               "burning"
             ]
           }
+        ],
+        "water": [
+          0.23137254901960785,
+          0.28627450980392155,
+          0.33725490196078434,
+          1.0
         ]
       }
     },
@@ -651,6 +673,18 @@
           0.1803921568627451,
           1.0
         ],
+        "ink": [
+          0.06274509803921569,
+          0.14901960784313725,
+          0.1803921568627451,
+          1.0
+        ],
+        "inkOnDark": [
+          0.9019607843137255,
+          0.7647058823529411,
+          0.3607843137254902,
+          1.0
+        ],
         "name": "The Beach",
         "primary": [
           1.0,
@@ -675,6 +709,7 @@
             ],
             "description": "Deep water, at any tide.",
             "id": "blood-mires",
+            "inkOnDark": true,
             "name": "Sea",
             "traits": [
               "corrupted",
@@ -745,6 +780,12 @@
               "burning"
             ]
           }
+        ],
+        "water": [
+          0.23137254901960785,
+          0.28627450980392155,
+          0.33725490196078434,
+          1.0
         ]
       }
     }

@@ -206,6 +206,8 @@ fn setting(d: &mut Doc) {
             ("name", name),
             ("baseType", base),
             ("description", description),
+            // only the sea is dark: the built-in's own marks don't carry over
+            ("inkOnDark", if id == SEA { "true" } else { "false" }),
         ] {
             run(
                 d,
@@ -219,7 +221,12 @@ fn setting(d: &mut Doc) {
             json!({ "at": ours, "slots": [format!("terrain:{id}")], "colour": rgba(colour) }),
         );
     }
-    for (slot, colour) in [("gridLine", INK), ("background", PAPER)] {
+    for (slot, colour) in [
+        ("gridLine", INK),
+        ("background", PAPER),
+        ("ink", "#10262e"),
+        ("inkOnDark", "#e6c35c"),
+    ] {
         run(
             d,
             "setting.set-colour",
@@ -256,10 +263,12 @@ fn coast(d: &mut Doc, m: &str) {
 
     run(d, "hatch.add", json!({ "at": tides }));
     let stipple = newest(d, m, "hatch");
-    // a fine, faint grain in the blue-black: on the sea it is the sea's own colour (with no
-    // variation) and doesn't show. The layer offers no dot
-    // size of its own, so closer dots are how they get smaller
-    set(d, &stipple, "ink", json!("grid"));
+    // a fine grain, each hex's own colour moved a step. In the grid's ink the marks would turn
+    // light over the sea and rule it with bright lines; the layer has no way to leave water
+    // bare, and in its own colour they stay quiet. It offers no dot size of its own either, so
+    // closer dots are how they get smaller
+    set(d, &stipple, "ink", json!("hex"));
+    set(d, &stipple, "inkShade", json!(-0.45));
     set(d, &stipple, "density", json!(1.5));
     set(d, &stipple, "opacity", json!(0.45));
     set(d, &stipple, "variation", json!(0.0));

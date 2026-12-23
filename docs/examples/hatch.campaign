@@ -658,6 +658,18 @@
           0.2,
           1.0
         ],
+        "ink": [
+          0.06666666666666667,
+          0.06666666666666667,
+          0.06666666666666667,
+          1.0
+        ],
+        "inkOnDark": [
+          0.9490196078431372,
+          0.9333333333333333,
+          0.8901960784313725,
+          1.0
+        ],
         "name": "Doom Forge",
         "primary": [
           1.0,
@@ -682,6 +694,7 @@
             ],
             "description": "Stagnant pools of corrupted water",
             "id": "blood-mires",
+            "inkOnDark": true,
             "name": "Blood Mires",
             "traits": [
               "corrupted",
@@ -714,6 +727,7 @@
             ],
             "description": "Skeletal trees in perpetual smolder",
             "id": "ash-thickets",
+            "inkOnDark": true,
             "name": "Ash Thickets",
             "traits": [
               "burning",
@@ -730,6 +744,7 @@
             ],
             "description": "Hills of twisted metal and machinery",
             "id": "iron-graves",
+            "inkOnDark": true,
             "name": "Iron Graves",
             "traits": [
               "artificial",
@@ -752,6 +767,12 @@
               "burning"
             ]
           }
+        ],
+        "water": [
+          0.23137254901960785,
+          0.28627450980392155,
+          0.33725490196078434,
+          1.0
         ]
       }
     }

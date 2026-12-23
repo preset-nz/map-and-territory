@@ -3,6 +3,7 @@ import type { RenderEnv } from '@/layers/types';
 import { layerComposite } from '@/render/composite';
 import { bitmapSize, paperView, visiblePaper } from '@/render/geometry';
 import { gridEnv } from '@/render/grid-env';
+import { groundEnv } from '@/render/ground';
 import { PrefixPlanner } from '@/render/prefixCache';
 import type { RenderBackend, SceneFrame } from '@/render/types';
 
@@ -29,6 +30,7 @@ export class Canvas2DBackend implements RenderBackend {
   private icons = new Map<string, ImageBitmap | null>();
   // bumped when a texture, an icon or the faces arrive: the planner redraws from layer 0 on a change
   private resources = 0;
+  private ground = '';
 
   // the bitmap's size is the worker's to set, never the backend's: setting it clears the canvas
   init(canvas: OffscreenCanvas | HTMLCanvasElement) {
@@ -133,6 +135,14 @@ export class Canvas2DBackend implements RenderBackend {
       device,
     };
 
+    envLocal.ground = groundEnv(frame, envLocal);
+    // a mark or the other ink changing changes layers whose own state doesn't
+    const ground = JSON.stringify(frame.ground ?? null);
+    if (ground !== this.ground) {
+      this.ground = ground;
+      this.resourcesChanged();
+    }
+
     const plan = this.useCache
       ? this.planner.plan(frame, this.resources)
       : ({ reuse: 0, snapshotAt: null } as const);
@@ -206,6 +216,7 @@ export class Canvas2DBackend implements RenderBackend {
       exporting: true,
       device: out,
     };
+    env.ground = groundEnv(frame, env);
     // a scratch of its own, so the screen's is not grown to print size; dropped with the call
     let scratch: OffscreenCanvas | null = null;
     this.drawLayers(ctx, { ...frame, camera }, env, out, 0, null, () => {

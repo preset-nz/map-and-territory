@@ -810,7 +810,11 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         const state = furnitureState(row, map, ink, paper.color, derived.compass);
         layers.push({ id, type: row.type, visible: state.visible !== false, state });
       }
-      return { size, pixelRatio, paper, camera, layers, palette, paperEdge };
+      const theme = mapTheme(rows, map.id);
+      const facts = theme ? settingFacts(rows, theme.id) : undefined;
+      const other = facts?.marked?.length ? cssColour(facts.roles?.inkOnDark) : undefined;
+      const ground = other ? { ink: other, marked: facts!.marked! } : undefined;
+      return { size, pixelRatio, paper, camera, layers, palette, paperEdge, ground };
     },
   };
 }
@@ -952,10 +956,19 @@ export function mapPaletteName(rows: RowSource, mapId: string | null): string | 
   return typeof theme.values?.name === 'string' ? theme.values.name : null;
 }
 
+export type SettingRoles = Record<
+  'paper' | 'ink' | 'inkOnDark' | 'grid' | 'water' | 'accent',
+  number[]
+>;
+
 /** What the model derives about one setting (`setting.rs`, `SettingFacts`). */
 export interface SettingFacts {
   /** A built-in's copy: shown, never edited. */
   locked: boolean;
+  /** Its six roles, resolved by Rust, as rhizome colours. */
+  roles?: SettingRoles;
+  /** The terrains that take the ink on dark, by id. */
+  marked?: string[];
   /** For each colour slot (`terrain:<id>`, `role:<key>`), every slot of the same colour. */
   uses: Record<string, string[]>;
   /** The names of the maps that draw with it. */
@@ -989,21 +1002,26 @@ export interface RoleSwatch {
   fill: string;
 }
 
-/** The setting's colours beside its terrains, in the strip's order, until roles (epic 30 story 3). */
-const ROLES: [key: string, label: string][] = [
-  ['background', 'Background'],
-  ['gridLine', 'Grid line'],
-  ['primary', 'Primary'],
-  ['secondary', 'Secondary'],
-  ['accent', 'Accent'],
+/**
+ * The setting's six roles, in the strip's order: the key a colour is set by, its name, and its
+ * name among the resolved roles (Rust's `Roles`).
+ */
+const ROLES: [key: string, label: string, resolved: keyof SettingRoles][] = [
+  ['background', 'Paper', 'paper'],
+  ['ink', 'Ink', 'ink'],
+  ['inkOnDark', 'Ink on dark', 'inkOnDark'],
+  ['gridLine', 'Grid', 'grid'],
+  ['water', 'Water', 'water'],
+  ['accent', 'Accent', 'accent'],
 ];
 
-/** The setting's other colours, by the cascade; the fallback has only its grid line. */
+/** The setting's roles, by the cascade; the fallback has only its grid. */
 export function mapRoles(rows: RowSource, mapId: string | null): RoleSwatch[] {
   const theme = mapTheme(rows, mapId);
-  if (!theme) return [{ key: 'gridLine', label: 'Grid line', fill: DefaultPalette.grid.line }];
-  return ROLES.flatMap(([key, label]) => {
-    const fill = cssColour(theme.values?.[key]);
+  if (!theme) return [{ key: 'gridLine', label: 'Grid', fill: DefaultPalette.grid.line }];
+  const roles = settingFacts(rows, theme.id)?.roles;
+  return ROLES.flatMap(([key, label, resolved]) => {
+    const fill = cssColour(roles?.[resolved] ?? theme.values?.[key]);
     return fill ? [{ key, label, fill }] : [];
   });
 }
