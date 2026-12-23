@@ -2,7 +2,7 @@
 //! "Chunk voxels").
 //!
 //! ```json
-//! { "palette": [{ "terrainId": "water" }], "cells": "1 0*2 1 0*252" }
+//! { "palette": [{ "terrainId": "blood-mires", "baseType": "water" }], "cells": "1 0*2 1 0*252" }
 //! ```
 //!
 //! `cells` is space-separated tokens, `i` or `i*n` (`n` >= 2), over the 256 slots row-major.
@@ -16,7 +16,8 @@ use serde_json::{json, Value as Json};
 
 use super::freeform::CHUNK_CELLS;
 
-/// One slot: empty, or a whole voxel (`{terrainId, color?}`).
+/// One slot: empty, or a whole voxel (`{terrainId, baseType?, color?}`). `baseType` is the
+/// terrain's, as `freeform.paint` found it; a voxel painted before epic 26 has none.
 pub type Grid = Vec<Option<Json>>;
 
 /// A grid with nothing in it.
@@ -71,7 +72,7 @@ fn parts(v: &Json) -> Result<(&Vec<Json>, &str), String> {
 }
 
 fn voxel_ok(v: &Json) -> bool {
-    v.get("terrainId").is_some_and(Json::is_string)
+    v.get("terrainId").is_some_and(Json::is_string) && v.get("baseType").is_none_or(Json::is_string)
 }
 
 /// Walks the tokens once, handing each `(index, run)` to `f` after the format checks that need

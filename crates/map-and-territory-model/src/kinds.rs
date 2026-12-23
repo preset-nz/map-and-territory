@@ -240,12 +240,13 @@ fn path() -> Shape {
     ])
 }
 
-/// A chunk's `voxels`: a palette of whole voxels (`{terrainId, color?}`) and a run-length string
+/// A chunk's `voxels`: a palette of whole voxels (`{terrainId, baseType?, color?}`) and a run-length string
 /// over the 256 slots (see `voxels.rs`; the chunk check enforces the canonical encoding). A new
 /// chunk is all empty.
 fn chunk_voxels() -> ValueSpec {
     let voxel = Shape::record([
         ("terrainId", Shape::Text),
+        ("baseType", Shape::optional(Shape::choice(BASE_TYPES))),
         ("color", Shape::optional(Shape::Colour)),
     ]);
     let mut spec = ValueSpec::shaped(

@@ -118,12 +118,23 @@ describe('a hatch layer in the frame', () => {
     expect(Object.keys(state.styles as object)).toEqual(['bog', 'water']);
     const fills = state.fills as Record<string, string>;
     expect(fills.bog).toMatch(/^#/);
-    // the five base types are keys too, for cells that carry one
-    for (const base of ['water', 'plains', 'forest', 'hills', 'mountains']) {
-      expect(fills[base]).toBeDefined();
-    }
+    // the plains a cell the palette can't resolve is inked in
+    expect(fills.plains).toBeDefined();
     expect(state.seed).toBe('h');
     expect(state.inkShade).toBe(-0.2);
+  });
+
+  it('hatches a cell as the terrain its fill resolves to', () => {
+    const rows = doc();
+    const palette = [
+      { terrainId: 'mire', baseType: 'water' },
+      { terrainId: 'gone', baseType: 'hills' },
+    ];
+    rows.c = { ...rows.c, values: { voxels: { palette, cells: '1 2 0*254' } } };
+    const state = hatchOf(createFrameBuilder(schema).build(source(rows), 'm', SIZE, 1));
+    const cells = state.cells as Record<string, { terrainId: string }>;
+    // no `mire` here: the first water terrain. No hills and no plains: the plains marks.
+    expect([cells['0,0'].terrainId, cells['1,0'].terrainId]).toEqual(['water', 'plains']);
   });
 
   it("carries the grid's ink, and a new state when the grid's colour changes", () => {

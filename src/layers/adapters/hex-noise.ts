@@ -1,6 +1,6 @@
 import { createHexLayout, hexPath, offsetCenter } from '@/layers/hex-utils';
 import type { LayerAdapter } from '@/layers/types';
-import { resolveTerrainFill } from '@/palettes/terrain-fill';
+import { resolveCellFill } from '@/palettes/terrain-fill';
 
 /**
  * The hexes a Hex Noise layer covers, derived in Rust (`noise.rs`, carried by the frame's
@@ -53,7 +53,7 @@ export const HexNoiseAdapter: LayerAdapter<HexNoiseState> = {
     if (!cells) return;
     const mode = state.mode;
     // Paint mode: the terrain's colour from the setting
-    const fill = mode === 'paint' ? resolveTerrainFill(env.palette, state.terrain) : '';
+    const fill = mode === 'paint' ? resolveCellFill(env.palette, { terrainId: state.terrain }) : '';
 
     const layout = createHexLayout(gridSize, orientation);
     const centre = { x: env.size.w / 2, y: env.size.h / 2 };

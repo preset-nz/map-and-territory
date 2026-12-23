@@ -117,8 +117,10 @@ describe('frame from the mirror', () => {
     const viaCampaign = doc({ campaign: { refs: { palette: { node: 't1' } } } });
     const p = b.build(source(viaCampaign), 'm1', SIZE, 1).palette;
     expect(p?.grid.line).toBe('#ff0000');
-    expect(p?.terrain.forest).toEqual({ fill: '#003300', label: 'Dead Wood' });
-    expect(p?.terrain.water).toEqual(DefaultPalette.terrain.water);
+    expect(p?.terrains).toEqual([
+      { id: '0', baseType: 'forest', fill: '#003300', label: 'Dead Wood' },
+      { id: '1', baseType: 'forest', fill: '#ffffff', label: 'Second' },
+    ]);
 
     const own = doc({
       campaign: { refs: { palette: { node: 'missing' } } },

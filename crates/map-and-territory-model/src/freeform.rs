@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{json, Value as Json};
 
 use super::voxels::{self, Grid};
-use super::MapAndTerritory;
+use super::{palette, MapAndTerritory};
 
 type Doc = Document<MapAndTerritory>;
 
@@ -101,14 +101,45 @@ fn voxels_of(chunk: &Node<'_>) -> Grid {
     }
 }
 
+/// The base type of each terrain `cells` paint, looked up in the palette of the layer's map.
+/// The payload has no say in it, and an id the palette lacks refuses the whole command.
+fn base_types<'a>(
+    d: &Doc,
+    at: &str,
+    cells: &'a [PaintCell],
+) -> Result<BTreeMap<&'a str, String>, Error> {
+    let tree = d.tree();
+    let map = tree
+        .at(at)
+        .and_then(|l| l.parent())
+        .ok_or_else(|| Error::Payload(format!("{at} isn't on a map")))?;
+    let mut out = BTreeMap::new();
+    for c in cells {
+        let id = c.terrain_id.as_str();
+        if !out.contains_key(id) {
+            let base = palette::base_type_of(tree, &map, id).ok_or_else(|| {
+                Error::Payload(format!("the map's palette has no terrain `{id}`"))
+            })?;
+            out.insert(id, base);
+        }
+    }
+    Ok(out)
+}
+
 /// Sets `cells` (slot, voxel) per chunk. Adds the chunk on first paint.
-fn paint(tx: &mut Edit<'_>, layer: NodeId, cells: &[PaintCell]) -> rhizome_core::Result<()> {
+fn paint(
+    tx: &mut Edit<'_>,
+    layer: NodeId,
+    cells: &[PaintCell],
+    bases: &BTreeMap<&str, String>,
+) -> rhizome_core::Result<()> {
     let mut by_chunk: BTreeMap<(i64, i64), Vec<(usize, Json)>> = BTreeMap::new();
     for c in cells {
         let (chunk, slot) = locate(c.q, c.r);
+        let base = &bases[c.terrain_id.as_str()];
         let voxel = match c.color {
-            Some(col) => json!({ "terrainId": c.terrain_id, "color": col }),
-            None => json!({ "terrainId": c.terrain_id }),
+            Some(col) => json!({ "terrainId": c.terrain_id, "baseType": base, "color": col }),
+            None => json!({ "terrainId": c.terrain_id, "baseType": base }),
         };
         by_chunk.entry(chunk).or_default().push((slot, voxel));
     }
@@ -176,8 +207,9 @@ fn declare_paint(c: &mut Commands<MapAndTerritory>, id: &'static str, label: &'s
         move |d: &mut Doc, p: &Json| {
             let a: PaintArgs = payload(p)?;
             let layer = freeform_id(d, &a.at)?;
+            let bases = base_types(d, &a.at, &a.cells)?;
             Ok(Outcome::from(
-                d.edit(label, |tx| paint(tx, layer, &a.cells))?.1,
+                d.edit(label, |tx| paint(tx, layer, &a.cells, &bases))?.1,
             ))
         },
     );

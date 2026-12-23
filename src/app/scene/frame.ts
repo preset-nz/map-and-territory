@@ -8,6 +8,7 @@ import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
 import { DefaultPalette } from '@/palettes/defaults';
+import { PLAINS_FILL, resolveTerrain } from '@/palettes/terrain-fill';
 import type { MapPalette, TerrainCategory } from '@/palettes/types';
 import type { PaperSpec, SceneFrame, SceneLayer } from '@/render/types';
 import type { Camera } from '../view/camera';
@@ -259,10 +260,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   /**
    * A hatch layer's adapter state (epic 35 story 3b): its values plus what it hatches. `cells`
    * are the source layer's own (the same object while that layer's state is kept, so an unrelated
-   * edit leaves this state alone); `styles` are the projection's table for the map's palette,
-   * Rust's and never re-derived here; `fills` are the palette's colours by terrain id, for the
-   * ink, with the five base types as keys too for cells that carry one (until epic 26's
-   * resolver). A source that is gone, or is neither a freeform layer nor a Hex Noise layer,
+   * edit leaves this state alone), each under the terrain id its fill resolves to
+   * (`resolveTerrain`); `styles` are the projection's table for the map's palette, Rust's and
+   * never re-derived here; `fills` are the palette's colours by terrain id, for the ink. A source
+   * that is gone, or is neither a freeform layer nor a Hex Noise layer,
    * hatches nothing. A noise source's cells are the projection's hexes (Rust's `noise.rs`) in the
    * style key Rust resolved for them: the terrain painted, or in shape mode the shading style with
    * each hex's tone and grey.
@@ -272,6 +273,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     {
       source: object;
       excluded: unknown;
+      palette: MapPalette;
       cells: object;
       styles: string;
       fills: string;
@@ -341,10 +343,14 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     // adapter gets, so the adapter's own diff sees taking one out as that hex going
     const excluded = row.values?.excluded;
     const known = hatches.get(row);
-    const cells =
-      known && known.source === sourceCells && known.excluded === excluded
-        ? (known.cells as Record<string, Voxel>)
-        : withoutExcluded(sourceCells, excluded);
+    const unchanged =
+      known &&
+      known.source === sourceCells &&
+      known.excluded === excluded &&
+      known.palette === palette;
+    const cells = unchanged
+      ? (known.cells as Record<string, Voxel>)
+      : resolvedCells(withoutExcluded(sourceCells, excluded), palette);
     const styles: Record<string, HatchStyle> | undefined =
       table?.[mapTheme(rows, map.id)?.id ?? ''];
     let stylesKey = '';
@@ -353,8 +359,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       stylesText.set(styles, stylesKey);
     }
     const fills: Record<string, string> = {};
-    for (const t of mapTerrains(rows, map.id)) fills[t.id] = t.fill;
-    for (const [base, t] of Object.entries(palette.terrain)) fills[base] ??= t.fill;
+    for (const t of palette.terrains) fills[t.id] = t.fill;
+    fills.plains ??= PLAINS_FILL;
     const fillsKey = JSON.stringify(fills);
     if (
       known &&
@@ -363,15 +369,14 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       known.fills === fillsKey &&
       known.gridInk === gridInk
     ) {
-      if (known.source !== sourceCells || known.excluded !== excluded) {
-        hatches.set(row, { ...known, source: sourceCells, excluded });
-      }
+      if (!unchanged) hatches.set(row, { ...known, source: sourceCells, excluded, palette });
       return known.state;
     }
     const state = { ...stateOf(row), cells, styles: styles ?? {}, fills, gridInk, seed: row.id };
     hatches.set(row, {
       source: sourceCells,
       excluded,
+      palette,
       cells,
       styles: stylesKey,
       fills: fillsKey,
@@ -382,26 +387,21 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   };
 
   /**
-   * A hex noise layer's adapter state: in paint mode the terrain the projection resolved for it
-   * (Rust's `noise::terrain_of`, never resolved here) as the base type the palette paints, as a
-   * stroke paints a cell until cells hold ids (epic 26). Kept while the row and that base type
-   * are unchanged.
+   * A hex noise layer's adapter state: in paint mode the terrain id the projection resolved for
+   * it (Rust's `noise::terrain_of`, never resolved here). Kept while the row and that id are
+   * unchanged.
    */
   const noiseStates = new WeakMap<
     FrameRow,
-    { base: string | undefined; cells: NoiseCells | undefined; state: Record<string, unknown> }
-  >();
-  const noiseState = (
-    rows: RowSource,
-    map: FrameRow,
-    row: FrameRow,
-    carried: NoiseCells | undefined,
-  ): Record<string, unknown> => {
-    const own = stateOf(row);
-    let base: string | undefined;
-    if (own.mode === 'paint' && carried?.terrain !== undefined) {
-      base = mapTerrains(rows, map.id).find((t) => t.id === carried.terrain)?.baseType;
+    {
+      terrain: string | undefined;
+      cells: NoiseCells | undefined;
+      state: Record<string, unknown>;
     }
+  >();
+  const noiseState = (row: FrameRow, carried: NoiseCells | undefined): Record<string, unknown> => {
+    const own = stateOf(row);
+    const terrain = own.mode === 'paint' ? carried?.terrain : undefined;
     const known = noiseStates.get(row);
     // the cells Rust derived are keyed by what they depend on: the same key is the same hexes,
     // whatever object the mirror holds them in
@@ -409,10 +409,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       known?.cells && known.cells.key === carried?.key && known.cells.shadeKey === carried?.shadeKey
         ? known.cells
         : carried;
-    if (known && known.base === base && known.cells === cells) return known.state;
-    const painted = base ? { ...own, terrain: base } : own;
+    if (known && known.terrain === terrain && known.cells === cells) return known.state;
+    const painted = terrain === undefined ? own : { ...own, terrain };
     const state = cells ? { ...painted, cells } : painted;
-    noiseStates.set(row, { base, cells, state });
+    noiseStates.set(row, { terrain, cells, state });
     return state;
   };
 
@@ -595,7 +595,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
             : row.type === 'paper'
               ? paperState(row)
               : row.type === 'hex-noise'
-                ? noiseState(rows, map, row, derived.noise?.[row.id])
+                ? noiseState(row, derived.noise?.[row.id])
                 : row.type === 'image'
                   ? imageState(row)
                   : row.type === 'hatch'
@@ -646,6 +646,23 @@ export function withoutExcluded(
   return out;
 }
 
+/**
+ * A hatch layer's cells under the terrain ids their fills resolve to, so a hex's marks and its
+ * colour never disagree. The same object when every id is already the palette's.
+ */
+function resolvedCells(cells: Record<string, Voxel>, palette: MapPalette): Record<string, Voxel> {
+  let out: Record<string, Voxel> | undefined;
+  for (const [key, cell] of Object.entries(cells)) {
+    // a shape-mode noise source's hexes are shading, not a terrain
+    if (cell.terrainId === undefined || cell.tone !== undefined) continue;
+    const id = resolveTerrain(palette, cell)?.id ?? 'plains';
+    if (id === cell.terrainId) continue;
+    out ??= { ...cells };
+    out[key] = { ...cell, terrainId: id };
+  }
+  return out ?? cells;
+}
+
 /** A locations state without its hidden places. The rest keep their numbers. */
 function withoutHiddenPlaces(state: Record<string, unknown>): Record<string, unknown> {
   const all = state.locations as PlacedLocation[];
@@ -673,21 +690,17 @@ interface TerrainEntry {
   colour?: unknown;
 }
 
-/** A `palette` node as the 2025 `MapPalette`: the first terrain of each base type, the grid line. */
+/** A `palette` node as the renderer's `MapPalette`: every terrain by id, the grid line. */
 function paletteFromRow(row: FrameRow, keys: Set<string> | undefined): MapPalette {
   const v = row.values ?? {};
-  const terrain = { ...DefaultPalette.terrain };
-  const seen = new Set<string>();
-  for (const t of (v.terrains as TerrainEntry[] | undefined) ?? []) {
-    const base = t.baseType as TerrainCategory | undefined;
-    if (!base || !TERRAINS.includes(base) || seen.has(base)) continue;
-    const fill = cssColour(t.colour);
-    if (!fill) continue;
-    seen.add(base);
-    terrain[base] = { fill, label: t.name };
-  }
+  const terrains = terrainsOf(row).map(({ id, name, baseType, fill }) => ({
+    id,
+    baseType,
+    fill,
+    label: name,
+  }));
   const line = keys?.has('gridLine') ? cssColour(v.gridLine) : undefined;
-  return { terrain, grid: { line: line ?? DefaultPalette.grid.line } };
+  return { terrains, grid: { line: line ?? DefaultPalette.grid.line } };
 }
 
 /** The theme a map draws with, by the cascade (map, then campaign); none for the code fallback. */
@@ -754,21 +767,10 @@ export interface TerrainSwatch {
 }
 
 /**
- * Every terrain of the palette a map draws with, in palette order (epic 30): what it is called,
- * what it is underneath and how it looks. The code fallback gives its five, one per base type.
- * A terrain with an unknown base type or no colour is left out, as the renderer leaves it out.
+ * A `palette` node's terrains, in palette order: what each is called, what it is underneath and
+ * how it looks. One with an unknown base type or no colour is left out.
  */
-export function mapTerrains(rows: RowSource, mapId: string | null): TerrainSwatch[] {
-  const theme = mapTheme(rows, mapId);
-  if (!theme) {
-    return TERRAINS.map((t) => ({
-      id: t,
-      name: DefaultPalette.terrain[t].label ?? t,
-      baseType: t,
-      traits: [],
-      fill: DefaultPalette.terrain[t].fill,
-    }));
-  }
+function terrainsOf(theme: FrameRow): TerrainSwatch[] {
   const out: TerrainSwatch[] = [];
   for (const [i, t] of ((theme.values?.terrains as TerrainEntry[] | undefined) ?? []).entries()) {
     const base = t.baseType as TerrainCategory | undefined;
@@ -785,4 +787,20 @@ export function mapTerrains(rows: RowSource, mapId: string | null): TerrainSwatc
     });
   }
   return out;
+}
+
+/**
+ * Every terrain of the palette a map draws with (epic 30), the ones the renderer has. The code
+ * fallback gives its five, one per base type.
+ */
+export function mapTerrains(rows: RowSource, mapId: string | null): TerrainSwatch[] {
+  const theme = mapTheme(rows, mapId);
+  if (theme) return terrainsOf(theme);
+  return DefaultPalette.terrains.map(({ id, baseType, fill, label }) => ({
+    id,
+    name: label ?? id,
+    baseType,
+    traits: [],
+    fill,
+  }));
 }

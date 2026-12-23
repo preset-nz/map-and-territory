@@ -433,3 +433,13 @@ fn the_fixture_opens() {
     assert!(!d.is_unsaved());
     assert_eq!(d.tree().at("/maps").unwrap().children().count(), 2);
 }
+
+/// A campaign saved before cells held their base type (epic 26) opens as it was.
+#[test]
+fn a_campaign_painted_before_terrain_ids_opens() {
+    let older = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../src/test/data/sallow-fen-before-terrain-ids.campaign");
+    let (d, _): (Doc, _) = Document::open(FileStore, older).unwrap();
+    assert!(!d.is_unsaved());
+    assert_eq!(d.tree().at("/maps").unwrap().children().count(), 2);
+}

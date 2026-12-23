@@ -1009,5 +1009,29 @@
       ],
       "cells": "0*10 1*30 0*216"
     }
+  },
+  {
+    "name": "a voxel with a base type and one without are two voxels",
+    "grid": {
+      "0": {
+        "terrainId": "blood-mires",
+        "baseType": "water"
+      },
+      "1": {
+        "terrainId": "blood-mires"
+      }
+    },
+    "encoded": {
+      "palette": [
+        {
+          "terrainId": "blood-mires",
+          "baseType": "water"
+        },
+        {
+          "terrainId": "blood-mires"
+        }
+      ],
+      "cells": "1 2 0*254"
+    }
   }
 ]

@@ -147,6 +147,20 @@
                         "text"
                       ],
                       [
+                        "baseType",
+                        {
+                          "optional": {
+                            "choice": [
+                              "water",
+                              "plains",
+                              "forest",
+                              "hills",
+                              "mountains"
+                            ]
+                          }
+                        }
+                      ],
+                      [
                         "color",
                         {
                           "optional": "colour"

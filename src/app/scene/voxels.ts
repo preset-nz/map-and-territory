@@ -1,6 +1,6 @@
 // The freeform layer's sparse voxel grid, as the document stores it: 16×16 chunks under the
 // layer, each a palette and a run-length string over its 256 slots, row-major (object-model
-// doc, "Chunk voxels"): `{ palette: [{terrainId, color?}], cells: "1 0*2 1 0*252" }`. A token is
+// doc, "Chunk voxels"): `{ palette: [{terrainId, baseType?, color?}], cells: "1 0*2 1 0*252" }`. A token is
 // `i` or `i*n`; 0 is empty, k is palette[k-1]. Rust encodes and decodes
 // (`crates/map-and-territory-model/src/voxels.rs`); this file only decodes the mirror's copy. Both run
 // the same fixtures, `voxels_fixtures.json`.
@@ -10,6 +10,8 @@ export const CHUNK = 16;
 
 export interface Voxel {
   terrainId?: string;
+  /** The terrain's base type when it was painted; absent before epic 26. */
+  baseType?: string;
   color?: string;
   /** Not stored: a hatch layer's noise source gives a hex its own tone. */
   tone?: number;
@@ -57,11 +59,12 @@ export function decodeChunk(name: string, voxels: unknown): Record<string, Voxel
   const out: Record<string, Voxel> = {};
   slots.forEach((v, slot) => {
     if (!v || typeof v !== 'object') return;
-    const raw = v as { terrainId?: unknown; color?: unknown };
+    const raw = v as { terrainId?: unknown; baseType?: unknown; color?: unknown };
     const q = cq * CHUNK + (slot % CHUNK);
     const r = cr * CHUNK + Math.floor(slot / CHUNK);
     const voxel: Voxel = {};
     if (typeof raw.terrainId === 'string' && raw.terrainId) voxel.terrainId = raw.terrainId;
+    if (typeof raw.baseType === 'string' && raw.baseType) voxel.baseType = raw.baseType;
     const color = raw.color == null ? undefined : cssColour(raw.color);
     if (color) voxel.color = color;
     out[`${q},${r}`] = voxel;

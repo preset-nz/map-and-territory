@@ -9,7 +9,7 @@ import type { OnPointer } from '../canvas-host';
 import { useChannel } from '../document';
 import { gridOf, hitTest, type PointerHit } from '../scene/pointer';
 import { activeMapId, selection } from '../selection';
-import { brush } from './brush';
+import { brush, brushIn } from './brush';
 import { click, cornerAt, openPath, outlineDraft, type StoredPath } from './outline';
 import { createStroke, type Stroke, type StrokeCommand } from './stroke';
 import { tools } from './tools';
@@ -54,8 +54,10 @@ export function fillRegion(
   // the paper is judged whole, whatever the view shows
   const frame = { ...zoomed, camera: { x: 0, y: 0, zoom: 1 } };
   const layer = frame.layers.find((l) => l.id === layerId);
-  const cells = ((layer?.state as { cells?: Record<string, { terrainId?: string }> })?.cells ??
-    {}) as Record<string, { terrainId?: string }>;
+  const cells = ((layer?.state as { cells?: Record<string, CellTerrain> })?.cells ?? {}) as Record<
+    string,
+    CellTerrain
+  >;
   const OFF = '\u0000off-paper';
   const onPaper = (q: number, r: number) => {
     // a hex is on the paper when the pointer at its centre would hit it
@@ -66,12 +68,18 @@ export function fillRegion(
     origin: from,
     mode: 'same-value',
     maxCells: 5000,
-    getCellValue: ({ q, r }) => (onPaper(q, r) ? cells[`${q},${r}`]?.terrainId : OFF),
+    // hexes that draw as one terrain are one region, however old their records are
+    getCellValue: ({ q, r }) => {
+      if (!onPaper(q, r)) return OFF;
+      const cell = cells[`${q},${r}`];
+      return cell && (resolveTerrain(frame.palette, cell)?.id ?? cell.terrainId);
+    },
   });
   return result.cells;
 }
 
 import { toPoint } from '@/lib/hex/layout';
+import { type CellTerrain, resolveTerrain } from '@/palettes/terrain-fill';
 import { paperView } from '@/render/geometry';
 
 /** A hex centre in canvas pixels at zoom 1, or null with no grid. */
@@ -305,7 +313,7 @@ export function useToolPointer(): OnPointer {
         const layerId = s.kind === 'layer' ? s.id : '';
         const region = fillRegion(frame, layerId, hex);
         if (region.length === 0) return;
-        const terrainId = brush.get();
+        const terrainId = brushIn(frame.palette.terrains, brush.picked());
         channel
           .run('freeform.fill', { at, cells: region.map((c) => ({ ...c, terrainId })) })
           .catch((err) => console.error('[fill]', err));
@@ -322,7 +330,9 @@ export function useToolPointer(): OnPointer {
       }
       if (!stroke.current || !hex) return;
       stroke.current.add(
-        tool === 'paint' && target.kind === 'freeform' ? { ...hex, terrainId: brush.get() } : hex,
+        tool === 'paint' && target.kind === 'freeform'
+          ? { ...hex, terrainId: brushIn(frame.palette.terrains, brush.picked()) ?? undefined }
+          : hex,
       );
     },
     [mirror, channel, locationEvent],
