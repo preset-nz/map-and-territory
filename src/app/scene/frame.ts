@@ -4,6 +4,7 @@
 
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
+import type { HexNames } from '@/layers/adapters/hexgrid';
 import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
@@ -52,15 +53,6 @@ interface FrameProjection {
   compass?: Record<string, string[]>;
   /** Each map's named hexes, by map id (Rust's `coords.rs`). */
   coordinates?: Record<string, HexNames>;
-}
-
-/** A map's named hexes, parallel arrays: hex `i` is axial `(q[i], r[i])`, called `name[i]`. */
-export interface HexNames {
-  /** Changes whenever the names can. */
-  key: string;
-  q: number[];
-  r: number[];
-  name: string[];
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {
@@ -427,6 +419,34 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return state;
   };
 
+  /**
+   * The hexgrid's adapter state: its values, and while the map prints names in its hexes, the
+   * projection's names (epic 38) with the map's face and the grid's ink. The names are the
+   * projection's own object, the first one seen with its key: a later commit mirrors an equal
+   * copy, which is not taken up, so the state stays put and nothing is posted again.
+   */
+  const hexgridStates = new WeakMap<FrameRow, Record<string, unknown>>();
+  // by map, across edits of the grid's row that leave the names as they were
+  const hexNames = new Map<string, HexNames>();
+  const hexgridState = (
+    row: FrameRow,
+    map: FrameRow,
+    ink: string,
+    carried: HexNames | undefined,
+  ): Record<string, unknown> => {
+    const base = stateOf(row);
+    if (base.coordinates !== 'cells' || !carried) return base;
+    const held = hexNames.get(map.id);
+    const names = held?.key === carried.key ? held : carried;
+    hexNames.set(map.id, names);
+    const face = map.values?.face;
+    const known = hexgridStates.get(row);
+    if (known && known.names === names && known.face === face && known.ink === ink) return known;
+    const state = { ...base, names, face, ink };
+    hexgridStates.set(row, state);
+    return state;
+  };
+
   /** The paper's adapter state: its values plus the texture's path, kept per row. */
   const paperStates = new WeakMap<FrameRow, Record<string, unknown>>();
   const paperState = (row: FrameRow): Record<string, unknown> => {
@@ -605,13 +625,15 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
             ? freeformState(rows, row)
             : row.type === 'paper'
               ? paperState(row)
-              : row.type === 'hex-noise'
-                ? noiseState(rows, map, row, derived.noise?.[row.id])
-                : row.type === 'image'
-                  ? imageState(row)
-                  : row.type === 'hatch'
-                    ? hatchState(rows, row, map, palette, derived.hatch, ink, derived.noise)
-                    : stateOf(row);
+              : row.type === 'hexgrid'
+                ? hexgridState(row, map, ink, derived.coordinates?.[map.id])
+                : row.type === 'hex-noise'
+                  ? noiseState(rows, map, row, derived.noise?.[row.id])
+                  : row.type === 'image'
+                    ? imageState(row)
+                    : row.type === 'hatch'
+                      ? hatchState(rows, row, map, palette, derived.hatch, ink, derived.noise)
+                      : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean
           const paths = state.paths as { id: string; closed: boolean }[];

@@ -246,6 +246,8 @@ pub struct HexNames {
     pub q: Vec<i32>,
     pub r: Vec<i32>,
     pub name: Vec<String>,
+    /// [`ANCHOR`], carried so the drawing sets a name where the rule that names a hex looked.
+    pub anchor: f64,
     #[serde(skip)]
     pub(crate) grid: Grid,
 }
@@ -254,6 +256,7 @@ pub struct HexNames {
 pub(crate) fn names(grid: Grid) -> HexNames {
     let mut out = HexNames {
         key: format!("{grid:?}"),
+        anchor: ANCHOR,
         ..HexNames::default()
     };
     if let Some(naming) = Naming::of(&grid) {
