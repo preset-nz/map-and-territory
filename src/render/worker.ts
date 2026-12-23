@@ -239,6 +239,9 @@ self.onmessage = (ev: MessageEvent<RenderMessage>) => {
     case 'render':
       handleRender(msg);
       break;
+    case 'texture-drop':
+      backend?.dropTexture(msg.id);
+      break;
     case 'texture':
       handleTexture(msg);
       break;

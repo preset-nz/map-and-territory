@@ -60,6 +60,11 @@ export class RenderService {
     this.post({ type: 'texture', id, bitmap }, [bitmap]);
   }
 
+  /** Lets an image go from the worker; the next frame that names it needs it handed over again. */
+  dropTexture(id: string) {
+    this.post({ type: 'texture-drop', id });
+  }
+
   /**
    * The map drawn at `out` pixels from paper space `logical` (epic 07 story 3), as PNG bytes.
    * `frame` goes whole, beside the screen's delta stream, not through it.

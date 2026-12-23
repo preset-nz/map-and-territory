@@ -79,6 +79,7 @@ export type RenderMessage =
   | { type: 'resize'; buffer: { w: number; h: number } }
   | { type: 'render'; frame: WireFrame }
   | { type: 'texture'; id: string; bitmap: ImageBitmap }
+  | { type: 'texture-drop'; id: string }
   | ExportMessage
   | { type: 'exported'; id: number; png: ArrayBuffer }
   | { type: 'export-error'; id: number; message: string }

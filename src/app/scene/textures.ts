@@ -11,6 +11,8 @@ export interface TextureLoaderDeps {
   load(path: string): Promise<ArrayBuffer>;
   decode(bytes: ArrayBuffer): Promise<ImageBitmap>;
   send(path: string, bitmap: ImageBitmap): void;
+  /** Lets a sent bitmap go from the worker. */
+  drop(path: string): void;
 }
 
 export interface TextureLoader {
@@ -44,33 +46,67 @@ export function texturePaths(frame: SceneFrame): string[] {
   return [...out];
 }
 
+/** How many images stay in the worker once nothing on screen or in the export names them. */
+const KEEP = 8;
+
 export function createTextureLoader(deps: TextureLoaderDeps): TextureLoader {
   const known = new Map<string, TextureStatus>();
   const pending = new Map<string, Promise<void>>();
-  const loader: TextureLoader = {
-    want(frame) {
-      for (const path of texturePaths(frame)) {
-        if (known.has(path)) continue;
-        known.set(path, 'loading');
-        const done = deps
-          .load(path)
-          .then((bytes) => deps.decode(bytes))
-          .then((bitmap) => {
-            if (known.get(path) !== 'loading') return;
-            known.set(path, 'ready');
-            deps.send(path, bitmap);
-          })
-          .catch((e) => {
-            known.set(path, 'missing');
-            console.warn('[textures] could not load', path, e);
-          })
-          .finally(() => pending.delete(path));
-        pending.set(path, done);
+  // what the screen and the last export draw: never let go, however many there are
+  let onScreen: string[] = [];
+  let exporting: string[] = [];
+
+  // Past `KEEP`, the images named longest ago go. Their paths are forgotten with them, so the
+  // next frame that names one loads it again.
+  const letGo = () => {
+    const ready = [...known].filter(([, status]) => status === 'ready').map(([path]) => path);
+    let over = ready.length - KEEP;
+    for (const path of ready) {
+      if (over <= 0) return;
+      if (onScreen.includes(path) || exporting.includes(path)) continue;
+      known.delete(path);
+      deps.drop(path);
+      over--;
+    }
+  };
+
+  const load = (paths: string[]) => {
+    for (const path of paths) {
+      const status = known.get(path);
+      if (status) {
+        // `known` runs from the path named longest ago to the latest
+        known.delete(path);
+        known.set(path, status);
+        continue;
       }
+      known.set(path, 'loading');
+      const done = deps
+        .load(path)
+        .then((bytes) => deps.decode(bytes))
+        .then((bitmap) => {
+          if (known.get(path) !== 'loading') return;
+          known.set(path, 'ready');
+          deps.send(path, bitmap);
+          letGo();
+        })
+        .catch((e) => {
+          known.set(path, 'missing');
+          console.warn('[textures] could not load', path, e);
+        })
+        .finally(() => pending.delete(path));
+      pending.set(path, done);
+    }
+  };
+
+  return {
+    want(frame) {
+      onScreen = texturePaths(frame);
+      load(onScreen);
     },
     async ready(frame) {
-      loader.want(frame);
-      await Promise.all(texturePaths(frame).map((p) => pending.get(p)));
+      exporting = texturePaths(frame);
+      load(exporting);
+      await Promise.all(exporting.map((p) => pending.get(p)));
     },
     status: (path) => known.get(path),
     retry(path) {
@@ -86,14 +122,17 @@ export function createTextureLoader(deps: TextureLoaderDeps): TextureLoader {
       return any;
     },
   };
-  return loader;
 }
 
 /** The loader over Tauri: bytes from Rust, decoded in the webview. */
-export function tauriTextureLoader(send: TextureLoaderDeps['send']): TextureLoader {
+export function tauriTextureLoader(
+  send: TextureLoaderDeps['send'],
+  drop: TextureLoaderDeps['drop'],
+): TextureLoader {
   return createTextureLoader({
     load: (file) => invoke<ArrayBuffer>('texture_bytes', { file }),
     decode: (bytes) => createImageBitmap(new Blob([bytes])),
     send,
+    drop,
   });
 }
