@@ -259,5 +259,3 @@ export const HexgridType = {
   adapter: HexgridAdapter,
   policy: { canDelete: false, canDuplicate: false, maxInstances: 1 },
 } as const;
-
-// Properties schema is registered by the hexgrid plugin during activation.

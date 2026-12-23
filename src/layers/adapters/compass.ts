@@ -12,6 +12,7 @@ import {
 } from '@/layers/adapters/compass-shapes';
 import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { faceCaps, faceFont } from '@/render/faces';
+import { type Anchor, placeBox } from '@/render/furniture';
 import {
   fillOutline,
   type Hand,
@@ -24,6 +25,7 @@ import {
   strokeEdge,
   strokeRing,
 } from '@/render/hand';
+import { type Measure, textWidth } from '@/render/measure';
 
 // Label measurements, as fractions of the points' size (the examples page draws them at 120 px).
 /** A letter's size, and a longer word's. */
@@ -33,14 +35,6 @@ export const WORD_SIZE = 11 / 120;
 export const GAP_NS = 12 / 120;
 /** The gap from the points' reach to the near edge of an east or west word. */
 export const GAP_EW = 8 / 120;
-
-export type Anchor =
-  | 'top-left'
-  | 'top-centre'
-  | 'top-right'
-  | 'bottom-left'
-  | 'bottom-centre'
-  | 'bottom-right';
 
 export interface CompassState {
   style: CompassStyle;
@@ -75,7 +69,6 @@ export interface CompassState {
 }
 
 type Ctx = CanvasRenderingContext2D;
-type Measure = Pick<CanvasRenderingContext2D, 'font' | 'measureText'>;
 
 /** The disc's diameter. */
 const discOf = (s: CompassState) => s.size;
@@ -125,8 +118,7 @@ export function labelsOf(ctx: Measure, s: CompassState, c: Pt): Label[] {
     const text = caps ? word.toUpperCase() : word;
     const px = (text.length > 2 ? WORD_SIZE : LETTER_SIZE) * size;
     const font = faceFont(face, px);
-    ctx.font = font;
-    const w = ctx.measureText(text).width;
+    const w = textWidth(ctx, text, font);
     const reach = r + (dir % 2 ? w / 2 + GAP_EW * size : GAP_NS * size);
     const at = turn(c, northOf(s) + (dir * Math.PI) / 2, 0, -reach);
     out.push({ text, dir, x: at.x, y: at.y, w, size: px, font });
@@ -150,11 +142,9 @@ export function reachOf(s: CompassState, labels: Label[]): number {
 
 /** Where the compass's centre sits: its reach at `anchor`, `inset` in from the paper's edges. */
 export function centreOf(s: CompassState, reach: number, paper: { w: number; h: number }): Pt {
-  const inset = Math.max(0, s.inset);
-  const [v, hz] = s.anchor.split('-');
-  const x = hz === 'left' ? inset + reach : hz === 'right' ? paper.w - inset - reach : paper.w / 2;
-  const y = v === 'bottom' ? paper.h - inset - reach : inset + reach;
-  return { x, y };
+  const box = { w: 2 * reach, h: 2 * reach };
+  const at = placeBox(s.anchor, s.inset, box, paper);
+  return { x: at.x + reach, y: at.y + reach };
 }
 
 /**

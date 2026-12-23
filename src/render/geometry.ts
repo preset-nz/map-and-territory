@@ -17,7 +17,7 @@ const HORIZONTAL_PADDING_RATIO = 0.05; // mirror historical behavior (5% of canv
 
 /**
  * Computes the drawable paper rectangle, preserving aspect ratio with consistent padding.
- * Defaults align with legacy CanvasViewport/paper plugin logic to avoid visual churn.
+ * The paper sits at the top padding, centred sideways.
  */
 export function computePaperRect({ canvasSize, paper, padding }: ComputePaperRectInput): PaperRect {
   const canvasW = Math.max(0, canvasSize.w);
