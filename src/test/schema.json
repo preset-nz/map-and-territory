@@ -266,6 +266,17 @@
           "key": "sea",
           "kind": "text",
           "label": "Sea"
+        },
+        {
+          "default": 0.5,
+          "description": "How loosely the line follows the painted hexes: 0 keeps close to their steps, 1 sweeps past them. A hex’s centre always stays on its own side.",
+          "key": "looseness",
+          "kind": "float",
+          "label": "Looseness",
+          "range": [
+            0.0,
+            1.0
+          ]
         }
       ]
     },

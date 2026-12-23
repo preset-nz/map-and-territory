@@ -10,6 +10,8 @@ import {
   writeValue,
 } from '@/app/inspector/schema';
 
+import schema from '../schema.json';
+
 describe('the inspector schema', () => {
   it('maps each value kind to a field', () => {
     expect(fieldFor({ key: 'visible', kind: 'bool' })).toMatchObject({ kind: 'checkbox' });
@@ -350,5 +352,21 @@ describe('the inspector schema', () => {
     }
     expect(byId('labelW').placeholder).toBe('W');
     expect(byId('style').disabledWhen).toBeUndefined();
+  });
+});
+
+describe('a coast’s looseness', () => {
+  it('is a slider from 0 to 1 with its help line', () => {
+    const coast = schema.types.find((t) => t.name === 'coast')!;
+    const value = coast.values.find((v) => v.key === 'looseness')!;
+    expect(value.default).toBe(0.5);
+    expect(fieldFor(value as Parameters<typeof fieldFor>[0])).toMatchObject({
+      kind: 'slider',
+      label: 'Looseness',
+      min: 0,
+      max: 1,
+      step: 0.01,
+      help: value.description,
+    });
   });
 });

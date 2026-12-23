@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::time::Instant;
 
-use super::field::{Field, Grid, Hand, Hexes, Path};
+use super::field::{Field, Grid, Hand, Hexes, Path, LOOSENESS};
 
 const SIZE: f64 = 24.0;
 
@@ -60,7 +60,7 @@ fn on_paper(grid: Grid, paths: &[Path]) -> Vec<&Path> {
 }
 
 fn clean(grid: Grid, hexes: &Hexes) -> Field {
-    Field::of(grid, hexes, Hand::Clean, "seed")
+    Field::of(grid, hexes, Hand::Clean, "seed", LOOSENESS)
 }
 
 /// The area inside a closed path.
@@ -209,7 +209,7 @@ fn every_path_is_closed_and_an_empty_set_has_none() {
 fn clean_is_free_of_wobble_and_the_same_seed_gives_the_same_path() {
     let g = grid(false);
     let (land, _) = shore(g);
-    let lines = |hand, seed| Field::of(g, &land, hand, seed).contours(0.0);
+    let lines = |hand, seed| Field::of(g, &land, hand, seed, LOOSENESS).contours(0.0);
     assert_eq!(lines(Hand::Clean, "a"), lines(Hand::Clean, "b"));
     for hand in [Hand::Drawn, Hand::Scratched] {
         assert_eq!(lines(hand, "a"), lines(hand, "a"));
@@ -229,7 +229,7 @@ fn high_is_never_under_low() {
         });
         for (core, fringe) in [(&land, &flats), (&speckle, &land)] {
             for hand in [Hand::Clean, Hand::Scratched] {
-                let (high, low) = Field::nested(g, core, fringe, hand, "seed");
+                let (high, low) = Field::nested(g, core, fringe, hand, "seed", LOOSENESS);
                 let (cols, rows) = high.size();
                 for r in 0..rows {
                     for c in 0..cols {
@@ -245,7 +245,7 @@ fn high_is_never_under_low() {
 fn no_fringe_gives_one_line() {
     let g = grid(false);
     let (land, _) = shore(g);
-    let (high, low) = Field::nested(g, &land, &Hexes::new(), Hand::Drawn, "seed");
+    let (high, low) = Field::nested(g, &land, &Hexes::new(), Hand::Drawn, "seed", LOOSENESS);
     assert_eq!(high, low);
 }
 
@@ -323,12 +323,122 @@ fn no_line_passes_a_hex_centre() {
             for (case, (core, fringe)) in cases.iter().enumerate() {
                 let union: Hexes = core.union(fringe).copied().collect();
                 for hand in [Hand::Clean, Hand::Drawn, Hand::Scratched] {
-                    for seed in ["seed", "seed:again"] {
-                        let (high, low) = Field::nested(g, core, fringe, hand, seed);
+                    for (seed, loose) in [("seed", 0.0), ("seed", 0.5), ("seed:again", 1.0)] {
+                        let (high, low) = Field::nested(g, core, fringe, hand, seed, loose);
                         for (field, set) in [(&high, core), (&low, &union)] {
                             let passed = passed_centres(g, field, set);
-                            assert!(passed.is_empty(), "{g:?} {case} {hand:?} {passed:?}");
+                            assert!(
+                                passed.is_empty(),
+                                "{g:?} {case} {hand:?} {loose} {passed:?}"
+                            );
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Settings along the whole slider.
+const SETTINGS: [f64; 5] = [0.0, 0.25, LOOSENESS, 0.75, 1.0];
+
+fn length(paths: &[Path]) -> f64 {
+    paths
+        .iter()
+        .map(|p| {
+            let at: Vec<_> = p.points.chunks(2).collect();
+            (0..at.len())
+                .map(|i| {
+                    let (a, b) = (at[i], at[(i + 1) % at.len()]);
+                    f64::from(b[0] - a[0]).hypot(f64::from(b[1] - a[1]))
+                })
+                .sum::<f64>()
+        })
+        .sum()
+}
+
+#[test]
+fn the_default_looseness_draws_the_line_as_it_was_before_there_was_one() {
+    // the pictures' shore as drawn at 91e485d: paths, their length and their area, both fields
+    let before = [
+        (false, Hand::Clean, 8, 6148.7, 321_066.0),
+        (false, Hand::Drawn, 8, 6152.6, 321_110.0),
+        (false, Hand::Scratched, 8, 6224.4, 320_761.0),
+        (true, Hand::Clean, 6, 5991.1, 296_821.0),
+        (true, Hand::Drawn, 6, 5994.2, 296_060.0),
+        (true, Hand::Scratched, 6, 6078.0, 296_066.0),
+    ];
+    for (flat, hand, count, long, covered) in before {
+        let g = grid(flat);
+        let (land, flats) = shore(g);
+        let (high, low) = Field::nested(g, &land, &flats, hand, "seed", LOOSENESS);
+        let paths = [high.contours(0.0), low.contours(0.0)].concat();
+        assert_eq!(paths.len(), count, "{flat} {hand:?}");
+        assert!((length(&paths) - long).abs() < 1.0, "{}", length(&paths));
+        let area: f64 = paths.iter().map(area).sum();
+        assert!((area - covered).abs() < 100.0, "{area}");
+    }
+}
+
+#[test]
+fn the_line_gets_shorter_as_it_gets_looser() {
+    for g in both() {
+        let (land, _) = shore(g);
+        let lengths: Vec<f64> = SETTINGS
+            .iter()
+            .map(|&l| length(&Field::of(g, &land, Hand::Clean, "seed", l).contours(0.0)))
+            .collect();
+        assert!(lengths.windows(2).all(|w| w[1] < w[0]), "{g:?} {lengths:?}");
+    }
+}
+
+/// How far the furthest point of `from` that is on the paper is from the line `to`. Off the
+/// paper the loops close wherever the raster ends, which nobody sees.
+fn furthest(g: Grid, from: &[Path], to: &[Path]) -> f64 {
+    from.iter()
+        .flat_map(|p| p.points.chunks(2))
+        .map(|c| (f64::from(c[0]), f64::from(c[1])))
+        .filter(|&(x, y)| (0.0..=g.paper.0).contains(&x) && (0.0..=g.paper.1).contains(&y))
+        .map(|(x, y)| against(to, x, y).1)
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn a_small_step_in_looseness_moves_the_line_a_little() {
+    for g in both() {
+        for (land, _) in [shore(g), (random(g, 2, 35), Hexes::new())] {
+            let lines = |l| Field::of(g, &land, Hand::Drawn, "seed", l).contours(0.0);
+            let mut last = lines(0.0);
+            for step in 1..=50 {
+                let next = lines(f64::from(step) / 50.0);
+                let moved = furthest(g, &next, &last).max(furthest(g, &last, &next));
+                // a fiftieth of the slider, under a tenth of a hex's radius
+                assert!(moved < 0.1 * g.size, "{g:?} step {step}: {moved}");
+                last = next;
+            }
+        }
+    }
+}
+
+#[test]
+fn one_hex_islands_and_channels_survive_at_every_looseness() {
+    for g in both() {
+        let channel = hexes_where(g, |x, y| g.hex_at(x, y).1 == 0);
+        let land = hexes_where(g, |x, y| !channel.contains(&g.hex_at(x, y)));
+        for l in SETTINGS {
+            let lines = Field::of(g, &set(&[MIDDLE]), Hand::Clean, "seed", l).contours(0.0);
+            assert_eq!(lines.len(), 1, "{g:?} {l}");
+            let share = area(&lines[0]) / hex_area();
+            assert!((0.6..1.1).contains(&share), "{l}: {share}");
+
+            // open all the way along, between the centres too
+            let field = Field::of(g, &land, Hand::Clean, "seed", l);
+            for &h in &channel {
+                let (a, b) = (g.centre(h), g.centre((h.0 + 1, h.1)));
+                for t in [0.0, 0.25, 0.5, 0.75] {
+                    let (x, y) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+                    if (0.0..g.paper.0).contains(&x) && (0.0..g.paper.1).contains(&y) {
+                        assert!(field.at(x, y) > 2.0, "{g:?} {l} {h:?} {}", field.at(x, y));
                     }
                 }
             }
@@ -407,7 +517,7 @@ fn coast_timing() {
                 let mut bytes = 0;
                 for _ in 0..50 {
                     let start = Instant::now();
-                    let (high, low) = Field::nested(g, &land, &flats, hand, "seed");
+                    let (high, low) = Field::nested(g, &land, &flats, hand, "seed", LOOSENESS);
                     let mut paths = vec![low.contours(0.0), high.contours(0.0)];
                     if ripples {
                         // story 4's load: four ripples and two tide lines
@@ -457,7 +567,7 @@ fn svg_path(paths: &[Path]) -> String {
 /// The shore as story 2 will fill it, roughly: each region's hexes clipped to its path, with
 /// spill hexes lent from the nearest hex of the region.
 fn picture(g: Grid, hand: Hand, (land, flats): (Hexes, Hexes)) -> String {
-    let (high, low) = Field::nested(g, &land, &flats, hand, "seed");
+    let (high, low) = Field::nested(g, &land, &flats, hand, "seed", LOOSENESS);
     let (coast, edge) = (low.contours(0.0), high.contours(0.0));
     // the crop round the drawing
     let (w, h) = (640.0, 400.0);
@@ -516,7 +626,7 @@ fn picture(g: Grid, hand: Hand, (land, flats): (Hexes, Hexes)) -> String {
     stroke(svg_path(&edge), 0.8, 0.7);
     if hand == Hand::Scratched {
         // gone over again, thinner, with a wobble of its own
-        let again = Field::nested(g, &land, &flats, hand, "seed:again");
+        let again = Field::nested(g, &land, &flats, hand, "seed:again", LOOSENESS);
         stroke(svg_path(&again.1.contours(0.0)), width * 0.6, 0.9);
     }
     s.push_str("</svg>");

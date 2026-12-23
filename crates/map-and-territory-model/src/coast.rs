@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
 use super::commands::add_layer;
-use super::field::{Classes, Field, Grid, Hand, Hexes, Path, NEIGHBOURS, STEP};
+use super::field::{Classes, Field, Grid, Hand, Hexes, Path, LOOSENESS, NEIGHBOURS, STEP};
 use super::freeform::{CHUNK, CHUNKS};
 use super::hatch::fnv1a64;
 use super::kinds::COAST;
@@ -33,6 +33,8 @@ pub const INSIDE: &str = "inside";
 pub const FLATS: &str = "flats";
 /// The terrain that fills the sea; blank, each hex keeps its own.
 pub const SEA: &str = "sea";
+/// How loosely the line follows the hexes, 0 to 1 (`field.rs`).
+pub const LOOSE: &str = "looseness";
 
 /// The coast line's width, in hex radii.
 const LINE: f64 = 0.09;
@@ -261,6 +263,7 @@ pub(crate) struct Inputs {
     pub(crate) grid: Grid,
     pub(crate) hand: Hand,
     pub(crate) seed: String,
+    looseness: f64,
     inside: BTreeSet<String>,
     flats: BTreeSet<String>,
     sea: Option<String>,
@@ -277,6 +280,7 @@ impl Default for Inputs {
             },
             hand: Hand::Clean,
             seed: String::new(),
+            looseness: LOOSENESS,
             inside: BTreeSet::new(),
             flats: BTreeSet::new(),
             sea: None,
@@ -336,6 +340,11 @@ pub(crate) fn inputs_of(
             _ => Hand::Clean,
         },
         seed: source.id().to_string(),
+        looseness: match layer.value(LOOSE) {
+            Some(Value::Float(f)) => f,
+            Some(Value::Int(i)) => i as f64,
+            _ => LOOSENESS,
+        },
         inside,
         flats,
         sea,
@@ -420,7 +429,14 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     let core = listed(&inputs.inside);
     let fringe: Hexes = listed(&inputs.flats).difference(&core).copied().collect();
     let union: Hexes = core.union(&fringe).copied().collect();
-    let (high, low) = Field::nested(grid, &core, &fringe, inputs.hand, &inputs.seed);
+    let (high, low) = Field::nested(
+        grid,
+        &core,
+        &fringe,
+        inputs.hand,
+        &inputs.seed,
+        inputs.looseness,
+    );
 
     let reach = REACH * grid.size;
     let dry = Classes::of(grid, &core, reach);
@@ -533,7 +549,8 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
         land.path = curves(&high.contours(0.0));
     }
     if inputs.hand == Hand::Scratched {
-        let again = Field::of(grid, &union, inputs.hand, &format!("{}:again", inputs.seed));
+        let seed = format!("{}:again", inputs.seed);
+        let again = Field::of(grid, &union, inputs.hand, &seed, inputs.looseness);
         out.again = curves(&again.contours(0.0));
     }
     out.fills = fills;
@@ -572,8 +589,13 @@ fn lent(grid: Grid, own: &BTreeMap<(i64, i64), u16>, (q, r): (i64, i64)) -> Opti
         .max_by_key(|&f| (count(f), std::cmp::Reverse(f)))
 }
 
-/// Each path as curves through its points (centripetal Catmull-Rom, which makes no loops and
-/// hardly overshoots), so no facet shows however far it is enlarged.
+/// How far a curve's control point may stand off the straight line between its ends, in paper
+/// px. The points are dense wherever the line bends, so only an overshoot goes further: a long
+/// straight run into a sharp turn would otherwise swell by tens of px.
+const STRAY: f64 = 2.0;
+
+/// Each path as curves through its points (centripetal Catmull-Rom, which makes no loops, with
+/// its handles kept near the straight line), so no facet shows however far it is enlarged.
 pub(crate) fn curves(paths: &[Path]) -> Vec<Curve> {
     paths.iter().map(curve).collect()
 }
@@ -616,8 +638,15 @@ fn curve(path: &Path) -> Curve {
                 mix(before.1, near.1, after.1),
             )
         };
-        let c1 = control(p0, p1, p2);
-        let c2 = control(p3, p2, p1);
+        // shortened towards its end, so the curve still runs smoothly through the point
+        let held = |c: (f64, f64), end: (f64, f64)| {
+            let (dx, dy) = (p2.0 - p1.0, p2.1 - p1.1);
+            let off = ((c.0 - end.0) * dy - (c.1 - end.1) * dx).abs() / dx.hypot(dy).max(1e-6);
+            let by = (STRAY / off).min(1.0);
+            (end.0 + (c.0 - end.0) * by, end.1 + (c.1 - end.1) * by)
+        };
+        let c1 = held(control(p0, p1, p2), p1);
+        let c2 = held(control(p3, p2, p1), p2);
         for v in [c1.0, c1.1, c2.0, c2.1, p2.0, p2.1] {
             out.push(tenth(v));
         }

@@ -21,6 +21,7 @@ A smooth coast line over a freeform layer, with land and sea filled right up to 
 | Land | structured | empty | The terrains that are dry at high water. |
 | Flats | structured | empty | The terrains uncovered at low water. The coast line is then the low-water edge. |
 | Sea | text | empty | The terrain that fills everything outside the land and flats. Blank: each hex keeps its own. |
+| Looseness | 0 to 1 | 0.5 | How loosely the line follows the painted hexes: 0 keeps close to their steps, 1 sweeps past them. A hex’s centre always stays on its own side. |
 
 References: `source`.
 <!-- generated:end -->
@@ -32,6 +33,8 @@ Paint land and sea on a Freeform layer, select it and choose Layer ▸ Add Coast
 Land lists the terrains that are dry. When the layer is added these are all the painted terrains that aren't water, and Sea is the setting's first water terrain, which fills everything else. Set Sea to Each hex's own to keep the colour painted on each sea hex, and leave unpainted sea as paper.
 
 Flats lists terrains uncovered at low water. With any ticked, the coast line moves out to the low-water edge, and the flats keep their own colour between it and the land.
+
+Looseness sets how closely the line follows what you painted. At 0 it hugs the hexes, following their steps with the corners softened. At 1 it runs in long sweeps that pass over single-hex steps. The middle, 0.5, is where a new Coast layer starts. A hex's centre stays on its own side at every setting, so a one-hex island or channel is always there, and a line bends round a centre even when it is loose.
 
 The line follows the map's hand: clean, drawn or scratched. It is drawn in the grid's ink, and only the topmost Coast layer reading a Freeform layer draws. A Freeform layer filled with an image keeps its image, and the Coast layer draws the line alone.
 

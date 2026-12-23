@@ -853,6 +853,8 @@ pub fn declare(k: &mut Kinds) {
             .described("Flats", "The terrains uncovered at low water. The coast line is then the low-water edge.")
             .text(super::coast::SEA, "")
             .described("Sea", "The terrain that fills everything outside the land and flats. Blank: each hex keeps its own.")
+            .float(super::coast::LOOSE, 0.0..=1.0, super::field::LOOSENESS)
+            .described("Looseness", "How loosely the line follows the painted hexes: 0 keeps close to their steps, 1 sweeps past them. A hex’s centre always stays on its own side.")
             // the reference goes last: a `.described` after it would land on the value before
             .reference(super::coast::SOURCE)
             .check(super::coast::check),

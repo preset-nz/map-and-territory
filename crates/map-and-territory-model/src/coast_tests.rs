@@ -192,7 +192,8 @@ fn hexes(region: &Region) -> BTreeSet<(i64, i64)> {
         .collect()
 }
 
-/// Every sample of the paper lies in a hex of the region it is drawn as.
+/// Every sample of the paper lies in a hex of the region it is drawn as, or under the stroke
+/// of the coast line, where two edges that run together can differ by a hair.
 fn no_sliver(d: &Doc) {
     let derived = Derived::of(d.tree());
     let coast = shape(&derived);
@@ -212,7 +213,7 @@ fn no_sliver(d: &Doc) {
             };
             let hex = grid.hex_at(x, y);
             assert!(
-                regions[region].contains(&hex),
+                regions[region].contains(&hex) || against(&line, (x, y)).1 < coast.width / 2.0,
                 "region {region} has nothing at {x} {y}, hex {hex:?}"
             );
             x += 5.3;
@@ -250,6 +251,55 @@ fn every_sample_of_a_region_is_in_one_of_its_hexes() {
     assert!(!shape(&derived).flats.q.is_empty());
     assert_ne!(shape(&derived).land.path, shape(&derived).line);
     no_sliver(&d);
+}
+
+fn loosen(d: &mut Doc, to: f64) {
+    run(
+        d,
+        "value.set",
+        json!({ "at": COAST, "key": "looseness", "value": to }),
+    );
+}
+
+#[test]
+fn a_coast_saved_without_a_looseness_draws_as_one_at_the_default() {
+    let mut d = shore();
+    // what an older file holds: nothing stored
+    assert!(!d.tree().at(COAST).unwrap().is_set("looseness"));
+    let old = shape(&Derived::of(d.tree())).clone();
+    loosen(&mut d, 0.5);
+    let set = shape(&Derived::of(d.tree())).clone();
+    assert_eq!((&old.line, &old.land.path), (&set.line, &set.land.path));
+    loosen(&mut d, 1.0);
+    let loose = Derived::of(d.tree());
+    assert_ne!(shape(&loose).line, old.line);
+    assert_ne!(shape(&loose).key, old.key);
+    d.undo().unwrap();
+    assert_eq!(shape(&Derived::of(d.tree())).line, old.line);
+}
+
+#[test]
+fn no_paper_shows_at_either_end_or_the_middle_of_the_slider() {
+    let mut d = shore();
+    let brine = four(&d)[3].clone();
+    for flats in [json!([]), json!([brine])] {
+        run(
+            &mut d,
+            "value.set",
+            json!({ "at": COAST, "key": "flats", "value": flats }),
+        );
+        for hand in ["clean", "drawn", "scratched"] {
+            run(
+                &mut d,
+                "value.set",
+                json!({ "at": MAP, "key": "hand", "value": hand }),
+            );
+            for loose in [0.0, 0.5, 1.0] {
+                loosen(&mut d, loose);
+                no_sliver(&d);
+            }
+        }
+    }
 }
 
 #[test]
@@ -458,22 +508,25 @@ fn coast_timing_layer() {
                 "value.set",
                 json!({ "at": MAP, "key": "hand", "value": name }),
             );
-            let mut times = Vec::new();
-            let mut bytes = 0;
-            for _ in 0..50 {
-                let start = Instant::now();
-                let derived = Derived::of(d.tree());
-                let json = serde_json::to_string(&derived.coast).unwrap();
-                times.push(start.elapsed().as_secs_f64() * 1000.0);
-                bytes = json.len();
+            for loose in [0.0, 0.5, 1.0] {
+                loosen(&mut d, loose);
+                let mut times = Vec::new();
+                let mut bytes = 0;
+                for _ in 0..50 {
+                    let start = Instant::now();
+                    let derived = Derived::of(d.tree());
+                    let json = serde_json::to_string(&derived.coast).unwrap();
+                    times.push(start.elapsed().as_secs_f64() * 1000.0);
+                    bytes = json.len();
+                }
+                times.sort_by(f64::total_cmp);
+                println!(
+                    "{orientation} {name} looseness {loose}: p50 {:.1} ms, p90 {:.1} ms, {:.0} KB",
+                    times[25],
+                    times[44],
+                    bytes as f64 / 1000.0
+                );
             }
-            times.sort_by(f64::total_cmp);
-            println!(
-                "{orientation} {name}: p50 {:.1} ms, p90 {:.1} ms, {:.0} KB",
-                times[25],
-                times[44],
-                bytes as f64 / 1000.0
-            );
         }
     }
 }

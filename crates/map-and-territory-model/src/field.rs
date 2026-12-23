@@ -2,7 +2,8 @@
 //! It takes hex sets and knows nothing about what they mean.
 //!
 //! The set's hex steps are taken out before any distance is measured: each boundary is a loop
-//! through the midpoints of its hex edges, and each loop is low-passed along its length. A blur
+//! round its hexes, and each loop is low-passed along its length. How much of the steps is
+//! taken out is the line's looseness (`outline_of`). A blur
 //! of the raster can't do this. The zigzag of a hex boundary repeats every three radii, so a
 //! blur wide enough to flatten it also removes a one-hex island or channel. A loop's two
 //! longest modes are always kept, so a loop can round off but never vanish, and two sides of a
@@ -32,10 +33,38 @@ pub const STEP: f64 = 3.0;
 const MARGIN: f64 = 2.0;
 /// Loops are traced this many radii past the raster, so where they close is never seen.
 const BEYOND: f64 = 6.0;
-/// The wavelength at which a loop's detail is halved, in hex radii. The worst hex zigzag is
-/// about 3.5 radii long along the loop, so it keeps a twentieth; a bay four hexes across is
-/// kept whole.
-const CUT: f64 = 4.75;
+/// The looseness of a line nobody has set: the middle of the slider.
+pub const LOOSENESS: f64 = 0.5;
+/// The low pass's `cut` at looseness 0, the default and 1: the wavelength at which a loop's
+/// detail is halved, in hex radii. The worst hex zigzag is about 3.5 radii long along the loop,
+/// so at the default it keeps a twentieth, and a bay four hexes across is kept whole.
+const CUTS: [f64; 3] = [TIGHT_CUT, DEFAULT_CUT, LOOSE_CUT];
+const TIGHT_CUT: f64 = 1.5;
+const DEFAULT_CUT: f64 = 4.75;
+const LOOSE_CUT: f64 = 9.5;
+
+/// What a looseness, 0 to 1, does to a loop before it is measured from: how far its hex corners
+/// are pulled in (0, the painted outline itself; 1, the loop through the midpoints of its hex
+/// edges), and the low pass's cut in hex radii.
+///
+/// - 0 to the default: the corners come in and the cut grows from one that only softens a
+///   corner to one that takes the hex steps out.
+/// - The default to 1: the loop stays through the midpoints and the cut doubles, which lets go
+///   of single hexes and then of small bays. Hex centres still hold the line (`keep_centres`).
+///
+/// Both run evenly with the slider, so there are no jumps between.
+fn outline_of(looseness: f64) -> (f64, f64) {
+    let l = looseness.clamp(0.0, 1.0);
+    let [tight, middle, loose] = CUTS;
+    if l <= LOOSENESS {
+        let u = l / LOOSENESS;
+        (u, tight + (middle - tight) * u)
+    } else {
+        let u = (l - LOOSENESS) / (1.0 - LOOSENESS);
+        (1.0, middle + (loose - middle) * u)
+    }
+}
+
 /// How sharply the low pass turns at `CUT`. Sharper rings beside headlands; softer either
 /// keeps the zigzag or rounds off the bays.
 const ORDER: i32 = 8;
@@ -167,11 +196,12 @@ pub struct Field {
 impl Field {
     /// The field round `set`. A hex off the paper and not in the set takes the class of its
     /// nearest hex on the paper, so a set painted to the edge runs off the sheet. The same
-    /// input gives the same field; `seed` only moves the wobble.
-    pub fn of(grid: Grid, set: &Hexes, hand: Hand, seed: &str) -> Self {
-        let (mut field, hexes) = Self::smooth(grid, set);
+    /// input gives the same field; `seed` only moves the wobble, and `looseness` is how far
+    /// the line runs from the hex steps (`outline_of`).
+    pub fn of(grid: Grid, set: &Hexes, hand: Hand, seed: &str, looseness: f64) -> Self {
+        let (mut field, hexes) = Self::smooth(grid, set, looseness);
         field.add(&wobble(&field, hand, seed));
-        field.keep_centres(grid, &hexes);
+        field.keep_centres(grid, &hexes, looseness);
         field
     }
 
@@ -183,18 +213,20 @@ impl Field {
         fringe: &Hexes,
         hand: Hand,
         seed: &str,
+        looseness: f64,
     ) -> (Self, Self) {
-        let (mut inner, hexes) = Self::smooth(grid, core);
+        let (mut inner, hexes) = Self::smooth(grid, core, looseness);
         let noise = wobble(&inner, hand, seed);
         inner.add(&noise);
-        inner.keep_centres(grid, &hexes);
+        inner.keep_centres(grid, &hexes, looseness);
         if fringe.is_subset(core) {
             return (inner.clone(), inner);
         }
         let union: Hexes = core.union(fringe).copied().collect();
-        let (mut outer, hexes) = Self::smooth(grid, &union);
+        let (mut outer, hexes) = Self::smooth(grid, &union, looseness);
         outer.add(&noise);
-        outer.keep_centres(grid, &hexes);
+        outer.keep_centres(grid, &hexes, looseness);
+        inner.join(&outer, grid, fringe.difference(core));
         // loops are smoothed one set at a time, so where the two run together they can
         // differ by a hair either way
         for (i, o) in inner.values.iter_mut().zip(&outer.values) {
@@ -204,7 +236,7 @@ impl Field {
     }
 
     /// The distance to the set's smoothed loops, and the hexes they were traced from.
-    fn smooth(grid: Grid, set: &Hexes) -> (Self, Classes) {
+    fn smooth(grid: Grid, set: &Hexes, looseness: f64) -> (Self, Classes) {
         let margin = MARGIN * 3f64.sqrt() * grid.size;
         let mut field = Self {
             origin: (-margin, -margin),
@@ -214,8 +246,9 @@ impl Field {
         };
         let hexes = Classes::of(grid, set, margin + BEYOND * grid.size);
         let mut segments = Vec::new();
-        for ring in hexes.loops(grid) {
-            let ring = low_pass(&resample(&ring, SPACING * grid.size), CUT * grid.size);
+        let (pulled, cut) = outline_of(looseness);
+        for ring in hexes.loops(grid, pulled) {
+            let ring = low_pass(&resample(&ring, SPACING * grid.size), cut * grid.size);
             for i in 0..ring.len() {
                 segments.push((ring[i], ring[(i + 1) % ring.len()]));
             }
@@ -224,16 +257,18 @@ impl Field {
         (field, hexes)
     }
 
-    /// Holds every hex centre on its own side, `CLEAR` from the line. A centre that isn't gets
+    /// Holds every hex centre on its own side, `CLEAR` from the line, and a little more above
+    /// the default looseness, where the pushes are the steepest. A centre that isn't gets
     /// a round, level-topped push that fades to nothing before the next centre: about three
     /// radii across and far gentler than the field itself, so a line bends past the centre
     /// without a bump.
-    fn keep_centres(&mut self, grid: Grid, hexes: &Classes) {
+    fn keep_centres(&mut self, grid: Grid, hexes: &Classes, looseness: f64) {
         // neighbouring centres are √3 radii apart; stopping short of that, one push never
         // moves another centre
         let reach = (3f64.sqrt() * grid.size - 1.5 * STEP).max(grid.size);
         let bump = |d: f64| (1.0 - (d / reach).powi(2)).max(0.0).powi(2);
-        let clear = CLEAR * grid.size;
+        let over = ((looseness - LOOSENESS) / (1.0 - LOOSENESS)).clamp(0.0, 1.0);
+        let clear = (CLEAR + 0.05 * over) * grid.size;
         let (far_x, far_y) = self.position(self.cols - 1, self.rows - 1);
         for (hex, inside) in hexes.iter() {
             let (x, y) = grid.centre(hex);
@@ -270,6 +305,36 @@ impl Field {
                     self.values[r * self.cols + c] += (push * bump((px - x).hypot(py - y))) as f32;
                 }
             }
+        }
+    }
+
+    /// Makes this field the same as `outer` away from the `fringe`, where both sets have the
+    /// same edge. Each loop is smoothed as a whole, so the flats at one end of a shore shift
+    /// the other end's line, and more the looser it is: the land would stop short of the coast
+    /// line.
+    fn join<'a>(&mut self, outer: &Self, grid: Grid, fringe: impl Iterator<Item = &'a (i64, i64)>) {
+        // kept apart within `near` of a fringe hex's centre, joined beyond `away`; `away` is
+        // well inside the rings a spill hex looks through for its terrain
+        let (near, away) = (2.5 * grid.size, 4.5 * grid.size);
+        let mut apart = vec![0.0f64; self.values.len()];
+        for &h in fringe {
+            let (x, y) = grid.centre(h);
+            let span = |v: f64, o: f64, n: usize| {
+                let lo = ((v - away - o) / STEP).floor().max(0.0) as usize;
+                let hi = ((v + away - o) / STEP).ceil().max(0.0) as usize;
+                lo..n.min(hi + 1)
+            };
+            for r in span(y, self.origin.1, self.rows) {
+                for c in span(x, self.origin.0, self.cols) {
+                    let (px, py) = self.position(c, r);
+                    let t = ((away - (px - x).hypot(py - y)) / (away - near)).clamp(0.0, 1.0);
+                    let at = &mut apart[r * self.cols + c];
+                    *at = at.max(t * t * (3.0 - 2.0 * t));
+                }
+            }
+        }
+        for ((i, o), apart) in self.values.iter_mut().zip(&outer.values).zip(apart) {
+            *i += (f64::from(*o - *i) * (1.0 - apart)) as f32;
         }
     }
 
@@ -614,9 +679,11 @@ impl Classes {
         (0..self.inside.len()).map(|i| (self.hex(i), self.inside[i]))
     }
 
-    /// The boundaries as closed loops through the midpoints of the hex edges. Hexes meet three
-    /// at a corner, so loops never touch.
-    fn loops(&self, grid: Grid) -> Vec<Vec<Point>> {
+    /// The boundaries as closed loops through the midpoints of the hex edges and, between each
+    /// two, the corner they share, `pulled` of the way to the straight line between them: 0 is
+    /// the painted outline, and 1 leaves the corners out. Hexes meet three at a corner, so
+    /// loops never touch.
+    fn loops(&self, grid: Grid, pulled: f64) -> Vec<Vec<Point>> {
         let step = |n: (i64, i64), d: usize| (n.0 + NEIGHBOURS[d].0, n.1 + NEIGHBOURS[d].1);
         let mut done = vec![false; self.inside.len() * 6];
         let mut out = Vec::new();
@@ -627,12 +694,16 @@ impl Classes {
                     continue;
                 }
                 let mut ring = Vec::new();
+                // the corner after each midpoint
+                let mut corners = Vec::new();
                 while let Some(j) = self.index(at).filter(|&j| !done[j * 6 + side]) {
                     done[j * 6 + side] = true;
                     let (a, b) = (grid.centre(at), grid.centre(step(at, side)));
                     ring.push(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
                     // turn about the corner this edge shares with the next
                     let next = step(at, (side + 1) % 6);
+                    let c = grid.centre(next);
+                    corners.push(((a.0 + b.0 + c.0) / 3.0, (a.1 + b.1 + c.1) / 3.0));
                     if self.contains(next) {
                         at = next;
                         side = (side + 5) % 6;
@@ -641,12 +712,30 @@ impl Classes {
                     }
                 }
                 if ring.len() > 2 {
+                    if pulled < 1.0 {
+                        ring = with_corners(&ring, &corners, pulled);
+                    }
                     out.push(ring);
                 }
             }
         }
         out
     }
+}
+
+/// `ring`'s points with `corners[i]` after `ring[i]`, `pulled` of the way to the middle of
+/// `ring[i]` and the next.
+fn with_corners(ring: &[Point], corners: &[Point], pulled: f64) -> Vec<Point> {
+    (0..ring.len())
+        .flat_map(|i| {
+            let (a, b, c) = (ring[i], ring[(i + 1) % ring.len()], corners[i]);
+            let mix = |c: f64, m: f64| c + (m - c) * pulled;
+            [
+                a,
+                (mix(c.0, (a.0 + b.0) / 2.0), mix(c.1, (a.1 + b.1) / 2.0)),
+            ]
+        })
+        .collect()
 }
 
 /// A closed loop's points again, evenly spaced about `spacing` apart.
