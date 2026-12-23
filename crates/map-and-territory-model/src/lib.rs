@@ -7,6 +7,7 @@
 //! [`Derived`], the values the window reads from the mirror instead of working out again.
 
 mod booklet;
+mod cliffs;
 mod coast;
 mod commands;
 mod compass;

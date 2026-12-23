@@ -7,6 +7,7 @@ use rhizome_core::{IdSource, Value};
 use rhizome_pom::{Document, MemoryStore};
 use serde_json::{json, Value as Json};
 
+use super::cliffs::{apart, CLOSEST, STRIDE};
 use super::coast::{Coast, Curve, Region};
 use super::field::{Grid, Hand};
 use super::terrain::Terrains;
@@ -650,6 +651,157 @@ fn without_flats_or_waves_the_coast_is_as_it_was_before_them() {
     assert_ne!(shape(&without).key, shape(&with).key);
 }
 
+type Stroke = [f64; 5];
+
+fn strokes(d: &Doc) -> Vec<Stroke> {
+    shape(&Derived::of(d.tree()))
+        .hachures
+        .as_chunks::<STRIDE>()
+        .0
+        .iter()
+        .map(|s| s.map(f64::from))
+        .collect()
+}
+
+fn length(s: &Stroke) -> f64 {
+    (s[2] - s[0]).hypot(s[3] - s[1])
+}
+
+/// Land to the north with a point one hex wide running out of it and a creek one hex wide
+/// running into it, and a round island: sharp corners both ways, and shores facing all round.
+/// All of one terrain, which is the cliff.
+fn corners() -> Doc {
+    let mut d = map();
+    let [_, grass, ..] = four(&d);
+    let Some(Value::Float(size)) = value(&d, "/maps/map/hexgrid", "size") else {
+        panic!("no hex size");
+    };
+    let g = Grid {
+        size,
+        flat: false,
+        paper: (1200.0, 750.0),
+    };
+    let mut cells = Vec::new();
+    for q in -80..=80 {
+        for r in -60..=60 {
+            let (x, y) = g.centre((q, r));
+            if !(0.0..1200.0).contains(&x) || !(0.0..750.0).contains(&y) {
+                continue;
+            }
+            let point = (x - 300.0).abs() < size && (300.0..450.0).contains(&y);
+            let creek = (x - 700.0).abs() < size && y > 150.0;
+            let island = (x - 950.0).hypot(y - 550.0) < 100.0;
+            if (y < 300.0 && !creek) || point || island {
+                cells.push(json!({ "q": q, "r": r, "terrainId": grass }));
+            }
+        }
+    }
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": cells }),
+    );
+    run(&mut d, "coast.add", json!({ "at": SOURCE }));
+    set_coast(&mut d, "cliffs", json!(grass));
+    d
+}
+
+#[test]
+fn hachures_stand_only_where_the_cliff_terrain_is_behind_the_shore() {
+    let mut d = shore();
+    let [_, grass, _, brine] = four(&d);
+    assert!(strokes(&d).is_empty());
+    let json = serde_json::to_value(shape(&Derived::of(d.tree()))).unwrap();
+    assert!(json.get("hachures").is_none(), "nothing extra when blank");
+    set_coast(&mut d, "cliffs", json!(brine));
+    let ids = four(&d);
+    set_coast(&mut d, "inside", json!(ids[..1]));
+    assert!(!strokes(&d).is_empty(), "a cliff is land, ticked or not");
+
+    // grass is the land east of x = 500 and the island
+    set_coast(&mut d, "inside", json!(ids[..2]));
+    set_coast(&mut d, "cliffs", json!(grass));
+    let all = strokes(&d);
+    let size = grid_of(&d).size;
+    assert!(all.len() > 40, "{}", all.len());
+    for s in &all {
+        assert!(s[2] > 500.0 - 1.5 * size, "a stroke on the sand: {s:?}");
+    }
+    assert!(all.iter().any(|s| s[3] > 540.0), "none round the island");
+}
+
+#[test]
+fn no_two_strokes_crowd_at_a_sharp_point_or_in_a_creek() {
+    let mut d = corners();
+    let size = grid_of(&d).size;
+    for loose in [0.0, 0.5, 1.0] {
+        loosen(&mut d, loose);
+        let all = strokes(&d);
+        let near = |x: f64, y: f64| {
+            all.iter()
+                .filter(|s| (s[2] - x).hypot(s[3] - y) < 3.0 * size)
+                .count()
+        };
+        assert!(near(300.0, 440.0) > 3, "the point at {loose}");
+        assert!(near(700.0, 160.0) > 3, "the creek's head at {loose}");
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                let gap = apart(((a[0], a[1]), (a[2], a[3])), ((b[0], b[1]), (b[2], b[3])));
+                // the ends are kept to tenths
+                assert!(gap > CLOSEST * size - 0.15, "{gap} at {loose}: {a:?} {b:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn strokes_facing_away_from_the_sun_are_longer_and_heavier() {
+    let d = corners();
+    let island: Vec<Stroke> = strokes(&d)
+        .into_iter()
+        .filter(|s| (s[2] - 950.0).hypot(s[3] - 550.0) < 150.0)
+        .collect();
+    let mean = |east: f64| {
+        let side: Vec<&Stroke> = island
+            .iter()
+            .filter(|s| east * (s[2] - s[0]) / length(s) > 0.7)
+            .collect();
+        assert!(side.len() > 2);
+        let n = side.len() as f64;
+        (
+            side.iter().map(|s| length(s)).sum::<f64>() / n,
+            side.iter().map(|s| s[4]).sum::<f64>() / n,
+        )
+    };
+    // the sun is in the west
+    let (lit, shaded) = (mean(-1.0), mean(1.0));
+    assert!(shaded.0 > lit.0 * 1.2, "{lit:?} {shaded:?}");
+    assert!(shaded.1 > lit.1 * 1.2, "{lit:?} {shaded:?}");
+}
+
+#[test]
+fn the_strokes_stay_put_when_a_distant_hex_is_painted() {
+    let mut d = corners();
+    let before = strokes(&d);
+    assert_eq!(before, strokes(&d), "the same document, the same strokes");
+    let [_, grass, ..] = four(&d);
+    let (q, r) = grid_of(&d).hex_at(80.0, 650.0);
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": [{ "q": q, "r": r, "terrainId": grass }] }),
+    );
+    let after = strokes(&d);
+    assert_ne!(before, after, "the new rock is a cliff");
+    let far = |all: &[Stroke]| -> Vec<Stroke> {
+        all.iter()
+            .copied()
+            .filter(|s| (s[2] - 80.0).hypot(s[3] - 650.0) > 150.0)
+            .collect()
+    };
+    assert_eq!(far(&before), far(&after));
+}
+
 /// The whole layer on a 16:10 map at hex size 24: reading the source, both fields, the
 /// regions, the curves and the projection's JSON.
 #[test]
@@ -661,7 +813,10 @@ fn coast_timing_layer() {
         "value.set",
         json!({ "at": "/maps/map/hexgrid", "key": "size", "value": 24.0 }),
     );
-    let brine = four(&d)[3].clone();
+    let [_, grass, _, brine] = four(&d);
+    set_coast(&mut d, "cliffs", json!(grass));
+    let ids = four(&d);
+    set_coast(&mut d, "inside", json!(ids[..2]));
     for (flat, flats) in [(false, false), (true, false), (false, true), (true, true)] {
         let list = if flats { json!([brine]) } else { json!([]) };
         set_coast(&mut d, "flats", list);
@@ -767,6 +922,10 @@ fn writes_the_hatch_fixture() {
     shapes.insert("flats".into(), now(&d));
     set_coast(&mut d, "waves", json!("ripple"));
     shapes.insert("waves".into(), now(&d));
+    // the cliff strokes by themselves: the rest of their shape is `base`
+    set_coast(&mut d, "flats", json!([]));
+    set_coast(&mut d, "cliffs", json!(grass));
+    let hachures = now(&d)["hachures"].clone();
     let out = json!({
         "paper": { "w": grid.paper.0, "h": grid.paper.1 },
         "hexSize": grid.size,
@@ -774,6 +933,7 @@ fn writes_the_hatch_fixture() {
         "cells": cells,
         "paintedCells": painted,
         "shapes": shapes,
+        "hachures": hachures,
     });
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),

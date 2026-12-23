@@ -841,8 +841,7 @@ pub fn declare(k: &mut Kinds) {
     );
 
     // Coast (epic 36): the smooth line between the land and sea painted on its source, and the
-    // fills that stop at it, with its ripples and tide lines. `coast.rs` derives it; cliffs are
-    // story 5.
+    // fills that stop at it, with its ripples, tide lines and cliffs. `coast.rs` derives it.
     k.kind(
         layer(COAST.id, COAST.base)
             .label("Coast")
@@ -854,6 +853,8 @@ pub fn declare(k: &mut Kinds) {
             .described("Flats", "The terrains uncovered at low water. The coast line is then the low-water edge.")
             .text(super::coast::SEA, "")
             .described("Sea", "The terrain that fills everything outside the land and flats. Blank: each hex keeps its own.")
+            .text(super::coast::CLIFFS, "")
+            .described("Cliffs", "The terrain that drops to the water: hachures where the coast runs past it. Blank: every shore is a beach.")
             .float(super::coast::LOOSE, 0.0..=1.0, super::field::LOOSENESS)
             .described("Looseness", "How loosely the line follows the painted hexes: 0 keeps close to their steps, 1 sweeps past them. A hex’s centre always stays on its own side.")
             .choice(super::coast::WAVES, super::coast::WAVE_STYLES, "ripple")

@@ -34,6 +34,8 @@ export interface CoastShape {
   tide?: CoastCurve[];
   /** The wet sand's dashes. */
   broken?: CoastCurve[];
+  /** The cliff strokes, five numbers each: the thick end's middle, the thin end, the width. */
+  hachures?: number[];
 }
 
 export interface CoastState {
@@ -72,6 +74,28 @@ function trace(ctx: CanvasRenderingContext2D, curves: CoastCurve[]) {
   }
 }
 
+/** The cliff's strokes, each a wedge from its top down to a point, filled as one. */
+function hachure(ctx: CanvasRenderingContext2D, strokes: number[]) {
+  ctx.beginPath();
+  for (let i = 0; i + 4 < strokes.length; i += 5) {
+    const [x, y, toX, toY, width] = strokes.slice(i, i + 5) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    const long = Math.hypot(toX - x, toY - y) || 1;
+    const dx = ((toX - x) / long) * width;
+    const dy = ((toY - y) / long) * width;
+    ctx.moveTo(x - dy / 2, y + dx / 2);
+    ctx.lineTo(toX, toY);
+    ctx.lineTo(x + dy / 2, y - dx / 2);
+    ctx.closePath();
+  }
+  ctx.fill();
+}
+
 function strokeLine(ctx: CanvasRenderingContext2D, shape: CoastShape, ink = '#000000') {
   ctx.save();
   ctx.strokeStyle = ink;
@@ -90,6 +114,11 @@ function strokeLine(ctx: CanvasRenderingContext2D, shape: CoastShape, ink = '#00
   fine(shape.tide, TIDE);
   fine(shape.broken, BROKEN);
   ctx.globalAlpha = whole;
+  // under the coast line, which covers their thin ends
+  if (shape.hachures) {
+    ctx.fillStyle = ink;
+    hachure(ctx, shape.hachures);
+  }
   ctx.lineWidth = shape.width;
   trace(ctx, shape.line);
   ctx.stroke();

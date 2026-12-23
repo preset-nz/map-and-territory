@@ -15,6 +15,7 @@ use rhizome_pom::{payload, Commands, Document, Error, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
+use super::cliffs::hachures;
 use super::commands::add_layer;
 use super::field::{joined, Classes, Field, Grid, Hand, Hexes, Path, LOOSENESS, NEIGHBOURS, STEP};
 use super::freeform::{CHUNK, CHUNKS};
@@ -38,6 +39,8 @@ pub const SEA: &str = "sea";
 pub const LOOSE: &str = "looseness";
 /// The lines out to sea: `none` or `ripple`.
 pub const WAVES: &str = "waves";
+/// The terrain drawn with hachures where the coast runs past it; blank, none. It is dry land.
+pub const CLIFFS: &str = "cliffs";
 /// `waves`' choices, the default first.
 pub const WAVE_STYLES: &[&str] = &["ripple", "none"];
 
@@ -292,6 +295,8 @@ pub(crate) struct Inputs {
     inside: BTreeSet<String>,
     flats: BTreeSet<String>,
     sea: Option<String>,
+    /// None or one id: a set, to be matched as `inside` is.
+    cliffs: BTreeSet<String>,
     painted: BTreeMap<(i64, i64), Painted>,
 }
 
@@ -310,6 +315,7 @@ impl Default for Inputs {
             inside: BTreeSet::new(),
             flats: BTreeSet::new(),
             sea: None,
+            cliffs: BTreeSet::new(),
             painted: BTreeMap::new(),
         }
     }
@@ -348,9 +354,13 @@ pub(crate) fn inputs_of(
     let mut painted = painted(source, &terrains);
     let inside = text_list(layer, INSIDE);
     let flats = text_list(layer, FLATS);
+    let cliffs: BTreeSet<String> = match layer.value(CLIFFS) {
+        Some(Value::Text(t)) if !t.is_empty() => [t].into(),
+        _ => BTreeSet::new(),
+    };
     // under a poured sea what else is painted never shows, so it doesn't count
     if sea.is_some() {
-        painted.retain(|_, p| p.listed(&inside) || p.listed(&flats));
+        painted.retain(|_, p| p.listed(&inside) || p.listed(&flats) || p.listed(&cliffs));
     }
     Inputs {
         grid: Grid {
@@ -376,6 +386,7 @@ pub(crate) fn inputs_of(
         inside,
         flats,
         sea,
+        cliffs,
         painted,
     }
 }
@@ -433,6 +444,9 @@ pub struct Coast {
     /// The wet sand's broken lines, each dash a curve of its own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub broken: Vec<Curve>,
+    /// The cliff hachures, `cliffs::STRIDE` numbers to a stroke.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hachures: Vec<f32>,
     #[serde(skip)]
     inputs: Inputs,
 }
@@ -463,7 +477,9 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
             .map(|(&h, _)| h)
             .collect()
     };
-    let core = listed(&inputs.inside);
+    let cliff = listed(&inputs.cliffs);
+    // a cliff is dry land, ticked or not
+    let core: Hexes = listed(&inputs.inside).union(&cliff).copied().collect();
     let fringe: Hexes = listed(&inputs.flats).difference(&core).copied().collect();
     let union: Hexes = core.union(&fringe).copied().collect();
     // the scratched hand's second line is a field of its own, measured beside the others
@@ -604,6 +620,11 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     }
     if !fringe.is_empty() {
         (out.tide, out.broken) = wet_sand(&high, &low, grid.size, &inputs.seed);
+    }
+    if !cliff.is_empty() {
+        // along the high-water line, which is the coast line where no flats lie at the foot
+        let cliff = Classes::of(grid, &cliff, reach);
+        out.hachures = hachures(&high, grid, &dry, &cliff, &inputs.seed);
     }
     out.fills = fills;
     out.sea = sea;
