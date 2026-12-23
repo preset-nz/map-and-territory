@@ -8,20 +8,21 @@
 //! out the hidden). [`places`] numbers them, once: the key reads it, and so does the
 //! `Derived` projection the window gets (`derived.rs`).
 //!
-//! Commands: `locations.add` puts a location on a hex; `locations.hex` grows a location into
+//! Commands: `location.set-icon` gives a place a drawing of its own (epic 39, `icon.rs`);
+//! `locations.add` puts a location on a hex; `locations.hex` grows a location into
 //! a hex or shrinks it out of one, so a place can cover an area; `locations.move` shifts all
 //! its hexes by a step, so an area keeps its shape. Renaming, editing and deleting are the
 //! generic `value.set`, `node.rename` and `edit.delete`. The location's check keeps its hexes
 //! non-empty and distinct however they are set.
 
-use rhizome_core::{Edit, Node, NodeId, Value};
+use rhizome_core::{Edit, Node, NodeId, Ref, Value};
 use rhizome_pom::{payload, Commands, Document, Error, Outcome};
 use serde::Deserialize;
 use serde_json::json;
 
 use super::commands::next_name;
 use super::kinds::LOCATION_CATEGORY_LABELS;
-use super::MapAndTerritory;
+use super::{icon, texture, MapAndTerritory};
 
 type Doc = Document<MapAndTerritory>;
 
@@ -161,6 +162,32 @@ struct MoveArgs {
     dr: i64,
 }
 
+#[derive(Deserialize)]
+struct IconArgs {
+    at: String,
+    /// The path as written; `null` clears the icon.
+    file: Option<String>,
+}
+
+/// Sets or clears a place's icon, one undo step. The file is checked first, and its path is
+/// kept as written (family requirement "No embedded assets").
+fn set_icon(d: &mut Doc, a: IconArgs) -> rhizome_pom::Result<Outcome> {
+    let (id, _) = location(d, &a.at)?;
+    let Some(file) = a.file else {
+        return Ok(Outcome::from(
+            d.edit("Clear Icon", |tx| tx.clear_ref(id, "icon"))?.1,
+        ));
+    };
+    let on_disk = texture::resolve(d.path(), &file).ok_or_else(|| {
+        Error::Payload("save the campaign first, or choose the icon by its full path".into())
+    })?;
+    icon::mask_file(&on_disk).map_err(Error::Payload)?;
+    Ok(Outcome::from(
+        d.edit("Set Icon", |tx| tx.set_ref(id, "icon", Ref::file(file)))?
+            .1,
+    ))
+}
+
 /// A location lives only under a locations layer, on at least one hex, each hex once.
 pub fn check_location(n: &Node<'_>) -> Result<(), String> {
     match n.parent() {
@@ -251,6 +278,14 @@ fn add(
 }
 
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
+    c.add(
+        "location.set-icon",
+        |_| "Set Icon".into(),
+        |d: &Doc, p: &serde_json::Value| {
+            payload::<IconArgs>(p).is_ok_and(|a| location(d, &a.at).is_ok())
+        },
+        |d: &mut Doc, p: &serde_json::Value| set_icon(d, payload(p)?),
+    );
     c.add(
         "locations.add",
         |_| "Add Location".into(),

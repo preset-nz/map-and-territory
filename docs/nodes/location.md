@@ -19,6 +19,8 @@ One named place on the map: a hex, its name and what is there.
 | Size | 0.5 to 3 | 1 | Its marker and name against the layer's size: 2 for a city among villages. |
 | Hexes | structured | empty | Where it is: one hex for a place, several for an area. |
 | Hidden | on or off | off | A secret for the map's owner: dashed and faint in the window, left out of an export. |
+
+References: `icon`.
 <!-- generated:end -->
 
 ## Using it

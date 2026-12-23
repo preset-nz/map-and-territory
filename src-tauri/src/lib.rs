@@ -21,6 +21,15 @@ fn texture_bytes(
     document.texture_bytes(&file).map(tauri::ipc::Response::new)
 }
 
+/// A location's icon as its mask, a PNG's raw bytes.
+#[tauri::command]
+fn icon_bytes(
+    document: tauri::State<'_, document::DocumentHost>,
+    file: String,
+) -> Result<tauri::ipc::Response, String> {
+    document.icon_bytes(&file).map(tauri::ipc::Response::new)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -66,6 +75,7 @@ pub fn run() {
             rhizome_pom_tauri::commands::pom_cancel,
             rhizome_pom_tauri::commands::pom_connect,
             texture_bytes,
+            icon_bytes,
             export::export_choose_file,
             export::export_write_file,
             export::export_write_pdf,

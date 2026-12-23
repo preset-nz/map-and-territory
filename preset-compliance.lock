@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "60ec2b8ddd8bb33caa6b7b10ae2e3beb2dfd535c5b4b58edbb7e533d42541f36"
+sha256 = "49e4d42c237fd80627c38d693faf7cc1fcab764d6ad67e885b39b1262aeded56"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -18,12 +18,12 @@ sha256 = "f6a26bbc0d2e4cfe944b8a2e19d713529c181d35396bbe9005b9e6d39a470534"
 
 [[inputs]]
 path = "crates/map-and-territory-model/Cargo.toml"
-sha256 = "667237e510d98adcd84dcbd75d43a46512ec0c8c3616cb163acc2f8ddc19040d"
+sha256 = "174aaab56c95fd21bae57ee44a3900ac5d47ff28b06809fafe20f3eba3225be9"
 
 [[inputs]]
 path = "docs/gen/Cargo.lock"
 ecosystem = "cargo"
-sha256 = "1192c26c61c5fb0d150a54582ea23c826620a6a0c2df25037b96c1a5b9fdf61d"
+sha256 = "f47b4669d30797ee12a73ace00c8163968d65776a783b300fc6a77e1fb50ad70"
 
 [[inputs]]
 path = "docs/gen/Cargo.toml"
@@ -88,6 +88,22 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "arrayref"
+version = "0.3.9"
+source = "registry"
+declared = "BSD-2-Clause"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "arrayvec"
+version = "0.7.9"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "async-channel"
 version = "2.5.0"
 source = "registry"
@@ -122,6 +138,14 @@ scope = "shipped"
 ecosystem = "cargo"
 name = "autocfg"
 version = "1.5.1"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
+scope = "build"
+
+[[packages]]
+ecosystem = "cargo"
+name = "autocfg"
+version = "1.5.2"
 source = "registry"
 declared = "Apache-2.0 OR MIT"
 scope = "build"
@@ -496,6 +520,14 @@ scope = "build"
 
 [[packages]]
 ecosystem = "cargo"
+name = "data-url"
+version = "0.3.2"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "dbus"
 version = "0.9.12"
 source = "registry"
@@ -664,6 +696,14 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "euclid"
+version = "0.22.14"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "event-listener"
 version = "5.4.2"
 source = "registry"
@@ -696,10 +736,50 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "fearless_simd"
+version = "1.4.0"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "field-offset"
 version = "0.3.6"
 source = "registry"
 declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "filtra"
+version = "0.1.1"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "filtra_core"
+version = "0.1.1"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "filtra_kernels"
+version = "0.1.1"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "filtra_types"
+version = "0.1.1"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
 scope = "shipped"
 
 [[packages]]
@@ -716,6 +796,14 @@ name = "flate2"
 version = "1.1.11"
 source = "registry"
 declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "float-cmp"
+version = "0.9.0"
+source = "registry"
+declared = "MIT"
 scope = "shipped"
 
 [[packages]]
@@ -1184,6 +1272,14 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "imagesize"
+version = "0.15.0"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "indexmap"
 version = "1.9.3"
 source = "registry"
@@ -1396,6 +1492,14 @@ name = "keyboard-types"
 version = "0.8.3"
 source = "registry"
 declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "kurbo"
+version = "0.13.2"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
 scope = "shipped"
 
 [[packages]]
@@ -1872,6 +1976,14 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "pico-args"
+version = "0.5.0"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "pin-project-lite"
 version = "0.2.17"
 source = "registry"
@@ -1906,6 +2018,14 @@ scope = "shipped"
 ecosystem = "cargo"
 name = "png"
 version = "0.18.1"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "polycool"
+version = "0.4.0"
 source = "registry"
 declared = "MIT OR Apache-2.0"
 scope = "shipped"
@@ -2144,8 +2264,24 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "resvg"
+version = "0.51.0"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "rfd"
 version = "0.18.0"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "rgb"
+version = "0.8.53"
 source = "registry"
 declared = "MIT"
 scope = "shipped"
@@ -2172,6 +2308,14 @@ name = "rhizome-pom-tauri"
 version = "0.1.8"
 source = "registry"
 declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "roxmltree"
+version = "0.21.3"
+source = "registry"
+declared = "MIT OR Apache-2.0"
 scope = "shipped"
 
 [[packages]]
@@ -2400,8 +2544,24 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "simplecss"
+version = "0.2.2"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "siphasher"
 version = "1.0.4"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "siphasher"
+version = "1.0.5"
 source = "registry"
 declared = "MIT OR Apache-2.0"
 scope = "shipped"
@@ -2418,6 +2578,14 @@ scope = "shipped"
 ecosystem = "cargo"
 name = "smallvec"
 version = "1.16.6"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "smallvec"
+version = "1.16.7"
 source = "registry"
 declared = "MIT OR Apache-2.0"
 scope = "shipped"
@@ -2472,6 +2640,14 @@ scope = "build"
 
 [[packages]]
 ecosystem = "cargo"
+name = "strict-num"
+version = "0.1.1"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "string_cache"
 version = "0.11.0"
 source = "registry"
@@ -2493,6 +2669,14 @@ version = "0.11.1"
 source = "registry"
 declared = "MIT"
 scope = "build"
+
+[[packages]]
+ecosystem = "cargo"
+name = "svgtypes"
+version = "0.16.2"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
+scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
@@ -2744,6 +2928,22 @@ scope = "build"
 
 [[packages]]
 ecosystem = "cargo"
+name = "tiny-skia"
+version = "0.12.0"
+source = "registry"
+declared = "BSD-3-Clause"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "tiny-skia-path"
+version = "0.12.0"
+source = "registry"
+declared = "BSD-3-Clause"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "tinystr"
 version = "0.8.5"
 source = "registry"
@@ -2932,6 +3132,14 @@ name = "urlpattern"
 version = "0.6.0"
 source = "registry"
 declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "usvg"
+version = "0.51.0"
+source = "registry"
+declared = "Apache-2.0 OR MIT"
 scope = "shipped"
 
 [[packages]]
@@ -3541,6 +3749,14 @@ version = "0.11.7"
 source = "registry"
 declared = "Unicode-3.0"
 scope = "build"
+
+[[packages]]
+ecosystem = "cargo"
+name = "zlib-rs"
+version = "0.6.10"
+source = "registry"
+declared = "Zlib"
+scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"

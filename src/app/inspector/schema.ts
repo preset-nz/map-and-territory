@@ -281,7 +281,7 @@ export function schemaFor(
     : [];
   const fileFields = refs.flatMap((key) => {
     const ref = FILE_REFS[`${type}.${key}`];
-    if (!ref) return [];
+    if (!ref || ref.waits) return [];
     const field: FieldDef = {
       kind: 'file',
       id: key,
