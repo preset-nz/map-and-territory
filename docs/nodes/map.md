@@ -20,8 +20,9 @@ One hexmap in the campaign: a paper, a hex grid and the layers between them.
 | Visible | on or off | on | Whether the map is shown. |
 | Face | Condensed (`condensed`), Serif (`serif`), Blackletter (`blackletter`), Marker (`marker`) | Condensed (`condensed`) | The lettering of every title left on Map: a condensed sans in capitals, an old atlas serif, blackletter, or a marker in capitals. |
 | Hand | Clean (`clean`), Drawn (`drawn`), Scratched (`scratched`) | Clean (`clean`) | How every title left on Map is drawn: ruled, pen-drawn, or scratched in and gone over twice. |
+| Hidden layers | structured | empty | In a view of another map, the layers of that map the view doesn't draw. |
 
-References: `palette`.
+References: `palette`, `base`.
 <!-- generated:end -->
 
 ## Using it
@@ -35,6 +36,16 @@ Layout puts the map on its page and the key where you choose: below the map, bel
 Three layouts put a map beside its text: on the outer side of the page, on the inner side, or in a band across the top, with the key in the rest in as many columns as fit. In a PDF the first page is a right-hand one and they alternate from there, so a map on an even page has its outer side on the left; a map exported on its own is on page 1. They are made for the Long shape: a map in portrait for a side, in landscape for a band. Such a map runs off the edges of the page, and so does a Page map alone on a page turned the same way; keep what matters 3 mm in from the edge, which is what gets trimmed on A5. Any other shape, and a Long map turned the wrong way, stays inside the margins. A printed page takes the paper's colour, and its key is set in the grid's ink, or in black or white where that ink would be hard to read.
 
 Face and Hand are the map's sheet style: every title and compass on the map left on Map letters itself in the map's face and is drawn in its hand, so one change restyles the whole sheet. A locations layer follows the map's Face but has no Hand.
+
+### Views
+
+A view is a map that draws another map's layers and adds its own. It is for one place in two states: low tide and high tide, day and night, before and after the fire. Select the map and choose Map ▸ New View of Map.
+
+Shared with the base map, and changed only there: the paper, the hex grid, and every layer and place the base holds. Paint on the base and the view follows. A place keeps one number in every view.
+
+The view's own: its name, the layers and places you add to it, its titles and compass, its Setting and its layout. Until you give it a Setting it follows the base's.
+
+The Scene panel lists a view's whole stack. A base layer's row is greyed, with a link icon: its eye leaves it out of this view and nowhere else, and a double click opens it on the base map. Your own layers move up and down between the base's with the Layer menu. A map with views can't be deleted until they are.
 
 ## Recipes
 

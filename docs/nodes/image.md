@@ -24,7 +24,7 @@ A picture from a file laid over the map, for stains, paper grain or a scanned dr
 | Offset Y | -1000 to 1000 | 0 | Slides the picture up or down. |
 | Rotation | -180° to 180° | 0° | Turns the picture about the middle of the paper. |
 
-References: `file`.
+References: `above`, `file`.
 <!-- generated:end -->
 
 ## Using it

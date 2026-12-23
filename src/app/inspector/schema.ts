@@ -120,6 +120,8 @@ export function settingOptions(
   follows: boolean,
   campaignSetting: string | null,
   own: readonly OwnSetting[] = [],
+  /** The base map a view takes `campaignSetting` from, when it isn't the campaign. */
+  base?: string,
 ): { value: string; label: string }[] {
   const all = [
     // one saved before the lock can be edited and still carry a built-in's name
@@ -130,7 +132,8 @@ export function settingOptions(
     ...names.map((n) => ({ value: n, label: n })),
   ];
   if (!follows) return all;
-  const label = campaignSetting ? `Campaign's (${campaignSetting})` : "Campaign's";
+  const whose = base ? `${base}'s` : "Campaign's";
+  const label = campaignSetting ? `${whose} (${campaignSetting})` : whose;
   return [{ value: FOLLOW, label }, ...all];
 }
 
@@ -347,6 +350,7 @@ export function schemaFor(
   campaignSetting: (ctx: unknown) => string | null = () => null,
   layerChoices: (ctx: unknown, key: string) => { value: string; label: string }[] = () => [],
   ownSettings: (ctx: unknown) => readonly OwnSetting[] = () => [],
+  followedBase: (ctx: unknown) => string | undefined = () => undefined,
 ): PropertySchema {
   const rows: FieldDef[] = [];
   // the coast's own fields, built from the map's terrains (`coastFields`)
@@ -377,7 +381,13 @@ export function schemaFor(
           label: 'Setting',
           help: ref.help,
           optionsProvider: (ctx) =>
-            settingOptions(settings, ref.follows, campaignSetting(ctx), ownSettings(ctx)),
+            settingOptions(
+              settings,
+              ref.follows,
+              campaignSetting(ctx),
+              ownSettings(ctx),
+              followedBase(ctx),
+            ),
         };
         return [{ field, after: ref.after }];
       })

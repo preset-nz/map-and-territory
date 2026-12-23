@@ -18,7 +18,7 @@ import {
   settingFacts,
   type TerrainSwatch,
 } from '../scene/frame';
-import { type Selected, selection, useActiveMapId } from '../selection';
+import { ownLayer, type Selected, selection, useActiveMapId } from '../selection';
 import { brush, brushIn } from '../tools/brush';
 import { MakeItOurs, SettingEditor } from './setting-editor';
 
@@ -36,8 +36,8 @@ export function noiseTarget(
   rows: RowSource,
   swatches: TerrainSwatch[],
 ): { path: string; id: string | null } | null {
-  if (selected.kind !== 'layer') return null;
-  const row = rows.node(selected.id);
+  const layer = ownLayer(selected, rows);
+  const row = layer ? rows.node(layer) : undefined;
   if (row?.type !== 'hex-noise' || !row.path) return null;
   const own = swatches.find((s) => s.id === row.values?.terrain);
   return { path: row.path, id: (own ?? swatches[0])?.id ?? null };

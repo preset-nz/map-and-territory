@@ -9,7 +9,7 @@ import type { OnPointer } from '../canvas-host';
 import { useChannel } from '../document';
 import { type DocRows, outlineLayer } from '../mirror';
 import { gridOf, hitTest, type PointerHit } from '../scene/pointer';
-import { activeMapId, selection } from '../selection';
+import { activeMapId, isForeign, ownLayer, selection } from '../selection';
 import { brush, brushIn } from './brush';
 import { click, cornerAt, openPath, outlineDraft, type StoredPath } from './outline';
 import { createStroke, type Stroke, type StrokeCommand } from './stroke';
@@ -19,9 +19,8 @@ import { tools } from './tools';
 function brushTarget(
   mirror: Pick<DocRows, 'node'>,
 ): { at: string; kind: 'freeform' | 'hatch' } | null {
-  const s = selection.get();
-  if (s.kind !== 'layer') return null;
-  const row = mirror.node(s.id);
+  const id = ownLayer(selection.get(), mirror as DocRows);
+  const row = id ? mirror.node(id) : undefined;
   return row && (row.type === 'freeform' || row.type === 'hatch')
     ? { at: row.path, kind: row.type }
     : null;
@@ -104,7 +103,7 @@ export function locationsTarget(
   selected: ReturnType<typeof selection.get>,
   mapId: string | null,
 ): string | null {
-  if (selected.kind === 'layer') {
+  if (selected.kind === 'layer' && !isForeign(rows as DocRows, selected.id, mapId)) {
     const row = rows.node(selected.id);
     if (row?.type === 'locations') return row.path;
     const parent = row?.parent ? rows.node(row.parent) : undefined;
@@ -162,8 +161,8 @@ export function reshapeTarget(
   rows: Pick<DocRows, 'node'>,
   selected: ReturnType<typeof selection.get>,
 ): string | null {
-  if (selected.kind !== 'layer') return null;
-  const row = rows.node(selected.id);
+  const id = ownLayer(selected, rows as DocRows);
+  const row = id ? rows.node(id) : undefined;
   return row?.type === 'location' ? row.path : null;
 }
 
@@ -261,6 +260,12 @@ export function useToolPointer(): OnPointer {
       const placed = locationAt(frame, hit.hex, hit.point);
       const row = placed ? mirror.node(placed) : undefined;
       if (placed && row?.path) {
+        const mapId = activeMapId(selection.get(), mirror);
+        if (isForeign(mirror, placed, mapId)) {
+          // a base's place, seen from a view: it can be picked, not changed
+          selection.selectLayer(placed, mapId ?? undefined);
+          return;
+        }
         if (tool === 'location-delete') {
           channel.run('edit.delete', { at: row.path }).catch(fail);
           if (selection.get().kind === 'layer' && (selection.get() as { id: string }).id === placed)
@@ -306,8 +311,8 @@ export function useToolPointer(): OnPointer {
         return;
       }
       if (tool === 'outline') {
-        const s = selection.get();
-        const target = s.kind === 'layer' ? outlineLayer(mirror, s.id) : null;
+        const id = ownLayer(selection.get(), mirror);
+        const target = id ? outlineLayer(mirror, id) : null;
         if (!target || (kind !== 'down' && kind !== 'move')) return;
         if (kind === 'down' && e.button !== 0) return;
         outlineEvent(kind, hit, frame, target, (paths) =>

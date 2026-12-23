@@ -23,6 +23,7 @@ use serde_json::json;
 
 use super::commands::next_name;
 use super::kinds::LOCATION_CATEGORY_LABELS;
+use super::views;
 use super::{coords, icon, texture, MapAndTerritory};
 
 type Doc = Document<MapAndTerritory>;
@@ -84,32 +85,44 @@ pub struct Placed<'a> {
     pub number: Option<u32>,
 }
 
-/// A map's places in key order. Numbers run from the top of the stack down, across the
-/// numbered locations layers, each layer's places in its `locations` order; places in a layer
-/// that isn't numbered follow, unnumbered. The one place this rule is written.
+/// The places a map draws, in key order: numbered ones by number, then those of layers that
+/// aren't numbered, top of the stack first. A place has one number on every map that draws it:
+/// numbers run down the numbered layers of the plain map, each layer's places in its
+/// `locations` order, and each view's own layers carry on from its base, so a layer a view
+/// hides leaves a gap. The one place this rule is written.
 pub fn places<'a>(map: &Node<'a>) -> Vec<Placed<'a>> {
-    let layers: Vec<Node<'a>> = map
-        .order("layers")
-        .into_iter()
-        .rev()
-        .filter(|n| n.type_name() == "locations")
-        .collect();
+    let locations = |map: &Node<'a>| {
+        views::stack(map)
+            .into_iter()
+            .rev()
+            .filter(|n| n.type_name() == "locations")
+    };
     let numbered = |l: &Node<'_>| !matches!(l.value("numbered"), Some(Value::Bool(false)));
+    let drawn: Vec<Node<'a>> = locations(map).collect();
     let mut next = 1;
     let mut out = Vec::new();
-    for pass in [true, false] {
-        for layer in layers.iter().filter(|l| numbered(l) == pass) {
+    for owner in views::chain(map).into_iter().rev() {
+        let own = locations(&owner).filter(|l| l.parent().is_some_and(|p| p.id() == owner.id()));
+        for layer in own.filter(numbered) {
+            let shown = drawn.iter().any(|d| d.id() == layer.id());
             for place in layer.order(LOCATIONS) {
-                out.push(Placed {
-                    layer: *layer,
-                    place,
-                    number: pass.then(|| {
-                        next += 1;
-                        next - 1
-                    }),
-                });
+                if shown {
+                    out.push(Placed {
+                        layer,
+                        place,
+                        number: Some(next),
+                    });
+                }
+                next += 1;
             }
         }
+    }
+    for layer in drawn.iter().filter(|l| !numbered(l)) {
+        out.extend(layer.order(LOCATIONS).into_iter().map(|place| Placed {
+            layer: *layer,
+            place,
+            number: None,
+        }));
     }
     out
 }

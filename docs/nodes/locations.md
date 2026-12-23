@@ -24,6 +24,8 @@ Named places on the map, numbered for the key: keeps, wells, fords, lairs.
 | Size | 0.5 to 4 | 1 | How big the markers and names are; 1 fits a hex. |
 | Numbered | on or off | on | Count this layer's locations in the map's numbering. Off, they keep their names but take no number. |
 | Face | Map (`map`), Condensed (`condensed`), Serif (`serif`), Blackletter (`blackletter`), Marker (`marker`) | Map (`map`) | The lettering of the names and numbers. Map follows the map's face. |
+
+References: `above`.
 <!-- generated:end -->
 
 ## Using it

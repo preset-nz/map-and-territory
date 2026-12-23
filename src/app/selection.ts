@@ -11,7 +11,8 @@ export type Selected =
   | { kind: 'none' }
   | { kind: 'campaign' }
   | { kind: 'map'; id: string }
-  | { kind: 'layer'; id: string }
+  /** `view`: the view a base map's layer was picked in, which stays the open map. */
+  | { kind: 'layer'; id: string; view?: string }
   /** A booklet's page (epic 32); its map is the one drawn. */
   | { kind: 'page'; id: string };
 
@@ -25,32 +26,56 @@ export const selection = {
   clear: store.clear,
   selectCampaign: () => store.select({ kind: 'campaign' }),
   selectMap: (id: string) => store.select({ kind: 'map', id }),
-  selectLayer: (id: string) => store.select({ kind: 'layer', id }),
+  selectLayer: (id: string, view?: string) =>
+    store.select(view ? { kind: 'layer', id, view } : { kind: 'layer', id }),
   selectPage: (id: string) => store.select({ kind: 'page', id }),
 };
 
 /** A row with its parent's id, where the source knows it (a pom `Row` does). */
 type Linked = FrameRow & Pick<DocRow, 'parent'>;
 
+/** The map a node is in: a layer's parent, or a place's layer's parent. */
+export function owningMapId(rows: RowSource, id: string): string | null {
+  const linked = (at: string): Linked | undefined => rows.node(at);
+  let node = linked(id);
+  for (let up = 0; node && up < 3; up++) {
+    const parent = node.parent ? linked(node.parent) : undefined;
+    if (parent?.type === 'map') return node.parent ?? null;
+    node = parent;
+  }
+  return null;
+}
+
 /**
- * The map that is drawn: the selected map, or the selected layer's map; otherwise the first map
- * in `maps` order. A selection whose node has gone falls through to the first map.
+ * Whether the node is another map's, seen from the open map: a base map's layer or place in a
+ * view, which nothing done on the view may edit.
+ */
+export function isForeign(rows: RowSource, id: string, mapId: string | null): boolean {
+  const owner = owningMapId(rows, id);
+  return owner !== null && mapId !== null && owner !== mapId;
+}
+
+/** The selected layer or place, when it is the open map's own: what tools and commands act on. */
+export function ownLayer(selected: Selected, rows: RowSource): string | null {
+  if (selected.kind !== 'layer') return null;
+  return isForeign(rows, selected.id, activeMapId(selected, rows)) ? null : selected.id;
+}
+
+/**
+ * The map that is drawn: the selected map, or the selected layer's map (the view it was picked
+ * in); otherwise the first map in `maps` order. A selection whose node has gone falls through to
+ * the first map.
  */
 export function activeMapId(selected: Selected, rows: RowSource): string | null {
-  const linked = (id: string): Linked | undefined => rows.node(id);
   if (selected.kind === 'map' && rows.node(selected.id)) return selected.id;
   if (selected.kind === 'page') {
     const map = rows.node(selected.id)?.refs?.map?.node;
     if (map && rows.node(map)) return map;
   }
   if (selected.kind === 'layer') {
-    // a layer's parent is its map; a location's is its layer, whose parent is the map
-    let node = linked(selected.id);
-    for (let up = 0; node && up < 3; up++) {
-      const parent = node.parent ? linked(node.parent) : undefined;
-      if (parent?.type === 'map') return node.parent ?? null;
-      node = parent;
-    }
+    if (selected.view && rows.node(selected.view)) return selected.view;
+    const map = owningMapId(rows, selected.id);
+    if (map) return map;
   }
   return rows.nodeAt(MAPS_PATH)?.orders?.maps?.[0] ?? null;
 }

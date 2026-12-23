@@ -15,6 +15,7 @@ use rhizome_core::{Node, Value};
 use serde::Serialize;
 
 use super::print;
+use super::views;
 
 /// The tiling reaches this many hexes past the paper's edge (`hexTiles` default).
 const PADDING: i32 = 2;
@@ -54,10 +55,7 @@ pub struct Grid {
 impl Grid {
     /// A map's paper and hex grid.
     pub fn of(map: &Node<'_>) -> Self {
-        let grid = map
-            .order("layers")
-            .into_iter()
-            .find(|n| n.type_name() == "hexgrid");
+        let grid = views::anchor(map, "hexgrid");
         let value = |key: &str| grid.as_ref().and_then(|g| g.value(key));
         let is =
             |key: &str, choice: &str| matches!(value(key), Some(Value::Choice(c)) if c == choice);
@@ -161,9 +159,7 @@ fn offset(q: i32, r: i32, flat: bool) -> (i32, i32) {
 
 /// Whether the map prints its hexes' names (the grid's Coordinates).
 pub(crate) fn printed(map: &Node<'_>) -> bool {
-    map.order("layers")
-        .into_iter()
-        .find(|n| n.type_name() == "hexgrid")
+    views::anchor(map, "hexgrid")
         .is_some_and(|g| matches!(g.value("coordinates"), Some(Value::Choice(c)) if c == "cells"))
 }
 

@@ -27,6 +27,7 @@ mod setting;
 mod settings_2025;
 mod terrain;
 pub mod texture;
+pub mod views;
 mod voxels;
 
 pub use derived::Derived;
@@ -73,6 +74,8 @@ mod terrain_tests;
 mod tests;
 #[cfg(test)]
 mod texture_tests;
+#[cfg(test)]
+mod views_tests;
 
 use rhizome_core::{Changeset, Edit, Tree, Value};
 use rhizome_pom::{Commands, Kinds, ObjectModel};

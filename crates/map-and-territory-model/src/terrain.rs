@@ -9,6 +9,7 @@ use rhizome_core::{Node, Tree, Value};
 use super::freeform::CHUNKS;
 use super::kinds::BASE_TYPES;
 use super::palette::{palette_of, terrains_of};
+use super::views;
 
 /// A setting's terrains as `(id, base type)`, in its order. With no setting at all they are the
 /// five base types.
@@ -92,7 +93,7 @@ pub(crate) fn stands(tree: &Tree) -> BTreeMap<String, BTreeMap<String, String>> 
         };
         // a hex that names nothing
         add("", "");
-        for layer in map.order("layers") {
+        for layer in views::stack(&map) {
             // a Hex Noise layer paints one terrain
             if let Some(Value::Text(id) | Value::Choice(id)) = layer.value("terrain") {
                 add(&id, "");

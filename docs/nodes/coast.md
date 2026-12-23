@@ -25,7 +25,7 @@ A smooth coast line over a freeform layer, with land and sea filled right up to 
 | Looseness | 0 to 1 | 0.5 | How loosely the line follows the painted hexes: 0 keeps close to their steps, 1 sweeps past them. A hex’s centre always stays on its own side. |
 | Waves | Ripples (`ripple`), None (`none`) | Ripples (`ripple`) | The lines out to sea, following the coast and fading as they go. |
 
-References: `source`.
+References: `above`, `source`.
 <!-- generated:end -->
 
 ## Using it

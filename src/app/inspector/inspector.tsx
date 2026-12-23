@@ -10,13 +10,15 @@ import {
   type Scope,
 } from '@preset.nz/facets';
 import { type Channel, type Mirror, useMirror, useNode } from '@preset.nz/pom';
+import { Button } from '@preset.nz/ux-kit';
 import { useEffect, useMemo, useState } from 'react';
 import { EDGE_KINDS } from '@/layers/adapters/coast';
 import { useChannel } from '../document';
 import { setDocumentFolder } from '../files';
 import { type OwnSetting, useOwnSettings } from '../mirror';
-import { CAMPAIGN_PATH, mapTerrains } from '../scene/frame';
-import { selection } from '../selection';
+import { CAMPAIGN_PATH, mapTerrains, settingFollowers } from '../scene/frame';
+import { displayName, type TreeRow } from '../scene/tree';
+import { isForeign, owningMapId, selection, useActiveMapId } from '../selection';
 import {
   coastFields,
   coastWrite,
@@ -94,12 +96,19 @@ function useSettingNames(channel: Channel): string[] {
   return names;
 }
 
-/** The name of the setting the campaign uses, through the mirror. */
-function campaignSettingName(ctx: unknown): string | null {
-  const mirror = (ctx as Ctx | undefined)?.mirror;
-  const id = mirror?.nodeAt(CAMPAIGN_PATH)?.refs?.palette?.node;
-  const name = id ? mirror?.node(id)?.values?.name : undefined;
-  return typeof name === 'string' ? name : null;
+/** What the shown map follows when it sets no setting of its own: a base's, or the campaign's. */
+function followed(ctx: unknown): { name: string | null; base?: string } {
+  const c = ctx as Ctx | undefined;
+  if (!c) return { name: null };
+  const map = c.target ? c.mirror.node(c.target) : undefined;
+  const above = settingFollowers(c.mirror, map).filter((r) => r !== map);
+  const follower = above.find((r) => r.refs?.palette?.node);
+  const id = follower?.refs?.palette?.node;
+  const name = id ? c.mirror.node(id)?.values?.name : undefined;
+  return {
+    name: typeof name === 'string' ? name : null,
+    base: follower?.type === 'map' ? displayName(follower as TreeRow, c.mirror.schema) : undefined,
+  };
 }
 
 const tokens = new Map<string, Promise<number>>();
@@ -118,12 +127,13 @@ export function scopeOf(
     refs,
     type,
     settings,
-    campaignSettingName,
+    (ctx) => followed(ctx).name,
     (ctx, key) => {
       const c = ctx as Ctx | undefined;
       return c ? layerOptions(c.mirror, c.target ?? undefined, type, key) : [];
     },
     (ctx) => (ctx as Ctx | undefined)?.own ?? [],
+    (ctx) => followed(ctx).base,
   );
   if (EDGE_KINDS.has(type)) schema.groups[0]!.rows.push(...coastFields(terrains, type));
   return {
@@ -216,6 +226,7 @@ export function Inspector() {
   const channel = useChannel();
   const id = useSelectedId();
   const row = useNode(id);
+  const mapId = useActiveMapId();
   // File fields resolve a relative path against the campaign file's folder. Set during render so
   // it is current before the fields below read it; a new folder gives a new ctx, so they re-check.
   const documentPath = useDocument()?.path ?? null;
@@ -244,6 +255,9 @@ export function Inspector() {
     return type;
   }, [mirror, type, mirror.schema, settings, terrainKey]);
 
+  if (id && row && isForeign(mirror, id, mapId)) {
+    return <InBase id={id} mapId={owningMapId(mirror, id)} />;
+  }
   if (!id || !row || !registered) {
     return <p className="p-3 text-sm text-muted-foreground">Nothing selected.</p>;
   }
@@ -254,5 +268,20 @@ export function Inspector() {
       ctx={ctx}
       emptyState={<p className="p-3 text-sm text-muted-foreground">Nothing to edit.</p>}
     />
+  );
+}
+
+/** A base map's layer picked in a view: not edited from here, with the way to where it is. */
+function InBase({ id, mapId }: { id: string; mapId: string | null }) {
+  const mirror = useMirror();
+  const map = mapId ? mirror.node(mapId) : undefined;
+  const base = map ? displayName(map as TreeRow, mirror.schema) : 'the base map';
+  return (
+    <div className="flex flex-col items-start gap-2 p-3 text-sm text-muted-foreground">
+      <p>This belongs to {base}. Edit it there.</p>
+      <Button size="sm" variant="outline" onClick={() => selection.selectLayer(id)}>
+        Open {base}
+      </Button>
+    </div>
   );
 }

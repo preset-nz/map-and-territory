@@ -1,0 +1,22 @@
+# Window tests for views of a map (epic 37 story 2): the menu side. What the view draws is
+# covered by Vitest and the model's tests.
+
+# No save step: an untitled document asks for a name, and app-smoke can't reach the panel.
+# `a_view_is_saved_and_reopened` (views_tests.rs) covers the file.
+
+name = "Views of a map"
+
+[[test]]
+name = "a view is made from a map, takes a layer of its own"
+covers = "epic 37 story 2"
+steps = [
+  { expect = "Map > New View of Map", enabled = false },
+  { menu = "Map > New Map" },
+  { expect = "Map > New View of Map", enabled = true },
+  { menu = "Map > New View of Map" },
+  { expect = "Edit > #1", title = "Undo New View of Map" },
+  # the view is the open map, and takes another view
+  { expect = "Map > New View of Map", enabled = true },
+  { menu = "Layer > Add Freeform Layer" },
+  { expect = "Edit > #1", title = "Undo Add Freeform Layer" },
+]

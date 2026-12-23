@@ -23,6 +23,8 @@ Lines drawn along hex edges, for coasts, borders and roads.
 | Stroke width | 1 px to 12 px | 4 px | How thick the lines are. |
 | Stroke pattern | Solid (`solid`), Dashed (`dashed`), Dotted (`dotted`) | Solid (`solid`) | Whether the lines are unbroken, dashed or dotted. |
 | Roughness | 0 to 1 | 0 | How far the corners wander off the grid, for a hand-drawn line; 0 is exact. |
+
+References: `above`.
 <!-- generated:end -->
 
 ## Using it

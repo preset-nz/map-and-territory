@@ -3,7 +3,7 @@
 // and order lists by identity, and the mirror makes new ones for any edit to their node.
 import { type Mirror, useMirror } from '@preset.nz/pom';
 import { useRef, useSyncExternalStore } from 'react';
-import { type RowSource, settingFacts } from './scene/frame';
+import { mapListed, mapStack, type RowSource, settingFacts } from './scene/frame';
 import {
   type HatchingMode,
   type HatchingRow,
@@ -59,7 +59,7 @@ export function useDocumentVersion(): number {
 
 /** The values and references a row of the scene panel shows or acts on. */
 const SHOWN_VALUES = ['name', 'visible', 'booklet'];
-const SHOWN_REFS = ['source', 'map'];
+const SHOWN_REFS = ['source', 'map', 'base'];
 
 const pick = <T>(from: Record<string, T> | undefined, keys: string[]): Record<string, T> =>
   Object.fromEntries(Object.entries(from ?? {}).filter(([k]) => keys.includes(k)));
@@ -86,6 +86,22 @@ const NONE: readonly string[] = Object.freeze([]);
 /** The ids in the node's named order: the same array until the ids change. */
 export function useOrder(id: string | null | undefined, order: string): readonly string[] {
   return useSelected((m) => (id ? m.node(id)?.orders?.[order] : undefined) ?? NONE);
+}
+
+/**
+ * A map's layers as the panel lists them, top first: each its own or a base's, and a base's
+ * perhaps hidden by this view.
+ */
+export function useMapLayers(id: string): { id: string; base: boolean; hidden: boolean }[] {
+  return useSelected((m) => {
+    const map = m.node(id);
+    if (!map) return [];
+    const own = new Set(map.orders?.layers ?? []);
+    const drawn = new Set(mapStack(m, map));
+    return [...mapListed(m, map)]
+      .reverse()
+      .map((layer) => ({ id: layer, base: !own.has(layer), hidden: !drawn.has(layer) }));
+  });
 }
 
 /** `useOrder` for the node at a path. */

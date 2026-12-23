@@ -150,16 +150,9 @@ fn ours(d: &Doc, a: &MakeOursArgs) -> Result<(String, PaletteState, String), Str
         .at(a.at.as_str())
         .filter(|n| matches!(n.type_name(), "campaign" | "map"))
         .ok_or("only a campaign or a map follows a setting")?;
-    let (follower, theme) = match at.resolve(REF) {
-        Some(theme) => (a.at.clone(), theme),
-        None => {
-            let theme = tree.at(super::CAMPAIGN).and_then(|c| c.resolve(REF));
-            (
-                super::CAMPAIGN.to_string(),
-                theme.ok_or("there is no setting to copy")?,
-            )
-        }
-    };
+    let (follower, theme) =
+        super::palette::follower_of(tree, &at).ok_or("there is no setting to copy")?;
+    let follower = follower.path().to_string();
     if built_in(&theme).is_none() {
         return Err("this setting is already yours".into());
     }

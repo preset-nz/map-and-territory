@@ -195,6 +195,7 @@
       "label": "Coast",
       "name": "coast",
       "refs": [
+        "above",
         "source"
       ],
       "summary": "A smooth coast line over a freeform layer, with land and sea filled right up to it.",
@@ -566,6 +567,7 @@
       "label": "Freeform",
       "name": "freeform",
       "refs": [
+        "above",
         "texture"
       ],
       "summary": "Hexes you paint by hand, each filled with a terrain from the setting.",
@@ -732,6 +734,7 @@
       "label": "Hatch",
       "name": "hatch",
       "refs": [
+        "above",
         "source"
       ],
       "summary": "Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or crosses by terrain.",
@@ -863,6 +866,9 @@
       "group": "layer",
       "label": "Hex Noise",
       "name": "hex-noise",
+      "refs": [
+        "above"
+      ],
       "summary": "Fills hexes from smooth noise, as greys to shape a landmass or as terrain colour.",
       "values": [
         {
@@ -1366,6 +1372,7 @@
       "label": "Image",
       "name": "image",
       "refs": [
+        "above",
         "file"
       ],
       "summary": "A picture from a file laid over the map, for stains, paper grain or a scanned drawing.",
@@ -1591,6 +1598,9 @@
       "group": "layer",
       "label": "Locations",
       "name": "locations",
+      "refs": [
+        "above"
+      ],
       "summary": "Named places on the map, numbered for the key: keeps, wells, fords, lairs.",
       "values": [
         {
@@ -1734,7 +1744,8 @@
       "label": "Map",
       "name": "map",
       "refs": [
-        "palette"
+        "palette",
+        "base"
       ],
       "summary": "One hexmap in the campaign: a paper, a hex grid and the layers between them.",
       "values": [
@@ -1821,6 +1832,16 @@
           "key": "hand",
           "kind": "choice",
           "label": "Hand"
+        },
+        {
+          "default": [],
+          "description": "In a view of another map, the layers of that map the view doesn't draw.",
+          "key": "hidden",
+          "kind": "shaped",
+          "label": "Hidden layers",
+          "shape": {
+            "list": "text"
+          }
         }
       ]
     },
@@ -1832,6 +1853,9 @@
       "group": "layer",
       "label": "Outline",
       "name": "outline",
+      "refs": [
+        "above"
+      ],
       "summary": "Lines drawn along hex edges, for coasts, borders and roads.",
       "values": [
         {

@@ -219,6 +219,7 @@ fn layer(id: &str, name: &str) -> NodeType {
         "layer",
         "What the layer is called in the layer list.",
     )
+    .reference(super::views::ABOVE)
 }
 
 /// The values every furniture kind starts with: the layer's common values (map furniture §3).
@@ -389,13 +390,25 @@ pub fn declare(k: &mut Kinds) {
             .choice("hand", HANDS, "clean")
             .described("Hand", "How every title left on Map is drawn: ruled, pen-drawn, or scratched in and gone over twice.")
             .choice_labels(HAND_LABELS)
+            .shaped(super::views::HIDDEN, Shape::list(Shape::Text))
+            .described(
+                "Hidden layers",
+                "In a view of another map, the layers of that map the view doesn't draw.",
+            )
             .reference("palette")
+            .reference(super::views::BASE)
             .check(|map| {
                 let count = |t: &str| map.children().filter(|c| c.type_name() == t).count();
-                match (count("paper"), count("hexgrid")) {
-                    (1, 1) => check_orders(map),
-                    _ => Err("a map has exactly one paper and one hexgrid".into()),
+                let anchors = (count("paper"), count("hexgrid"));
+                if super::views::is_view(map) {
+                    super::views::check(map)?;
+                    if anchors != (0, 0) {
+                        return Err("a view has no paper or hexgrid of its own".into());
+                    }
+                } else if anchors != (1, 1) {
+                    return Err("a map has exactly one paper and one hexgrid".into());
                 }
+                check_orders(map)
             }),
     );
 
