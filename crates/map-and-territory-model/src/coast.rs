@@ -1,4 +1,5 @@
-//! The coast layer (epic 36): a layer that reads a freeform layer on the same map and draws the
+//! The coast layer (epic 36): a layer that reads a freeform layer of its map, or of a base of
+//! it (epic 37), and draws the
 //! smooth line between its land and its sea, with the fills stopped at that line. This file is
 //! the kind's rule: the `source` check, `coast.add` and `coast.link`, and what a coast draws,
 //! worked out from `field.rs` and put in the projection. It draws nothing; the adapter does.
@@ -14,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rhizome_core::{Node, Ref, Tree, Value};
+use rhizome_core::{Node, NodeId, Ref, Tree, Value};
 use rhizome_pom::{payload, Commands, Document, Error, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
@@ -23,7 +24,7 @@ use super::cliffs::hachures;
 use super::commands::add_layer;
 use super::field::{joined, Classes, Field, Grid, Hand, Hexes, Path, LOOSENESS, NEIGHBOURS, STEP};
 use super::freeform::{CHUNK, CHUNKS};
-use super::hatch::fnv1a64;
+use super::hatch::{fnv1a64, AddArgs};
 use super::kinds::{COAST, TERRAIN_EDGE};
 use super::noise::Perlin;
 use super::terrain::Terrains;
@@ -86,7 +87,7 @@ pub(crate) fn draws_an_edge(type_name: &str) -> bool {
     type_name == "coast" || type_name == TERRAIN_EDGE.id
 }
 
-/// A coast's source is a freeform layer on the same map. Unresolved (deleted, or not set) is
+/// A coast's source is a freeform layer of its map or a base of it. Unresolved (deleted, or not set) is
 /// fine: the layer stays and draws nothing.
 pub fn check(n: &Node<'_>) -> Result<(), String> {
     match n.resolve(SOURCE) {
@@ -103,13 +104,20 @@ fn can_read(coast: &Node<'_>, source: &Node<'_>) -> Result<(), String> {
         }
         .into());
     }
-    match (source.parent(), coast.parent()) {
-        (Some(a), Some(b)) if a.id() == b.id() => Ok(()),
+    match coast.parent() {
+        Some(map) if views::reads(&map, source) => Ok(()),
         _ if coast.type_name() == "coast" => {
-            Err("a coast and its source are on the same map".into())
+            Err("a coast reads a layer of its own map or of a map it is a view of".into())
         }
-        _ => Err("a terrain edge and its source are on the same map".into()),
+        _ => Err("a terrain edge reads a layer of its own map or of a map it is a view of".into()),
     }
+}
+
+/// The topmost coast or terrain edge `map` draws that reads `source`, visible or not.
+pub(crate) fn over<'a>(map: &Node<'a>, source: NodeId) -> Option<Node<'a>> {
+    views::stack(map).into_iter().rfind(|l| {
+        draws_an_edge(l.type_name()) && l.resolve(SOURCE).is_some_and(|s| s.id() == source)
+    })
 }
 
 // --- the painted hexes -------------------------------------------------------------------
@@ -182,20 +190,38 @@ fn text_list(n: &Node<'_>, key: &str) -> BTreeSet<String> {
 // --- the commands ------------------------------------------------------------------------
 
 #[derive(Deserialize)]
-struct AtArgs {
-    at: String,
-}
-
-#[derive(Deserialize)]
 struct LinkArgs {
     at: String,
     /// The path of the freeform layer to read.
     source: String,
 }
 
-fn is_freeform(d: &Doc, at: &str) -> bool {
-    d.tree().at(at).is_some_and(|n| n.type_name() == "freeform")
+fn can_add(d: &Doc, a: &AddArgs) -> bool {
+    d.tree().at(a.at.as_str()).is_some_and(|n| {
+        n.type_name() == "freeform" && views::map_for(d.tree(), &n, a.view.as_deref()).is_some()
+    })
 }
+
+/// The freeform layer an edge is added on, the map it is added to and the layer it lands
+/// above. In a view reading a base, that is above the edge drawn there now, so the new one is.
+fn placed<'a>(d: &'a Doc, a: &AddArgs) -> Result<(Node<'a>, Node<'a>, String), Error> {
+    let source = d
+        .tree()
+        .at(a.at.as_str())
+        .filter(|n| n.type_name() == "freeform")
+        .ok_or_else(|| Error::Payload(format!("{} isn't a freeform layer", a.at)))?;
+    let map = views::map_for(d.tree(), &source, a.view.as_deref())
+        .ok_or_else(|| Error::Payload("that map can't read it".into()))?;
+    let own = source.parent().is_some_and(|p| p.id() == map.id());
+    let above = over(&map, source.id())
+        .filter(|_| !own)
+        .map_or_else(|| a.at.clone(), |l| l.path().to_string());
+    Ok((source, map, above))
+}
+
+/// What a view's coast on a base layer takes from the base's own: all but the flats, so its
+/// shore is the base's high-water line.
+const FROM_BASE: [&str; 5] = [INSIDE, SEA, CLIFFS, LOOSE, WAVES];
 
 /// What `coast.add` starts a coast with: every painted terrain that isn't water is land, and
 /// the setting's first water terrain is the sea.
@@ -253,33 +279,47 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
     );
 }
 
-/// `coast.add { at }`: a coast layer straight above the freeform layer at `at`, reading it, in
-/// one edit.
+/// `coast.add { at, view? }`: a coast layer straight above the freeform layer at `at`, reading
+/// it, in one edit. With `view`, it goes in that view.
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
     declare_link(c);
     declare_terrain_edge(c);
     c.add(
         "coast.add",
         |_| "Add Coast Layer".into(),
-        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| is_freeform(d, &a.at)),
+        |d: &Doc, p: &Json| payload::<AddArgs>(p).is_ok_and(|a| can_add(d, &a)),
         |d: &mut Doc, p: &Json| {
-            let a: AtArgs = payload(p)?;
-            let source = d
-                .tree()
-                .at(a.at.as_str())
-                .filter(|n| n.type_name() == "freeform")
-                .ok_or_else(|| Error::Payload(format!("{} isn't a freeform layer", a.at)))?;
-            let map = source
-                .parent()
-                .ok_or_else(|| Error::Payload("a layer has a map".into()))?;
+            let a: AddArgs = payload(p)?;
+            let (source, map, above) = placed(d, &a)?;
             let (inside, sea) = starting(d.tree(), &source, &map);
-            let (map, source_id) = (map.path().to_string(), source.id());
+            let source_id = source.id();
+            // the coast the base draws over the same source, when this one is in a view of it
+            let theirs: Vec<(&str, Value)> = map
+                .resolve(views::BASE)
+                .filter(|_| source.parent().is_some_and(|p| p.id() != map.id()))
+                .and_then(|base| {
+                    drawn(&base)
+                        .into_iter()
+                        .find(|(l, s)| l.type_name() == "coast" && s.id() == source_id)
+                })
+                .map(|(l, _)| {
+                    FROM_BASE
+                        .iter()
+                        .filter_map(|&key| Some((key, l.value(key)?)))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let map = map.path().to_string();
             Ok(Outcome::from(
                 d.edit("Add Coast Layer", |tx| {
-                    let layer = add_layer(tx, &map, &COAST, None, Some(a.at.clone()))?;
+                    let layer = add_layer(tx, &map, &COAST, None, Some(above))?;
                     tx.set_ref(layer, SOURCE, Ref::here(source_id))?;
                     tx.set_value(layer, INSIDE, Value::Shaped(json!(inside)))?;
-                    tx.set_value(layer, SEA, Value::Text(sea))
+                    tx.set_value(layer, SEA, Value::Text(sea))?;
+                    for (key, value) in theirs {
+                        tx.set_value(layer, key, value)?;
+                    }
+                    Ok(())
                 })?
                 .1,
             ))
@@ -287,28 +327,21 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
     );
 }
 
-/// `terrain-edge.add { at }`: a terrain edge straight above the freeform layer at `at`,
+/// `terrain-edge.add { at, view? }`: a terrain edge straight above the freeform layer at `at`,
 /// reading it, its floor every painted terrain that isn't water.
 fn declare_terrain_edge(c: &mut Commands<MapAndTerritory>) {
     c.add(
         "terrain-edge.add",
         |_| "Add Terrain Edge Layer".into(),
-        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| is_freeform(d, &a.at)),
+        |d: &Doc, p: &Json| payload::<AddArgs>(p).is_ok_and(|a| can_add(d, &a)),
         |d: &mut Doc, p: &Json| {
-            let a: AtArgs = payload(p)?;
-            let source = d
-                .tree()
-                .at(a.at.as_str())
-                .filter(|n| n.type_name() == "freeform")
-                .ok_or_else(|| Error::Payload(format!("{} isn't a freeform layer", a.at)))?;
-            let map = source
-                .parent()
-                .ok_or_else(|| Error::Payload("a layer has a map".into()))?;
+            let a: AddArgs = payload(p)?;
+            let (source, map, above) = placed(d, &a)?;
             let (inside, _) = starting(d.tree(), &source, &map);
             let (map, source_id) = (map.path().to_string(), source.id());
             Ok(Outcome::from(
                 d.edit("Add Terrain Edge Layer", |tx| {
-                    let layer = add_layer(tx, &map, &TERRAIN_EDGE, None, Some(a.at.clone()))?;
+                    let layer = add_layer(tx, &map, &TERRAIN_EDGE, None, Some(above))?;
                     tx.set_ref(layer, SOURCE, Ref::here(source_id))?;
                     tx.set_value(layer, INSIDE, Value::Shaped(json!(inside)))
                 })?
@@ -325,7 +358,7 @@ fn declare_terrain_edge(c: &mut Commands<MapAndTerritory>) {
 pub(crate) fn drawn<'a>(map: &Node<'a>) -> Vec<(Node<'a>, Node<'a>)> {
     let mut taken = BTreeSet::new();
     let mut out = Vec::new();
-    for layer in map.order("layers").into_iter().rev() {
+    for layer in views::stack(map).into_iter().rev() {
         if !draws_an_edge(layer.type_name()) || layer.value("visible") == Some(Value::Bool(false)) {
             continue;
         }
@@ -355,6 +388,8 @@ pub(crate) struct Inputs {
     /// None or one id: a set, to be matched as `inside` is.
     cliffs: BTreeSet<String>,
     painted: BTreeMap<(i64, i64), Painted>,
+    /// The base's flats, for a view's coast that leaves them under water (`under`).
+    under: Hexes,
 }
 
 impl Default for Inputs {
@@ -375,8 +410,58 @@ impl Default for Inputs {
             sea: None,
             cliffs: BTreeSet::new(),
             painted: BTreeMap::new(),
+            under: Hexes::new(),
         }
     }
+}
+
+impl Inputs {
+    fn listed(&self, ids: &BTreeSet<String>) -> Hexes {
+        self.painted
+            .iter()
+            .filter(|(_, p)| p.listed(ids))
+            .map(|(&h, _)| h)
+            .collect()
+    }
+
+    /// The hexes dry at high water: a cliff is dry land, ticked or not.
+    fn core(&self) -> Hexes {
+        let cliffs = self.listed(&self.cliffs);
+        self.listed(&self.inside).union(&cliffs).copied().collect()
+    }
+
+    /// The flats' hexes, or for a coast with none the ones it was given as `under`.
+    fn fringe(&self) -> Hexes {
+        let own: Hexes = self
+            .listed(&self.flats)
+            .difference(&self.core())
+            .copied()
+            .collect();
+        if own.is_empty() {
+            self.under.clone()
+        } else {
+            own
+        }
+    }
+}
+
+/// The flats of the coast the base draws over `source`, for a view's coast with none and the
+/// same dry land. Loops are smoothed with what lies beside them, so only measured with those
+/// flats is the view's shore the base's high-water line.
+fn under(tree: &Tree, mine: &Inputs, source: &Node<'_>, map: &Node<'_>) -> Hexes {
+    let theirs = map
+        .resolve(views::BASE)
+        .filter(|_| source.parent().is_some_and(|p| p.id() != map.id()))
+        .and_then(|base| {
+            drawn(&base)
+                .into_iter()
+                .find(|(l, s)| l.type_name() == "coast" && s.id() == source.id())
+                .map(|(l, s)| inputs_of(tree, &l, &s, &base))
+        });
+    theirs
+        .filter(|base| base.core() == mine.core())
+        .map(|base| base.fringe())
+        .unwrap_or_default()
 }
 
 /// The inputs of the coast `layer`, reading `source`, on `map`.
@@ -419,7 +504,8 @@ pub(crate) fn inputs_of(
     }
     // a terrain edge has none of the coast's other values, so sea, flats and cliffs are blank
     let wall = layer.type_name() == TERRAIN_EDGE.id;
-    Inputs {
+    let mut out = Inputs {
+        under: Hexes::new(),
         wall,
         grid: Grid {
             size: size.max(4.0),
@@ -447,7 +533,11 @@ pub(crate) fn inputs_of(
         sea,
         cliffs,
         painted,
+    };
+    if !wall && out.flats.is_empty() {
+        out.under = under(tree, &out, source, map);
     }
+    out
 }
 
 /// What a region's hex is filled with.
@@ -531,18 +621,13 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
         ..Coast::default()
     };
     let grid = inputs.grid;
-    let listed = |ids: &BTreeSet<String>| -> Hexes {
-        inputs
-            .painted
-            .iter()
-            .filter(|(_, p)| p.listed(ids))
-            .map(|(&h, _)| h)
-            .collect()
-    };
-    let cliff = listed(&inputs.cliffs);
-    // a cliff is dry land, ticked or not
-    let core: Hexes = listed(&inputs.inside).union(&cliff).copied().collect();
-    let fringe: Hexes = listed(&inputs.flats).difference(&core).copied().collect();
+    let cliff = inputs.listed(&inputs.cliffs);
+    let core = inputs.core();
+    let fringe: Hexes = inputs
+        .listed(&inputs.flats)
+        .difference(&core)
+        .copied()
+        .collect();
     let union: Hexes = core.union(&fringe).copied().collect();
     // the scratched hand's second line is a field of its own, measured beside the others
     // a wall has no flats, and its stone is lumpy
@@ -562,14 +647,19 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
             let wall = of(grid, &core, inputs.hand, &inputs.seed, inputs.looseness);
             (wall.clone(), wall)
         } else {
-            Field::nested(
+            let (high, low) = Field::nested(
                 grid,
                 &core,
-                &fringe,
+                &inputs.fringe(),
                 inputs.hand,
                 &inputs.seed,
                 inputs.looseness,
-            )
+            );
+            if fringe.is_empty() {
+                (high.clone(), high)
+            } else {
+                (high, low)
+            }
         };
         (both, again.map(joined))
     });

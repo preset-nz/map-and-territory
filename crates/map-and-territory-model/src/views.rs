@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use rhizome_core::{Node, Value};
+use rhizome_core::{Node, Tree, Value};
 
 use super::kinds::LAYERS;
 
@@ -38,6 +38,28 @@ pub(crate) fn anchor<'a>(map: &Node<'a>, kind: &str) -> Option<Node<'a>> {
         .order(LAYERS)
         .into_iter()
         .find(|n| n.type_name() == kind)
+}
+
+/// Whether a layer of `map` may read `source`: a layer of that map, or of one down its bases.
+pub(crate) fn reads(map: &Node<'_>, source: &Node<'_>) -> bool {
+    source
+        .parent()
+        .is_some_and(|p| chain(map).iter().any(|m| m.id() == p.id()))
+}
+
+/// The map a layer reading `source` is added to: the `view` it was chosen in, when that map
+/// reads the source, else the source's own.
+pub(crate) fn map_for<'a>(
+    tree: &'a Tree,
+    source: &Node<'a>,
+    view: Option<&str>,
+) -> Option<Node<'a>> {
+    match view {
+        None => source.parent(),
+        Some(v) => tree
+            .at(v)
+            .filter(|m| m.type_name() == "map" && reads(m, source)),
+    }
 }
 
 pub(crate) fn hidden(map: &Node<'_>) -> BTreeSet<String> {

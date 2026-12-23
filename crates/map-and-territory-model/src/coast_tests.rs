@@ -1142,3 +1142,214 @@ fn terrain_edge_timing() {
         );
     }
 }
+
+// --- in a view (epic 37 story 3) ---------------------------------------------------------
+
+const VIEW: &str = "/maps/map-2";
+
+/// A painted shore with sand dry at high water and grass a flat, hatched, and a view of it.
+fn tides(hand: &str, looseness: f64) -> Doc {
+    let mut d = shore();
+    let [sand, grass, ..] = four(&d);
+    for (key, value) in [
+        ("inside", json!([sand])),
+        ("flats", json!([grass])),
+        ("looseness", json!(looseness)),
+    ] {
+        run(
+            &mut d,
+            "value.set",
+            json!({ "at": COAST, "key": key, "value": value }),
+        );
+    }
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": MAP, "key": "hand", "value": hand }),
+    );
+    run(&mut d, "hatch.add", json!({ "at": SOURCE }));
+    run(&mut d, "map.add-view", json!({ "at": MAP }));
+    d
+}
+
+fn map_id(d: &Doc, at: &str) -> String {
+    d.tree().at(at).unwrap().id().to_string()
+}
+
+/// What `map` draws over the source.
+fn edge_of(d: &Doc, map: &str) -> Coast {
+    let derived = Derived::of(d.tree());
+    let shapes = match derived.view_coast.get(&map_id(d, map)) {
+        Some(m) => m,
+        None => &derived.coast,
+    };
+    assert_eq!(shapes.len(), 1);
+    shapes.values().next().unwrap().clone()
+}
+
+/// The path of the view's own layer of `kind`.
+fn own(d: &Doc, kind: &str) -> String {
+    d.tree()
+        .at(VIEW)
+        .unwrap()
+        .order("layers")
+        .iter()
+        .find(|n| n.type_name() == kind)
+        .unwrap()
+        .path()
+        .to_string()
+}
+
+fn kinds(d: &Doc, map: &str) -> Vec<&'static str> {
+    super::views::stack(&d.tree().at(map).unwrap())
+        .iter()
+        .map(|n| match n.type_name() {
+            "freeform" => "freeform",
+            "coast" => "coast",
+            "hatch" => "hatch",
+            "hexgrid" => "hexgrid",
+            "paper" => "paper",
+            _ => "other",
+        })
+        .collect()
+}
+
+#[test]
+fn a_views_coast_shores_on_the_bases_high_water_line() {
+    for (hand, looseness) in [
+        ("clean", 0.5),
+        ("scratched", 0.5),
+        ("drawn", 0.9),
+        ("clean", 0.0),
+    ] {
+        let mut d = tides(hand, looseness);
+        let base = edge_of(&d, MAP);
+        assert_eq!(edge_of(&d, VIEW), base, "a new view draws the base's coast");
+        run(&mut d, "coast.add", json!({ "at": SOURCE, "view": VIEW }));
+        let high = edge_of(&d, VIEW);
+        assert_eq!(high.line, base.land.path, "{hand} {looseness}");
+        assert_eq!(high.land.path, base.land.path);
+        assert!(high.flats.q.is_empty());
+        assert_ne!(high.line, base.line);
+        // the webview reads it by this name
+        let sent = serde_json::to_value(Derived::of(d.tree())).unwrap();
+        assert!(sent["viewCoast"][map_id(&d, VIEW)].is_object());
+        // and the base still draws its own
+        assert_eq!(edge_of(&d, MAP), base);
+    }
+}
+
+#[test]
+fn a_coast_added_in_a_view_goes_above_the_bases_in_one_step() {
+    let mut d = tides("clean", 0.5);
+    let base = kinds(&d, MAP);
+    run(&mut d, "coast.add", json!({ "at": SOURCE, "view": VIEW }));
+    assert_eq!(kinds(&d, MAP), base, "the base is untouched");
+    assert_eq!(
+        kinds(&d, VIEW),
+        ["paper", "freeform", "coast", "coast", "hatch", "hexgrid"]
+    );
+    let coast = own(&d, "coast");
+    let added = d.tree().at(&*coast).unwrap();
+    assert_eq!(added.resolve("above").unwrap().path().to_string(), COAST);
+    assert_eq!(value(&d, &coast, "flats"), Some(Value::Shaped(json!([]))));
+    d.undo().unwrap();
+    assert_eq!(kinds(&d, VIEW), base);
+    assert_eq!(kinds(&d, MAP), base);
+}
+
+#[test]
+fn hiding_a_views_coast_brings_the_bases_back_and_painting_changes_both() {
+    let mut d = tides("clean", 0.5);
+    run(&mut d, "coast.add", json!({ "at": SOURCE, "view": VIEW }));
+    let coast = own(&d, "coast");
+    run(
+        &mut d,
+        "node.set-visible",
+        json!({ "at": coast, "visible": false }),
+    );
+    assert_eq!(edge_of(&d, VIEW), edge_of(&d, MAP));
+    run(
+        &mut d,
+        "node.set-visible",
+        json!({ "at": coast, "visible": true }),
+    );
+    let (base, view) = (edge_of(&d, MAP), edge_of(&d, VIEW));
+    let [sand, ..] = four(&d);
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": [{ "q": 20, "r": 20, "terrainId": sand }] }),
+    );
+    assert_ne!(edge_of(&d, MAP).key, base.key);
+    assert_ne!(edge_of(&d, VIEW).key, view.key);
+}
+
+#[test]
+fn a_hatch_added_in_a_view_lands_over_the_edge_it_draws() {
+    let mut d = tides("clean", 0.5);
+    let base = kinds(&d, MAP);
+    run(&mut d, "hatch.add", json!({ "at": SOURCE, "view": VIEW }));
+    assert_eq!(kinds(&d, MAP), base);
+    let hatch = own(&d, "hatch");
+    let added = d.tree().at(&*hatch).unwrap();
+    assert_eq!(added.resolve("above").unwrap().path().to_string(), COAST);
+    assert_eq!(added.resolve("source").unwrap().path().to_string(), SOURCE);
+    run(
+        &mut d,
+        "terrain-edge.add",
+        json!({ "at": SOURCE, "view": VIEW }),
+    );
+    let edge = own(&d, "terrain-edge");
+    let added = d.tree().at(&*edge).unwrap();
+    assert_eq!(added.resolve("above").unwrap().path().to_string(), COAST);
+}
+
+#[test]
+fn a_duplicated_view_reads_the_same_base_layer() {
+    let mut d = tides("clean", 0.5);
+    run(&mut d, "coast.add", json!({ "at": SOURCE, "view": VIEW }));
+    run(&mut d, "edit.duplicate", json!({ "at": VIEW }));
+    let derived = Derived::of(d.tree());
+    assert_eq!(derived.view_coast.len(), 2);
+    let copies: Vec<_> = derived
+        .view_coast
+        .values()
+        .map(|m| m.values().next().unwrap())
+        .collect();
+    assert_eq!(copies[0].source, map_id(&d, SOURCE));
+    assert_eq!(copies[0], copies[1]);
+}
+
+#[test]
+fn a_source_outside_the_bases_is_refused() {
+    let mut d = tides("clean", 0.5);
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps", "type": "map", "name": "Elsewhere" }),
+    );
+    let other = "/maps/map-3";
+    for at in [other, VIEW] {
+        run(
+            &mut d,
+            "node.add",
+            json!({ "parent": at, "type": "freeform" }),
+        );
+    }
+    let theirs = format!("{other}/freeform");
+    let mine = own(&d, "freeform");
+    run(&mut d, "coast.add", json!({ "at": SOURCE, "view": VIEW }));
+    let (coast, hatch) = (own(&d, "coast"), "/maps/map/hatch");
+    let refused = |d: &mut Doc, id: &str, p: Json| assert!(d.run(id, &p).is_err(), "{id} {p}");
+    // an unrelated map's layer, and a view's read by the map under it
+    for (at, source) in [(coast.as_str(), theirs.as_str()), (COAST, &mine)] {
+        refused(&mut d, "coast.link", json!({ "at": at, "source": source }));
+    }
+    refused(&mut d, "hatch.link", json!({ "at": hatch, "source": mine }));
+    for id in ["coast.add", "terrain-edge.add", "hatch.add"] {
+        refused(&mut d, id, json!({ "at": theirs, "view": VIEW }));
+        refused(&mut d, id, json!({ "at": mine, "view": MAP }));
+    }
+    run(&mut d, "coast.link", json!({ "at": coast, "source": mine }));
+}

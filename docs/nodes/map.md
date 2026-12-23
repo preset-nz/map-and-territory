@@ -47,6 +47,8 @@ The view's own: its name, the layers and places you add to it, its titles and co
 
 The Scene panel lists a view's whole stack. A base layer's row is greyed, with a link icon: its eye leaves it out of this view and nowhere else, and a double click opens it on the base map. Your own layers move up and down between the base's with the Layer menu. A map with views can't be deleted until they are.
 
+**High tide from one painting.** Give the map a Coast layer with the dry ground under Land and the wet sand under Flats. Choose Map ▸ New View of Map, select the base's Freeform layer in the view and choose Layer ▸ Add Coast Layer. The new coast starts with the same Land, Sea, Cliffs, Looseness and Waves and no Flats, so the flats go under the sea with their stipple, and the shore is exactly the base map's high-water line. The base map keeps its low tide, and painting on it changes both.
+
 ## Recipes
 
 **Clean map.** Face Condensed, Hand Clean, Layout Map on top, key below. Leave the Setting on Campaign's, with a muted setting such as Brittle Empire on the campaign.

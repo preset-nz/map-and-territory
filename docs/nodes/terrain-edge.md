@@ -20,7 +20,7 @@ A heavy wall round painted floor, on a pale band over whatever is painted outsid
 | Blend | Normal (`normal`), Multiply (`multiply`), Screen (`screen`), Overlay (`overlay`), Darken (`darken`), Lighten (`lighten`) | Normal (`normal`) | How the layer mixes with the layers beneath it. |
 | Floor | structured | empty | The terrains inside the wall. The rest of the source layer lies outside it. |
 
-References: `source`.
+References: `above`, `source`.
 <!-- generated:end -->
 
 ## Using it

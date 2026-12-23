@@ -76,15 +76,26 @@ export function layerOptions(
   const ref = LAYER_REFS[`${type}.${key}`];
   const node = id ? rows.node(id) : undefined;
   if (!ref || !node) return [];
-  const map = node.parent ? rows.node(node.parent) : undefined;
-  const options = [...(map?.orders?.layers ?? [])].reverse().flatMap((layer) => {
-    const row = rows.node(layer);
-    if (!row?.type || !ref.of.includes(row.type)) return [];
-    const name = row.values?.name;
-    return [
-      { value: layer, label: typeof name === 'string' && name.trim() ? name : title(row.type) },
-    ];
-  });
+  // the map's layers, then those of the maps it is a view of, marked with whose they are
+  const options: { value: string; label: string }[] = [];
+  const seen = new Set<string>();
+  let mapId = node.parent ?? '';
+  let from = '';
+  while (mapId && !seen.has(mapId)) {
+    seen.add(mapId);
+    const map = rows.node(mapId);
+    if (from) from = ` (${String(map?.values?.name ?? 'base')})`;
+    for (const layer of [...(map?.orders?.layers ?? [])].reverse()) {
+      const row = rows.node(layer);
+      if (!row?.type || !ref.of.includes(row.type)) continue;
+      const name = row.values?.name;
+      const label = typeof name === 'string' && name.trim() ? name : title(row.type);
+      options.push({ value: layer, label: `${label}${from}` });
+    }
+    mapId = map?.refs?.base?.node ?? '';
+    // every map after the first is a base, and says whose its layers are
+    from = ' ';
+  }
   return linkedLayer(rows, node.refs?.[key]?.node)
     ? options
     : [{ value: NONE, label: 'None' }, ...options];
