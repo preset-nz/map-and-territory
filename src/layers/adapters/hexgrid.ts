@@ -52,17 +52,19 @@ const LENGTH_BIN = 0.25;
 let scratchCanvas: OffscreenCanvas | null = null;
 
 /**
- * The ink-noise scratch, one per worker, as big as the canvas being drawn on: it takes ctx's
- * transform, so the paper lands on the same device pixels in it as in ctx.
+ * The ink-noise scratch, one per worker, as big as the view being drawn (`env.device`; the
+ * canvas may be larger): it takes ctx's transform, so the paper lands on the same device pixels
+ * in it as in ctx.
  */
 function scratchFor(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   deviceScale: number,
+  device?: { w: number; h: number },
 ): OffscreenCanvas | null {
-  const cw = ctx.canvas?.width || Math.ceil(w * deviceScale);
-  const ch = ctx.canvas?.height || Math.ceil(h * deviceScale);
+  const cw = device?.w ?? (ctx.canvas?.width || Math.ceil(w * deviceScale));
+  const ch = device?.h ?? (ctx.canvas?.height || Math.ceil(h * deviceScale));
   if (!scratchCanvas) scratchCanvas = makeSurface(cw, ch);
   else if (scratchCanvas.width !== cw || scratchCanvas.height !== ch) {
     scratchCanvas.width = cw;
@@ -219,7 +221,7 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
     // off them there, then lay the scratch on ctx once, at the layer's alpha. No canvas
     // (a test runner) or no 2D context: draw the lines plain.
     const mask = inkNoise > 0 ? getInkMask(ink) : null;
-    const scratch = mask ? scratchFor(ctx, w, h, deviceScale) : null;
+    const scratch = mask ? scratchFor(ctx, w, h, deviceScale, env.device) : null;
     const sctx = scratch?.getContext('2d') as CanvasRenderingContext2D | null | undefined;
     if (mask && scratch && sctx) {
       sctx.setTransform(1, 0, 0, 1, 0, 0);

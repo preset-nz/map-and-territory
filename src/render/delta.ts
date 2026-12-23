@@ -29,6 +29,7 @@ export function createDeltaEncoder(): DeltaEncoder {
         last.size.h !== frame.size.h ||
         last.pixelRatio !== frame.pixelRatio ||
         !samePaper(last.paper, frame.paper) ||
+        last.paperEdge !== frame.paperEdge ||
         !sameCamera(last.camera, frame.camera) ||
         last.layers.length !== frame.layers.length;
       const layers: WireLayer[] = frame.layers.map((l, i) => {
@@ -59,6 +60,7 @@ export function createDeltaEncoder(): DeltaEncoder {
         paper: frame.paper,
         camera: frame.camera,
         layers,
+        paperEdge: frame.paperEdge,
       };
       if (!havePalette || palette !== frame.palette) {
         wire.palette = frame.palette;
@@ -103,6 +105,7 @@ export function createDeltaDecoder(): DeltaDecoder {
         layers,
         // the first wire frame always carries it
         palette: palette as MapPalette,
+        paperEdge: wire.paperEdge,
       };
     },
   };

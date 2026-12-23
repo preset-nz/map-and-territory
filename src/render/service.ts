@@ -46,8 +46,8 @@ export class RenderService {
     return true;
   }
 
-  resize(size: { w: number; h: number }, pixelRatio: number) {
-    this.post({ type: 'resize', size, pixelRatio });
+  resize(buffer: { w: number; h: number }) {
+    this.post({ type: 'resize', buffer });
   }
 
   render(frame: SceneFrame) {

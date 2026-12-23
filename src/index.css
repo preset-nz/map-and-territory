@@ -6,3 +6,12 @@
 /* The family's look: tokens, palettes and fonts. `index.html` sets
    `class="dark"` on <html>. */
 @import "@preset.nz/ux-kit/index.css";
+
+/* The line around the paper on the canvas (`app/scene/paper-edge.ts`): near black in light,
+   and in dark a mid grey that shows against both the window and a light paper. */
+:root {
+  --paper-edge: var(--foreground);
+}
+.dark {
+  --paper-edge: var(--muted-foreground);
+}

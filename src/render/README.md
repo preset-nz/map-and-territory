@@ -11,7 +11,8 @@ Key points
 - The backend computes screen-space layout once per frame:
   - the paper view via paperView (src/render/geometry.ts): the paper's screen rect and the fit that scales its size in paper px (from the projection, `print::paper_size` in Rust) into it.
   - grid hint via deriveGridHint for adapters that align to the grid.
-- The Paper adapter draws the paper fill; the backend draws only a simple paper outline.
+- The Paper adapter draws the paper fill; the backend draws only a simple paper outline, in the colour the frame carries (`paperEdge`, resolved by `src/app/scene/paper-edge.ts`).
+- The canvas element and its bitmap keep the screen's size and the wrapper clips them (`src/app/canvas-buffer.ts`): the window resizing never stretches or clears the picture. The worker sets the bitmap's size only in the task that draws.
 
 Worker vs. Fallback
 

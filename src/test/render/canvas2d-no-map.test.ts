@@ -32,7 +32,7 @@ describe('the canvas with no map', () => {
   it('is cleared and nothing else: no paper edge', () => {
     const { canvas, log } = recordingCanvas();
     const backend = new Canvas2DBackend();
-    backend.init(canvas as unknown as HTMLCanvasElement, 1);
+    backend.init(canvas as unknown as HTMLCanvasElement);
     log.length = 0;
     backend.render(frame([]));
     expect(log).toContain('clearRect');
