@@ -1,5 +1,12 @@
 import { EXPORT_CAMPAIGN_PDF, EXPORT_PDF, EXPORT_PNG, exportBindings } from '@/app/export/bindings';
-import { type ExportDeps, exportCampaign, exportFileName, exportMap } from '@/app/export/command';
+import {
+  type BookletReport,
+  type ExportDeps,
+  exportBooklet,
+  exportCampaign,
+  exportFileName,
+  exportMap,
+} from '@/app/export/command';
 import { crc32, pixelsPerMetre } from '@/app/export/png';
 
 const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -49,6 +56,21 @@ describe('the Export bindings', () => {
     exportBindings('m1', run)[EXPORT_CAMPAIGN_PDF].run?.();
     expect(run).toHaveBeenLastCalledWith('campaign');
     expect(run).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('the campaign item', () => {
+  const item = (anyMap: boolean, booklet: boolean) =>
+    exportBindings(null, () => {}, anyMap, booklet)[EXPORT_CAMPAIGN_PDF];
+
+  it('is the campaign in a collection and the booklet in a booklet', () => {
+    expect(item(true, false).label).toBe('Campaign as PDF…');
+    expect(item(true, true).label).toBe('Booklet as PDF…');
+  });
+
+  it('exports a booklet of blank pages, but not a collection with no map', () => {
+    expect(item(false, false).enabled).toBe(false);
+    expect(item(false, true).enabled).toBe(true);
   });
 });
 
@@ -222,5 +244,67 @@ describe('Export ▸ Campaign as PDF…', () => {
     expect(await exportCampaign(d)).toBe('failed');
     expect(d.chooseFile).toHaveBeenCalledWith('Campaign.pdf', '/Users/g/Campaigns', 'pdf');
     expect(d.writePdf).not.toHaveBeenCalled();
+  });
+});
+
+describe('Export ▸ Booklet as PDF…', () => {
+  const report = (over: Partial<BookletReport> = {}): BookletReport => ({
+    pages: 4,
+    unusedIcons: [],
+    unprinted: [],
+    shortKeys: [],
+    ...over,
+  });
+  const run = async (said: BookletReport) => {
+    const writeBooklet = vi.fn(async () => said);
+    const notify = vi.fn();
+    const result = await exportBooklet({
+      campaignName: 'The Beach',
+      documentPath: async () => '/c/beach.campaign',
+      chooseFile: vi.fn(async (name: string, dir: string | undefined) => `${dir}/${name}`),
+      render: async () => [
+        { png: PNG, size: { w: 1, h: 1 }, dpi: 300, clamped: false, mapPath: '/maps/map' },
+      ],
+      writeBooklet,
+      notify,
+    });
+    return { result, writeBooklet, notify };
+  };
+
+  it('hands Rust the maps that are on pages and counts the pages', async () => {
+    const { result, writeBooklet, notify } = await run(report());
+    expect(result).toBe('saved');
+    expect(writeBooklet).toHaveBeenCalledWith('/c/The Beach.pdf', [
+      { png: new Uint8Array(PNG), mapPath: '/maps/map' },
+    ]);
+    expect(notify).toHaveBeenCalledWith('Exported 4 pages as PDF.', 'info');
+  });
+
+  it('names the few maps on no page, and only counts many', async () => {
+    const few = await run(report({ unprinted: ['Cove', 'Cliff'] }));
+    expect(few.notify).toHaveBeenCalledWith(
+      'Exported 4 pages as PDF. 2 maps are on no page and aren’t printed: Cove, Cliff.',
+      'error',
+    );
+    const many = await run(report({ unprinted: ['a', 'b', 'c', 'd'] }));
+    expect(many.notify).toHaveBeenCalledWith(
+      'Exported 4 pages as PDF. 4 maps are on no page and aren’t printed.',
+      'error',
+    );
+  });
+
+  it('says by page what of a key did not print', async () => {
+    const { notify } = await run(
+      report({
+        shortKeys: [
+          { page: 'Page 2', places: 1, alone: false },
+          { page: 'Page 3', places: 9, alone: true },
+        ],
+      }),
+    );
+    expect(notify).toHaveBeenCalledWith(
+      'Exported 4 pages as PDF. The key didn’t all fit on Page 2 (1 place left out). No key is printed for Page 3: a map alone has no room for one.',
+      'error',
+    );
   });
 });

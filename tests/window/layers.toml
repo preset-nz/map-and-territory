@@ -250,6 +250,7 @@ steps = [
   { expect = "Map > Add Pages", enabled = false },
   { open = "fixtures/booklet.campaign" },
   { window_title = "booklet.campaign" },
+  { expect = "File > Export > Booklet as PDF…", enabled = true },
   { expect = "Map > Add Pages", enabled = true },
   { menu = "Map > Add Pages" },
   { expect = "Edit > #1", title = "Undo Add Pages" },

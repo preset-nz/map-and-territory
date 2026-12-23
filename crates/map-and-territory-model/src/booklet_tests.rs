@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::booklet::{padded, step, PAGES};
 use super::derived::Derived;
-use super::print::sheet;
+use super::print::{booklet_pages, mm_to_pt, page_sheet, sheet, unprinted, Icons};
 use super::MapAndTerritory;
 
 type Doc = Document<MapAndTerritory>;
@@ -342,4 +342,92 @@ fn a_map_prints_with_its_pages_layout_and_with_its_own_on_no_page() {
     assert_ne!(full, own);
     set_layout(&mut d, "/maps/map", "map-full");
     assert_eq!(size(&d), full);
+}
+
+/// `n` places on the map at `map`, each with a description.
+fn places(d: &mut Doc, map: &str, n: i32) {
+    d.run("node.add", &json!({ "parent": map, "type": "locations" }))
+        .unwrap();
+    let layer = format!("{map}/locations");
+    for i in 0..n {
+        d.run(
+            "locations.add",
+            &json!({ "at": layer, "q": i % 10, "r": i / 10 }),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_booklets_pages_come_in_order_and_take_their_side_from_their_place() {
+    let mut d = doc(2);
+    set(&mut d, "spine");
+    for map in ["/maps/map", "/maps/map-2"] {
+        let at = page_at(&d, if map == "/maps/map" { 1 } else { 2 });
+        set_layout(&mut d, &at, "map-outer");
+    }
+    // cover, map, map, back: the first map is on a left page, the second on a right one
+    let pages = booklet_pages(&d, &Icons::new());
+    assert_eq!(pages.len(), 4);
+    let maps: Vec<Option<&str>> = pages.iter().map(|p| p.map.as_deref()).collect();
+    assert_eq!(maps, [None, Some("/maps/map"), Some("/maps/map-2"), None]);
+    let middle = pages[0].sheet.page.0 / 2.0;
+    let centre = |i: usize| pages[i].sheet.map.x + pages[i].sheet.map.w / 2.0;
+    assert!(centre(1) < middle, "outer is the left of page 2");
+    assert!(centre(2) > middle, "outer is the right of page 3");
+    // a blank page takes its place too: with the first map off page 2, its side stays
+    let second = page_at(&d, 1);
+    d.run("page.set-map", &json!({ "at": second, "map": null }))
+        .unwrap();
+    let pages = booklet_pages(&d, &Icons::new());
+    assert!(pages[1].map.is_none());
+    assert_eq!(pages[1].sheet.map_px, (0, 0));
+    assert!(pages[1].sheet.key.is_empty());
+    assert_eq!(pages[1].sheet.page, pages[2].sheet.page);
+    assert!(pages[2].sheet.map.x > middle);
+    assert_eq!(unprinted(&d), ["Map 01"]);
+    let third = page_at(&d, 2);
+    assert_eq!(
+        page_sheet(&d, &third, &Icons::new()).unwrap().sheet.map,
+        pages[2].sheet.map
+    );
+    assert!(page_sheet(&d, "/pages/none", &Icons::new()).is_none());
+    set(&mut d, "none");
+    assert!(booklet_pages(&d, &Icons::new()).is_empty());
+}
+
+#[test]
+fn a_booklets_page_never_runs_on_and_counts_what_it_leaves_out() {
+    let mut d = doc(1);
+    places(&mut d, "/maps/map", 60);
+    set(&mut d, "spine");
+    let one = page_at(&d, 1);
+    for layout in [
+        "map-top",
+        "map-top-3col",
+        "map-bottom",
+        "map-outer",
+        "map-band",
+    ] {
+        set_layout(&mut d, &one, layout);
+        let page = page_sheet(&d, &one, &Icons::new()).unwrap();
+        assert_eq!(page.sheet.pages(), 1, "{layout}");
+        assert!(page.left_out > 0 && page.left_out < 60, "{layout}");
+        assert!(!page.alone);
+        // every place is printed or counted, and the last printed one is whole
+        let runs = &page.sheet.key[0].runs;
+        let numbers = runs
+            .iter()
+            .filter(|r| r.bold && r.text.parse::<u32>().is_ok())
+            .count();
+        assert_eq!(numbers + page.left_out, 60, "{layout}");
+        let bottom = page.sheet.page.1 - mm_to_pt(10.0);
+        assert!(runs.iter().all(|r| r.y <= bottom + 0.01), "{layout}");
+    }
+    set_layout(&mut d, &one, "map-full");
+    let page = page_sheet(&d, &one, &Icons::new()).unwrap();
+    assert!(page.alone && page.sheet.key.is_empty());
+    assert_eq!(page.left_out, 60);
+    // in a collection the same key runs on
+    assert!(sheet(&d, "/maps/map", 1).unwrap().pages() > 1);
 }

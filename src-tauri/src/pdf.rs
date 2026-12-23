@@ -220,18 +220,24 @@ fn key_content(page: &KeyPage, sheet: &Sheet, numbers: &[usize], used: &mut Vec<
 
 /// The PDF: each sheet's map on its page, placed at its rectangle, and
 /// its key on the same page or on pages after it, as the sheet lays them out. Each sheet comes
-/// with its map's PNG.
+/// with its map's PNG, or None on a booklet's blank page, which is its ground alone.
 ///
 /// Objects: 1 the catalogue, 2 the page tree, 3 and 4 the fonts (Helvetica and its bold),
 /// then each map's image, then each icon and its soft mask, then each page and its content.
-pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
+pub fn build_pdf(sheets: &[(Option<&[u8]>, &Sheet)]) -> Result<Vec<u8>, String> {
     let mut pages: Vec<Page> = Vec::new();
     let mut images = Vec::new();
     // each icon once in each ink, whichever sheets and places draw it
     let mut icons: Vec<(&Mask, [u8; 3])> = Vec::new();
-    for (i, (png, sheet)) in sheets.iter().enumerate() {
-        let (iw, ih, rgb) = decode_rgb(png)?;
-        images.push((iw, ih, deflate(&rgb)?));
+    for (png, sheet) in sheets {
+        let image = match png {
+            Some(png) => {
+                let (iw, ih, rgb) = decode_rgb(png)?;
+                images.push((iw, ih, deflate(&rgb)?));
+                Some(images.len() - 1)
+            }
+            None => None,
+        };
         let ink = sheet.inks.ink.map(|v| (v * 255.0).round() as u8);
         let numbers: Vec<usize> = sheet
             .icons
@@ -244,7 +250,10 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
                 })
             })
             .collect();
-        let mut content = map_content(sheet);
+        let mut content = match image {
+            Some(_) => map_content(sheet),
+            None => ground_content(sheet),
+        };
         let mut used = Vec::new();
         let mut rest = sheet.key.iter().peekable();
         if let Some(on_map) = rest.next_if(|p| p.on_map_page) {
@@ -254,7 +263,7 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
             size: sheet.page,
             bleed: sheet.bleed,
             content,
-            map: Some(i),
+            map: image,
             icons: used,
         });
         for p in rest {
@@ -434,7 +443,7 @@ mod tests {
     }
 
     fn pdf_of(png: &[u8], key: Option<&Key>, layout: MapLayout) -> Result<Vec<u8>, String> {
-        build_pdf(&[(png, &sheet_of(key, layout))])
+        build_pdf(&[(Some(png), &sheet_of(key, layout))])
     }
 
     /// The file as text with one byte per char (binary becomes `?`), so offsets still index it.
@@ -700,7 +709,7 @@ mod tests {
             ink: [0.0, 0.0, 0.25],
             grey: [0.25, 0.25, 0.5],
         };
-        let s = text(&build_pdf(&[(&tiny_png(), &sheet)]).unwrap());
+        let s = text(&build_pdf(&[(Some(&tiny_png()), &sheet)]).unwrap());
         assert_eq!(page_count(&s), 2);
         // the ground is filled on the map's page and on the key's own
         assert_eq!(s.matches("0.5 0.25 1 rg\n0 0 ").count(), 2);
@@ -708,7 +717,7 @@ mod tests {
         assert!(s.contains("0 0 0.25 rg"));
         assert!(s.contains("re S"));
         sheet.bled = true;
-        let s = text(&build_pdf(&[(&tiny_png(), &sheet)]).unwrap());
+        let s = text(&build_pdf(&[(Some(&tiny_png()), &sheet)]).unwrap());
         assert!(!s.contains("re S"));
     }
 
@@ -723,7 +732,10 @@ mod tests {
         };
         let pdf_of = |page| {
             let sheet = lay_out(page, 1.6, MapLayout::Alone, Some(&key));
-            (text(&build_pdf(&[(&tiny_png(), &sheet)]).unwrap()), sheet)
+            (
+                text(&build_pdf(&[(Some(&tiny_png()), &sheet)]).unwrap()),
+                sheet,
+            )
         };
         let (off, sheet) = pdf_of(page);
         let (on, _) = pdf_of(PageSpec {
@@ -760,7 +772,7 @@ mod tests {
     fn map_top_sets_the_key_under_the_map_on_the_maps_page_flipped_to_pdf_y() {
         let key = the_key();
         let sheet = sheet_of(Some(&key), MapLayout::Top(1));
-        let s = text(&build_pdf(&[(&tiny_png(), &sheet)]).unwrap());
+        let s = text(&build_pdf(&[(Some(&tiny_png()), &sheet)]).unwrap());
         assert_eq!(page_count(&s), 1);
         // the heading is on the map's page, below the map's bottom edge (a smaller PDF y)
         let (x, y) = placed(&s, "Key to Sallow Fen");
@@ -779,7 +791,7 @@ mod tests {
             bleed: false,
         };
         let full = lay_out(page, 128.0 / 190.0, MapLayout::Top(1), Some(&key));
-        let s = text(&build_pdf(&[(&tiny_png(), &full)]).unwrap());
+        let s = text(&build_pdf(&[(Some(&tiny_png()), &full)]).unwrap());
         assert_eq!(page_count(&s), 2);
     }
 
@@ -789,7 +801,7 @@ mod tests {
         let png = tiny_png();
         let with_key = sheet_of(Some(&key), MapLayout::Alone);
         let without = sheet_of(None, MapLayout::Alone);
-        let s = text(&build_pdf(&[(&png, &with_key), (&png, &without)]).unwrap());
+        let s = text(&build_pdf(&[(Some(&png), &with_key), (Some(&png), &without)]).unwrap());
         // two images, map 1, its key page, map 2
         assert_eq!(page_count(&s), 3);
         assert!(s.contains("/Kids [7 0 R 9 0 R 11 0 R]"));
@@ -858,7 +870,7 @@ mod tests {
         assert!(sheet.key.len() > 1, "the key runs over pages");
         let png = tiny_png();
         // the same two pictures on two maps are still written once
-        let pdf = build_pdf(&[(&png, &sheet), (&png, &sheet)]).unwrap();
+        let pdf = build_pdf(&[(Some(&png), &sheet), (Some(&png), &sheet)]).unwrap();
         let s = text(&pdf);
         assert_eq!(s.matches("/Subtype /Image").count(), 2 + 2 * 2);
         assert_eq!(s.matches("/SMask ").count(), 2);

@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use map_and_territory_model::print::sheet;
+use map_and_territory_model::print::{booklet_pages, sheet, Icons};
 use map_and_territory_model::{Derived, MapAndTerritory};
 use rhizome_pom::{Document, FileStore};
 use serde_json::json;
@@ -48,6 +48,12 @@ fn a_page_with_no_layout_of_its_own_prints_with_its_maps() {
             Some(rhizome_core::Value::Choice(printed[id].clone())),
             "{at}"
         );
+    }
+    // the booklet's pages print the same map on the same page
+    for (n, page) in booklet_pages(&d, &Icons::new()).iter().enumerate() {
+        if let Some(map) = &page.map {
+            assert_eq!(page.sheet.map, sheet(&d, map, n + 1).unwrap().map, "{map}");
+        }
     }
     // choosing the schema's default on such a page stores it, though the page reads as that
     let (at, _) = maps

@@ -2,6 +2,7 @@
 // buffer as big as its rectangle on the page. Rust lays the page out (`export_sheet`, epic 33
 // story 3); this only draws to the size it gives.
 import type { SceneFrame } from '@/render/types';
+import { PAGES_PATH } from '../mirror';
 import { MAPS_PATH, type RowSource } from '../scene/frame';
 
 /** The longest side the export draws, in pixels. A4 at 300 dpi is about 2480 × 3508. */
@@ -130,17 +131,26 @@ export async function exportActiveMap(
   return current && path ? exportOne(sheetOf, current, path) : null;
 }
 
+/** The maps on a booklet's pages, by id, in page order. */
+export function bookletMaps(rows: RowSource): string[] {
+  return (rows.nodeAt(PAGES_PATH)?.orders?.pages ?? []).flatMap((page) => {
+    const map = rows.node(page)?.refs?.map?.node;
+    return map ? [map] : [];
+  });
+}
+
 /**
- * Every map of the campaign in `maps` order, each drawn at its size on the campaign's page,
- * with its path for its key and layout (epic 32 story 2). Maps with nothing to draw are left
- * out; empty with no canvas.
+ * Every map of the campaign in `maps` order, or the ones in `ids`, each drawn at its size on
+ * the campaign's page, with its path for its key and layout (epic 32 story 2). Maps with
+ * nothing to draw are left out; empty with no canvas.
  */
 export async function exportCampaignMaps(
   rows: RowSource,
   sheetOf: SheetOf,
+  ids: readonly string[] = rows.nodeAt(MAPS_PATH)?.orders?.maps ?? [],
 ): Promise<(ExportedMap & { mapPath: string })[]> {
   const out: (ExportedMap & { mapPath: string })[] = [];
-  for (const id of rows.nodeAt(MAPS_PATH)?.orders?.maps ?? []) {
+  for (const id of ids) {
     const path = mapPathOf(rows, id);
     const current = exporter?.of(id) ?? null;
     if (!path || !current) continue;

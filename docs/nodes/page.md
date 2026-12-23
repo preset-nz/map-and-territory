@@ -26,6 +26,8 @@ The scene panel lists the pages in order, with each page's map under it, and the
 
 Layout is the page's while it has a map, and the map's own Layout is out of the way until the map comes off. A page starts with its map's layout, and takes it again when you set Booklet from None; taking the map off leaves the map's layout as it was. Rename a page for the room or region it holds, since Cover and Back are the names the first and last start with.
 
+File ▸ Export ▸ Booklet as PDF… writes one PDF page to each page of the booklet, in their order, so the cover is a right-hand page and a map on the outer or inner side turns by the side its page is on. A page with a map prints it in the page's layout with its key; a page without one is blank, in the paper colour of the first map in the booklet. A map on no page isn't printed. A page never runs on to a second one, which would move every page after it: the key stops at the last whole place that fits, and Map alone, key on its own pages, has no room for a key at all. The export's notice says which maps and which keys were left out. The PDF's pages are in reading order, two sides of no sheet: ordering them for folding is the printer's booklet setting.
+
 A booklet always keeps its cover, two pages and its back, in whole steps: deleting a page that would leave a spine booklet short of a four is refused, and pages aren't duplicated, since Add Pages adds the step. Turning Double-sided on adds a page when the count is odd.
 
 ## Recipes

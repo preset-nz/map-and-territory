@@ -3,7 +3,8 @@
 //! will (epic 32 story 5), so the window and the print never lay a page out twice.
 //!
 //! Everything a [`Sheet`] holds is in points from the page's top-left, except the map's pixel
-//! size. [`lay_out`] is pure; [`sheet`] reads the page, the map's shape, its layout and its key
+//! size. A booklet's page is [`page_sheet`] (epic 32 story 6): it never runs on to a second
+//! one, so what of its key doesn't fit is left out and counted. [`lay_out`] is pure; [`sheet`] reads the page, the map's shape, its layout and its key
 //! from the document and calls it. Neither reads a file: a place's icon (epic 39) comes in
 //! as its mask ([`Icons`]), through [`lay_out_with`] or [`sheet_with`].
 
@@ -553,19 +554,23 @@ fn icon_rect(mask: &Mask, x: f64, baseline: f64, indent: f64) -> Rect {
     }
 }
 
-/// The key's pages and the masks they draw. With `first`, it starts on the map's own page in
+/// The key's pages, the masks they draw and how many places were left out. With `first`, it starts on the map's own page in
 /// that area, when the heading and the first place fit there; it runs on to pages of its own,
 /// in `full`, filling the columns top to bottom, left to right, before a new page. Empty when
 /// no place prints.
+///
+/// Without `run_on` there is only the map's page: the key ends on the last whole place that
+/// fits there, and the rest are left out, all of them when the page has no room for a key.
 fn key_pages(
     key: &Key,
     full: Area,
     first: Option<Area>,
     icons: &Icons,
-) -> (Vec<KeyPage>, Vec<Mask>) {
+    run_on: bool,
+) -> (Vec<KeyPage>, Vec<Mask>, usize) {
     let entries: Vec<&KeyEntry> = key.printable().collect();
     if entries.is_empty() {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Vec::new(), 0);
     }
     let indent = text_width("000 ", KEY_NAME);
     let body_of = |e: &KeyEntry, col_w: f64| -> Vec<String> {
@@ -629,6 +634,11 @@ fn key_pages(
         a.top + heading + height_of(entries[0], &body, a.col_w()) <= a.bottom
     });
     let on_map_page = first.is_some();
+    if !run_on && !on_map_page {
+        return (Vec::new(), Vec::new(), entries.len());
+    }
+    let total = entries.len();
+    let mut printed = 0;
 
     let mut pages: Vec<KeyPage> = Vec::new();
     let mut runs: Vec<Run> = Vec::new();
@@ -663,6 +673,17 @@ fn key_pages(
     let mut col_top = y;
     for e in entries {
         let mut body = body_of(e, area.col_w());
+        if !run_on && y + height_of(e, &body, area.col_w()) > area.bottom {
+            if in_col > 0 && col + 1 < area.cols {
+                col += 1;
+                in_col = 0;
+                y = col_top;
+            }
+            if y + height_of(e, &body, area.col_w()) > area.bottom {
+                break;
+            }
+        }
+        printed += 1;
         if y + height_of(e, &body, area.col_w()) > area.bottom && in_col > 0 {
             col += 1;
             in_col = 0;
@@ -736,7 +757,7 @@ fn key_pages(
         runs,
         icons: placed,
     });
-    (pages, masks)
+    (pages, masks, total - printed)
 }
 
 /// Lays a map of `shape` out on `page` by `layout`, with its `key`, black on white.
@@ -773,7 +794,19 @@ pub fn lay_out_with(
     key: Option<&Key>,
     icons: &Icons,
 ) -> Sheet {
-    let shape = shape.into();
+    lay(page, shape.into(), layout, key, icons, true).0
+}
+
+/// [`lay_out_with`], with whether the key may run on to pages of its own, and how many places
+/// it left out when it may not.
+fn lay(
+    page: PageSpec,
+    shape: Shape,
+    layout: MapLayout,
+    key: Option<&Key>,
+    icons: &Icons,
+    run_on: bool,
+) -> (Sheet, usize) {
     let (page_w, page_h) = page.page_mm();
     let margin = page.margin_mm_clamped();
     let avail_w = page_w - 2.0 * margin;
@@ -895,10 +928,10 @@ pub fn lay_out_with(
         }
     };
     let first = first.filter(|a| a.col_w() > 0.0);
-    let (key, icons) = key
-        .map(|k| key_pages(k, full, first, icons))
+    let (key, icons, left_out) = key
+        .map(|k| key_pages(k, full, first, icons, run_on))
         .unwrap_or_default();
-    Sheet {
+    let sheet = Sheet {
         page: page_pt,
         map,
         map_px: ((right - left) as u32, (bottom - top) as u32),
@@ -907,7 +940,8 @@ pub fn lay_out_with(
         inks: Inks::default(),
         bled,
         bleed: if page.bleed { mm_to_pt(BLEED_MM) } else { 0.0 },
-    }
+    };
+    (sheet, left_out)
 }
 
 /// A map's paper layer.
@@ -1011,6 +1045,16 @@ pub fn sheet(d: &Doc, map_path: &str, number: usize) -> Option<Sheet> {
 
 /// [`sheet`], with the icons its key prints.
 pub fn sheet_with(d: &Doc, map_path: &str, icons: &Icons, number: usize) -> Option<Sheet> {
+    map_sheet(d, map_path, icons, number, true).map(|(sheet, _)| sheet)
+}
+
+fn map_sheet(
+    d: &Doc,
+    map_path: &str,
+    icons: &Icons,
+    number: usize,
+    run_on: bool,
+) -> Option<(Sheet, usize)> {
     let map = d.tree().at(map_path).filter(|n| n.type_name() == "map")?;
     let paper = paper_of(&map);
     let layout = match booklet::layout_of(d.tree(), &map) {
@@ -1018,14 +1062,127 @@ pub fn sheet_with(d: &Doc, map_path: &str, icons: &Icons, number: usize) -> Opti
         _ => MapLayout::default(),
     };
     let key = locations::key(d, map_path);
-    Some(Sheet {
-        inks: inks_of(d.tree(), &map),
-        ..lay_out_with(
-            PageSpec::read(d),
-            Shape::of(paper.as_ref()),
-            layout.on_page(number),
-            key.as_ref(),
-            icons,
-        )
+    let (sheet, left_out) = lay(
+        PageSpec::read(d),
+        Shape::of(paper.as_ref()),
+        layout.on_page(number),
+        key.as_ref(),
+        icons,
+        run_on,
+    );
+    let inks = inks_of(d.tree(), &map);
+    Some((Sheet { inks, ..sheet }, left_out))
+}
+
+/// One page of a booklet, as it prints.
+#[derive(Debug, Clone)]
+pub struct BookletPage {
+    /// The page's name.
+    pub name: String,
+    /// Its map's path; None on a blank page.
+    pub map: Option<String>,
+    /// Always one page long.
+    pub sheet: Sheet,
+    /// How many of the key's places didn't fit on it.
+    pub left_out: usize,
+    /// The map is alone on its page (`map-full`), which has no room for a key.
+    pub alone: bool,
+}
+
+/// The booklet's page at `page_path`, or None when there is no page there. Its side is from its
+/// place in the `pages` order: the cover is page 1, a right-hand one.
+pub fn page_sheet(d: &Doc, page_path: &str, icons: &Icons) -> Option<BookletPage> {
+    let pages = booklet::pages(d.tree());
+    let number = pages
+        .iter()
+        .position(|p| p.path().to_string() == page_path)?
+        + 1;
+    let page = &pages[number - 1];
+    let name = name_of(page);
+    let map = page.resolve(booklet::MAP);
+    let Some(map) = map else {
+        return Some(BookletPage {
+            name,
+            map: None,
+            sheet: blank(d),
+            left_out: 0,
+            alone: false,
+        });
+    };
+    let path = map.path().to_string();
+    let (sheet, left_out) = map_sheet(d, &path, icons, number, false)?;
+    let alone = matches!(
+        booklet::layout_of(d.tree(), &map),
+        Some(Value::Choice(c)) if MapLayout::parse(&c) == Some(MapLayout::Alone)
+    );
+    Some(BookletPage {
+        name,
+        map: Some(path),
+        sheet,
+        left_out,
+        alone,
     })
+}
+
+/// Every page of the booklet, cover first; none in a collection.
+pub fn booklet_pages(d: &Doc, icons: &Icons) -> Vec<BookletPage> {
+    if !booklet::is_on(d.tree()) {
+        return Vec::new();
+    }
+    booklet::pages(d.tree())
+        .iter()
+        .filter_map(|p| page_sheet(d, &p.path().to_string(), icons))
+        .collect()
+}
+
+/// The names of the maps that are on no page, in `maps` order: a booklet doesn't print them.
+pub fn unprinted(d: &Doc) -> Vec<String> {
+    let pages = booklet::pages(d.tree());
+    let placed: Vec<_> = pages
+        .iter()
+        .filter_map(|p| p.resolve(booklet::MAP))
+        .map(|m| m.id())
+        .collect();
+    d.tree()
+        .at("/maps")
+        .map(|maps| maps.order("maps"))
+        .unwrap_or_default()
+        .iter()
+        .filter(|m| !placed.contains(&m.id()))
+        .map(name_of)
+        .collect()
+}
+
+fn name_of(n: &Node<'_>) -> String {
+    match n.value("name") {
+        Some(Value::Text(t)) => t,
+        _ => String::new(),
+    }
+}
+
+/// A booklet's blank page: the campaign's page and bleed, in the paper colour of the first map
+/// in the booklet, so it matches the printed pages (white with no map at all).
+fn blank(d: &Doc) -> Sheet {
+    let spec = PageSpec::read(d);
+    let inks = booklet::pages(d.tree())
+        .iter()
+        .find_map(|p| p.resolve(booklet::MAP))
+        .map(|m| inks_of(d.tree(), &m))
+        .unwrap_or_default();
+    let (w, h) = spec.page_mm();
+    Sheet {
+        page: (mm_to_pt(w), mm_to_pt(h)),
+        map: Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        },
+        map_px: (0, 0),
+        key: Vec::new(),
+        icons: Vec::new(),
+        inks,
+        bled: false,
+        bleed: if spec.bleed { mm_to_pt(BLEED_MM) } else { 0.0 },
+    }
 }

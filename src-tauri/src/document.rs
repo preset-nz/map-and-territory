@@ -149,6 +149,18 @@ impl DocumentHost {
             .read(|d| map_and_territory_model::print::sheet(d, map, 1))
     }
 
+    /// The booklet's pages as they print, and the names of the maps on no page.
+    pub fn booklet(
+        &self,
+        icons: &map_and_territory_model::print::Icons,
+    ) -> (
+        Vec<map_and_territory_model::print::BookletPage>,
+        Vec<String>,
+    ) {
+        use map_and_territory_model::print::{booklet_pages, unprinted};
+        self.pom.read(|d| (booklet_pages(d, icons), unprinted(d)))
+    }
+
     /// [`Self::sheet`] as PDF page `number`, with the masks of the icons its key prints.
     pub fn sheet_with(
         &self,

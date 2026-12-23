@@ -88,6 +88,18 @@ fn settings(campaign: &Node<'_>) -> (String, bool) {
     (kind, double)
 }
 
+/// Whether the campaign is a booklet.
+pub fn is_on(tree: &Tree) -> bool {
+    tree.at(CAMPAIGN).is_some_and(|c| settings(&c).0 != "none")
+}
+
+/// The pages, cover first.
+pub fn pages(tree: &Tree) -> Vec<Node<'_>> {
+    tree.at("/pages")
+        .map(|p| p.order(PAGES))
+        .unwrap_or_default()
+}
+
 /// The page `map` is on: in a booklet, the page that shows it. A collection keeps its pages,
 /// but no map is on one.
 pub fn page_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {

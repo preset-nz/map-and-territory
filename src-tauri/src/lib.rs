@@ -82,6 +82,7 @@ pub fn run() {
             export::export_choose_file,
             export::export_write_file,
             export::export_write_pdf,
+            export::export_write_booklet,
             export::export_sheet,
             examples::examples_job,
             examples::examples_write,
