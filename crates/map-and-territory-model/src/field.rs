@@ -190,6 +190,8 @@ pub struct Field {
     origin: (f64, f64),
     cols: usize,
     rows: usize,
+    /// Paper px between samples: `STEP`, or twice it once `halved`.
+    step: f64,
     values: Vec<f32>,
 }
 
@@ -215,15 +217,23 @@ impl Field {
         seed: &str,
         looseness: f64,
     ) -> (Self, Self) {
-        let (mut inner, hexes) = Self::smooth(grid, core, looseness);
+        let union =
+            (!fringe.is_subset(core)).then(|| -> Hexes { core.union(fringe).copied().collect() });
+        // the two sets are measured side by side: it is most of the work
+        let (core_field, union_field) = std::thread::scope(|s| {
+            let beside = union
+                .as_ref()
+                .map(|u| s.spawn(move || Self::smooth(grid, u, looseness)));
+            let first = Self::smooth(grid, core, looseness);
+            (first, beside.map(joined))
+        });
+        let (mut inner, hexes) = core_field;
         let noise = wobble(&inner, hand, seed);
         inner.add(&noise);
         inner.keep_centres(grid, &hexes, looseness);
-        if fringe.is_subset(core) {
+        let Some((mut outer, hexes)) = union_field else {
             return (inner.clone(), inner);
-        }
-        let union: Hexes = core.union(fringe).copied().collect();
-        let (mut outer, hexes) = Self::smooth(grid, &union, looseness);
+        };
         outer.add(&noise);
         outer.keep_centres(grid, &hexes, looseness);
         inner.join(&outer, grid, fringe.difference(core));
@@ -242,6 +252,7 @@ impl Field {
             origin: (-margin, -margin),
             cols: ((grid.paper.0 + 2.0 * margin) / STEP).ceil() as usize + 1,
             rows: ((grid.paper.1 + 2.0 * margin) / STEP).ceil() as usize + 1,
+            step: STEP,
             values: Vec::new(),
         };
         let hexes = Classes::of(grid, set, margin + BEYOND * grid.size);
@@ -351,8 +362,8 @@ impl Field {
     /// Where a sample is, in paper px.
     pub fn position(&self, col: usize, row: usize) -> (f64, f64) {
         (
-            self.origin.0 + col as f64 * STEP,
-            self.origin.1 + row as f64 * STEP,
+            self.origin.0 + col as f64 * self.step,
+            self.origin.1 + row as f64 * self.step,
         )
     }
 
@@ -362,8 +373,8 @@ impl Field {
 
     /// The field at a point of the paper, between samples; clamped to the raster.
     pub fn at(&self, x: f64, y: f64) -> f64 {
-        let fx = ((x - self.origin.0) / STEP).clamp(0.0, (self.cols - 1) as f64);
-        let fy = ((y - self.origin.1) / STEP).clamp(0.0, (self.rows - 1) as f64);
+        let fx = ((x - self.origin.0) / self.step).clamp(0.0, (self.cols - 1) as f64);
+        let fy = ((y - self.origin.1) / self.step).clamp(0.0, (self.rows - 1) as f64);
         let (c, r) = (
             (fx as usize).min(self.cols - 2),
             (fy as usize).min(self.rows - 2),
@@ -390,6 +401,41 @@ impl Field {
         }
     }
 
+    /// Every other sample: a quarter of the work for a line that needs no finer, as the ones
+    /// well off the edge don't.
+    pub fn halved(&self) -> Self {
+        let (cols, rows) = (self.cols.div_ceil(2), self.rows.div_ceil(2));
+        Self {
+            cols,
+            rows,
+            step: self.step * 2.0,
+            values: (0..cols * rows)
+                .map(|i| self.sample(2 * (i % cols), 2 * (i / cols)))
+                .collect(),
+            ..*self
+        }
+    }
+
+    /// The true distance to `line`, negative inside it, on this field's raster. A field's own
+    /// values are bent wherever a hex's centre pushed them, which shows in a line far from the
+    /// edge and not in the edge itself.
+    pub fn from_line(&self, line: &[Path]) -> Self {
+        let mut segments = Vec::new();
+        for path in line {
+            let p: Vec<Point> = path
+                .points
+                .chunks(2)
+                .map(|c| (f64::from(c[0]), f64::from(c[1])))
+                .collect();
+            let sides = if path.closed { p.len() } else { p.len() - 1 };
+            segments.extend((0..sides).map(|i| (p[i], p[(i + 1) % p.len()])));
+        }
+        Self {
+            values: self.distances(&segments),
+            ..*self
+        }
+    }
+
     /// Distance to the nearest of `segments` at every sample, negative where a ray to the left
     /// crosses them an odd number of times.
     fn distances(&self, segments: &[(Point, Point)]) -> Vec<f32> {
@@ -408,7 +454,7 @@ impl Field {
         };
         // exact beside the lines
         for (s, &(a, b)) in segments.iter().enumerate() {
-            let cell = |v: f64, o: f64| (v - o) / STEP;
+            let cell = |v: f64, o: f64| (v - o) / self.step;
             let (x0, x1) = (cell(a.0, self.origin.0), cell(b.0, self.origin.0));
             let (y0, y1) = (cell(a.1, self.origin.1), cell(b.1, self.origin.1));
             let span = |lo: f64, hi: f64, n: usize| {
@@ -428,7 +474,7 @@ impl Field {
             let first = (y0.min(y1).ceil()).max(0.0) as usize;
             let mut r = first;
             while r < rows && (r as f64) < y0.max(y1) {
-                let y = self.origin.1 + r as f64 * STEP;
+                let y = self.origin.1 + r as f64 * self.step;
                 crossings[r].push(a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1));
                 r += 1;
             }
@@ -470,7 +516,7 @@ impl Field {
             row.sort_by(f64::total_cmp);
             let mut passed = 0;
             for c in 0..cols {
-                let x = self.origin.0 + c as f64 * STEP;
+                let x = self.origin.0 + c as f64 * self.step;
                 while passed < row.len() && row[passed] < x {
                     passed += 1;
                 }
@@ -508,7 +554,7 @@ impl Field {
             } else {
                 r += t;
             }
-            (self.origin.0 + c * STEP, self.origin.1 + r * STEP)
+            (self.origin.0 + c * self.step, self.origin.1 + r * self.step)
         };
         // each crossing joins at most two others
         let mut links = vec![[usize::MAX; 2]; 2 * w * h];
@@ -587,6 +633,13 @@ impl Field {
         }
         out
     }
+}
+
+/// What a thread measuring a field made.
+pub(crate) fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    thread
+        .join()
+        .unwrap_or_else(|e| std::panic::resume_unwind(e))
 }
 
 type Point = (f64, f64);

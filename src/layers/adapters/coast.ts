@@ -28,6 +28,12 @@ export interface CoastShape {
   line: CoastCurve[];
   again: CoastCurve[];
   width: number;
+  /** The lines out to sea, the nearest first; absent with `waves` at none. */
+  ripples?: CoastCurve[][];
+  /** The high-water line, where flats part it from the coast line. */
+  tide?: CoastCurve[];
+  /** The wet sand's dashes. */
+  broken?: CoastCurve[];
 }
 
 export interface CoastState {
@@ -43,6 +49,17 @@ export interface CoastState {
 
 /** The second stroke of a scratched line, as a share of the first's width. */
 const AGAIN = 0.55;
+/** Each ripple, nearest the coast first: its width as a share of the coast line's, and how
+ * strongly it shows. */
+const RIPPLES = [
+  { width: 0.65, alpha: 0.75 },
+  { width: 0.55, alpha: 0.55 },
+  { width: 0.5, alpha: 0.38 },
+  { width: 0.45, alpha: 0.24 },
+];
+/** The high-water line and the dashes, the same way. */
+const TIDE = { width: 0.45, alpha: 0.8 };
+const BROKEN = { width: 0.65, alpha: 0.75 };
 
 function trace(ctx: CanvasRenderingContext2D, curves: CoastCurve[]) {
   ctx.beginPath();
@@ -60,6 +77,19 @@ function strokeLine(ctx: CanvasRenderingContext2D, shape: CoastShape, ink = '#00
   ctx.strokeStyle = ink;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  // the layer's opacity is already on the context
+  const whole = ctx.globalAlpha;
+  const fine = (curves: CoastCurve[] | undefined, { width, alpha }: (typeof RIPPLES)[number]) => {
+    if (!curves?.length) return;
+    ctx.globalAlpha = whole * alpha;
+    ctx.lineWidth = shape.width * width;
+    trace(ctx, curves);
+    ctx.stroke();
+  };
+  for (const [i, look] of RIPPLES.entries()) fine(shape.ripples?.[i], look);
+  fine(shape.tide, TIDE);
+  fine(shape.broken, BROKEN);
+  ctx.globalAlpha = whole;
   ctx.lineWidth = shape.width;
   trace(ctx, shape.line);
   ctx.stroke();

@@ -1,0 +1,21 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a coast’s waves and wet sand > keeps the wet sand with no waves, and draws the line alone with neither 1`] = `
+[
+  "0.80 1.30 x3",
+  "0.75 1.87 x45",
+  "1.00 2.88 x1",
+]
+`;
+
+exports[`a coast’s waves and wet sand > strokes four ripples, each fainter, then the high water and the dashes, under the coast 1`] = `
+[
+  "0.75 1.87 x1",
+  "0.55 1.58 x1",
+  "0.38 1.44 x1",
+  "0.24 1.30 x1",
+  "0.80 1.30 x3",
+  "0.75 1.87 x45",
+  "1.00 2.88 x1",
+]
+`;

@@ -484,6 +484,172 @@ fn only_what_changes_the_shape_works_it_out_again() {
     assert_ne!(again(&d), key);
 }
 
+fn set_coast(d: &mut Doc, key: &str, to: Json) {
+    run(
+        d,
+        "value.set",
+        json!({ "at": COAST, "key": key, "value": to }),
+    );
+}
+
+/// Points along curves, paper px, a few to each segment.
+fn along(curves: &[Curve]) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    for c in curves {
+        let p: Vec<f64> = c.points.iter().map(|&v| f64::from(v)).collect();
+        let mut from = (p[0], p[1]);
+        for s in p[2..].chunks(6) {
+            for k in 0..=8 {
+                let t = f64::from(k) / 8.0;
+                let u = 1.0 - t;
+                let mix = |a, b, c, d| {
+                    u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+                };
+                out.push((mix(from.0, s[0], s[2], s[4]), mix(from.1, s[1], s[3], s[5])));
+            }
+            from = (s[4], s[5]);
+        }
+    }
+    out
+}
+
+fn nearest(p: (f64, f64), to: &[(f64, f64)]) -> f64 {
+    to.iter()
+        .map(|q| (p.0 - q.0).hypot(p.1 - q.1))
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn on_paper(p: &(f64, f64)) -> bool {
+    (0.0..1200.0).contains(&p.0) && (0.0..750.0).contains(&p.1)
+}
+
+#[test]
+fn ripples_run_at_their_distances_out_to_sea() {
+    let mut d = shore();
+    for loose in [0.0, 0.5, 1.0] {
+        loosen(&mut d, loose);
+        let derived = Derived::of(d.tree());
+        let coast = shape(&derived);
+        let size = grid_of(&d).size;
+        let line = along(&coast.line);
+        assert_eq!(coast.ripples.len(), 4);
+        for (ripple, level) in coast.ripples.iter().zip(super::coast::RIPPLES) {
+            let points: Vec<_> = along(ripple).into_iter().filter(on_paper).collect();
+            assert!(!points.is_empty(), "no ripple at {level}");
+            // no loose ends: a ripple goes round, or leaves the paper to do it
+            assert!(ripple.iter().all(|c| c.closed), "a stub at {level}");
+            for p in points {
+                let off = nearest(p, &line) - level * size;
+                // one raster step, and what the curve may stray from its contour
+                assert!(off.abs() < 3.0 + 2.0, "{off:.1} px off at {level}, {p:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_narrow_channel_and_a_rock_leave_no_stubs_or_specks() {
+    let mut d = shore();
+    let size = grid_of(&d).size;
+    let sea = four(&d)[2].clone();
+    // a creek one hex wide up into the land
+    let g = grid_of(&d);
+    let creek: Vec<Json> = (0..24)
+        .map(|i| {
+            let (q, r) = g.hex_at(300.0, 40.0 + 16.0 * f64::from(i));
+            json!({ "q": q, "r": r, "terrainId": sea })
+        })
+        .collect();
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": creek }),
+    );
+    let derived = Derived::of(d.tree());
+    for ripple in &shape(&derived).ripples {
+        for c in ripple {
+            assert!(c.closed);
+            let round = along(std::slice::from_ref(c))
+                .windows(2)
+                .map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))
+                .sum::<f64>();
+            assert!(round > 2.4 * size, "a speck {round:.0} px round");
+        }
+    }
+}
+
+#[test]
+fn wet_sand_keeps_to_where_the_two_waters_are_apart() {
+    let mut d = shore();
+    let brine = four(&d)[3].clone();
+    assert!(shape(&Derived::of(d.tree())).tide.is_empty());
+    assert!(shape(&Derived::of(d.tree())).broken.is_empty());
+    set_coast(&mut d, "flats", json!([brine]));
+    let derived = Derived::of(d.tree());
+    let coast = shape(&derived);
+    let size = grid_of(&d).size;
+    let (line, tide) = (along(&coast.line), along(&coast.tide));
+    assert!(!tide.is_empty() && coast.broken.len() > 4);
+    for p in along(&coast.broken).into_iter().filter(on_paper) {
+        // by way of the point, the two edges are at least half a hex apart
+        let apart = nearest(p, &line) + nearest(p, &tide);
+        assert!(apart > 0.5 * size - 3.0, "{apart:.1} px apart at {p:?}");
+    }
+    // wet sand is the flats' own, waves or none
+    set_coast(&mut d, "waves", json!("none"));
+    let quiet = Derived::of(d.tree());
+    assert_eq!(shape(&quiet).broken, coast.broken);
+    assert!(shape(&quiet).ripples.is_empty());
+}
+
+#[test]
+fn the_dashes_stay_put_when_a_distant_hex_is_painted() {
+    let mut d = shore();
+    let [sand, _, _, brine] = four(&d);
+    set_coast(&mut d, "flats", json!([brine]));
+    let far = |curves: &[Curve]| -> Vec<(f64, f64)> {
+        along(curves)
+            .into_iter()
+            .filter(|p| on_paper(p) && p.0 > 900.0)
+            .collect()
+    };
+    let was = far(&shape(&Derived::of(d.tree())).broken);
+    let (q, r) = grid_of(&d).hex_at(100.0, 360.0);
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": [{ "q": q, "r": r, "terrainId": sand }] }),
+    );
+    let now = far(&shape(&Derived::of(d.tree())).broken);
+    assert!(!was.is_empty());
+    for p in &was {
+        assert!(nearest(*p, &now) < 2.0, "a dash moved at {p:?}");
+    }
+}
+
+#[test]
+fn without_flats_or_waves_the_coast_is_as_it_was_before_them() {
+    let mut d = shore();
+    let with = Derived::of(d.tree());
+    assert_eq!(shape(&with), shape(&Derived::of(d.tree())), "same paths");
+    set_coast(&mut d, "waves", json!("none"));
+    let without = Derived::of(d.tree());
+    let json = serde_json::to_value(shape(&without)).unwrap();
+    let keys: BTreeSet<&str> = json
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let before = [
+        "again", "fills", "flats", "key", "land", "line", "sea", "source", "width",
+    ];
+    assert!(keys.iter().all(|k| before.contains(k)), "{keys:?}");
+    assert_eq!(shape(&without).line, shape(&with).line);
+    assert_eq!(shape(&without).land, shape(&with).land);
+    assert_ne!(shape(&without).key, shape(&with).key);
+}
+
 /// The whole layer on a 16:10 map at hex size 24: reading the source, both fields, the
 /// regions, the curves and the projection's JSON.
 #[test]
@@ -495,7 +661,11 @@ fn coast_timing_layer() {
         "value.set",
         json!({ "at": "/maps/map/hexgrid", "key": "size", "value": 24.0 }),
     );
-    for flat in [false, true] {
+    let brine = four(&d)[3].clone();
+    for (flat, flats) in [(false, false), (true, false), (false, true), (true, true)] {
+        let list = if flats { json!([brine]) } else { json!([]) };
+        set_coast(&mut d, "flats", list);
+        let flats = if flats { " flats" } else { "" };
         let orientation = if flat { "flat" } else { "pointy" };
         run(
             &mut d,
@@ -526,7 +696,7 @@ fn coast_timing_layer() {
                 }
                 times.sort_by(f64::total_cmp);
                 println!(
-                    "{orientation} {name} looseness {loose}: p50 {:.1} ms, p90 {:.1} ms, {:.0} KB",
+                    "{orientation}{flats} {name} looseness {loose}: p50 {:.1} ms, p90 {:.1} ms, {:.0} KB",
                     times[25],
                     times[44],
                     bytes as f64 / 1000.0
@@ -563,6 +733,8 @@ fn writes_the_hatch_fixture() {
             json!({ "terrainId": c["terrainId"] }),
         );
     }
+    // only one shape carries ripples: they are long, and the hatch tests don't read them
+    set_coast(&mut d, "waves", json!("none"));
     let grid = grid_of(&d);
     let now = |d: &Doc| serde_json::to_value(shape(&Derived::of(d.tree()))).unwrap();
     let mut shapes = serde_json::Map::new();
@@ -593,6 +765,8 @@ fn writes_the_hatch_fixture() {
         json!({ "at": COAST, "key": "flats", "value": [brine] }),
     );
     shapes.insert("flats".into(), now(&d));
+    set_coast(&mut d, "waves", json!("ripple"));
+    shapes.insert("waves".into(), now(&d));
     let out = json!({
         "paper": { "w": grid.paper.0, "h": grid.paper.1 },
         "hexSize": grid.size,

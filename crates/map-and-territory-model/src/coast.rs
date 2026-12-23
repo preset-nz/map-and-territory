@@ -16,10 +16,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
 use super::commands::add_layer;
-use super::field::{Classes, Field, Grid, Hand, Hexes, Path, LOOSENESS, NEIGHBOURS, STEP};
+use super::field::{joined, Classes, Field, Grid, Hand, Hexes, Path, LOOSENESS, NEIGHBOURS, STEP};
 use super::freeform::{CHUNK, CHUNKS};
 use super::hatch::fnv1a64;
 use super::kinds::COAST;
+use super::noise::Perlin;
 use super::terrain::Terrains;
 use super::{print, voxels, MapAndTerritory};
 
@@ -35,9 +36,32 @@ pub const FLATS: &str = "flats";
 pub const SEA: &str = "sea";
 /// How loosely the line follows the hexes, 0 to 1 (`field.rs`).
 pub const LOOSE: &str = "looseness";
+/// The lines out to sea: `none` or `ripple`.
+pub const WAVES: &str = "waves";
+/// `waves`' choices, the default first.
+pub const WAVE_STYLES: &[&str] = &["ripple", "none"];
 
 /// The coast line's width, in hex radii.
 const LINE: f64 = 0.09;
+/// How far out to sea each ripple runs, in hex radii from the low-water line.
+pub(crate) const RIPPLES: [f64; 4] = [0.35, 0.8, 1.3, 1.9];
+/// A ripple loop shorter round than this, or thinner across on average, is a speck and is
+/// left out, in hex radii.
+const SPECK_ROUND: f64 = 2.5;
+const SPECK_ACROSS: f64 = 0.2;
+/// A piece of a ripple or a tide line with ends is left out when shorter than this, in hex
+/// radii.
+const STUB: f64 = 1.0;
+/// The tide lines are drawn where high and low water are this far apart, in hex radii.
+const APART: f64 = 0.5;
+/// Where the two broken lines of the wet sand run, from high water (0) to low (1).
+const TIDES: [f64; 2] = [1.0 / 3.0, 2.0 / 3.0];
+/// The breaks of the wet sand's lines, cut where a noise fixed to the paper dips: its
+/// wavelength and the level under which the line is left out, and the shortest dash kept, all
+/// lengths in hex radii.
+const BREAK_WAVE: f64 = 0.55;
+const BREAK_UNDER: f64 = -0.12;
+const DASH: f64 = 0.2;
 /// How far round the paper hexes are classed, in hex radii.
 const REACH: f64 = 2.0;
 /// How many rings a spill hex looks through for its terrain.
@@ -264,6 +288,7 @@ pub(crate) struct Inputs {
     pub(crate) hand: Hand,
     pub(crate) seed: String,
     looseness: f64,
+    ripple: bool,
     inside: BTreeSet<String>,
     flats: BTreeSet<String>,
     sea: Option<String>,
@@ -281,6 +306,7 @@ impl Default for Inputs {
             hand: Hand::Clean,
             seed: String::new(),
             looseness: LOOSENESS,
+            ripple: true,
             inside: BTreeSet::new(),
             flats: BTreeSet::new(),
             sea: None,
@@ -345,6 +371,8 @@ pub(crate) fn inputs_of(
             Some(Value::Int(i)) => i as f64,
             _ => LOOSENESS,
         },
+        // a coast saved before there were waves takes the default, as looseness does
+        ripple: !matches!(layer.value(WAVES), Some(Value::Choice(c)) if c == "none"),
         inside,
         flats,
         sea,
@@ -396,6 +424,15 @@ pub struct Coast {
     pub again: Vec<Curve>,
     /// The line's width in paper px.
     pub width: f64,
+    /// The lines out to sea, the nearest to the coast first. Empty with `waves` at none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ripples: Vec<Vec<Curve>>,
+    /// The high-water line, where the flats part it from the coast line.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tide: Vec<Curve>,
+    /// The wet sand's broken lines, each dash a curve of its own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub broken: Vec<Curve>,
     #[serde(skip)]
     inputs: Inputs,
 }
@@ -429,14 +466,24 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     let core = listed(&inputs.inside);
     let fringe: Hexes = listed(&inputs.flats).difference(&core).copied().collect();
     let union: Hexes = core.union(&fringe).copied().collect();
-    let (high, low) = Field::nested(
-        grid,
-        &core,
-        &fringe,
-        inputs.hand,
-        &inputs.seed,
-        inputs.looseness,
-    );
+    // the scratched hand's second line is a field of its own, measured beside the others
+    let ((high, low), again) = std::thread::scope(|s| {
+        let again = (inputs.hand == Hand::Scratched).then(|| {
+            s.spawn(|| {
+                let seed = format!("{}:again", inputs.seed);
+                Field::of(grid, &union, inputs.hand, &seed, inputs.looseness)
+            })
+        });
+        let both = Field::nested(
+            grid,
+            &core,
+            &fringe,
+            inputs.hand,
+            &inputs.seed,
+            inputs.looseness,
+        );
+        (both, again.map(joined))
+    });
 
     let reach = REACH * grid.size;
     let dry = Classes::of(grid, &core, reach);
@@ -540,7 +587,8 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     }
     let [mut land, mut flats, sea] = regions;
 
-    let line = curves(&low.contours(0.0));
+    let edge = low.contours(0.0);
+    let line = curves(&edge);
     if fringe.is_empty() {
         flats = Region::default();
         land.path = line.clone();
@@ -548,10 +596,14 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
         flats.path = line.clone();
         land.path = curves(&high.contours(0.0));
     }
-    if inputs.hand == Hand::Scratched {
-        let seed = format!("{}:again", inputs.seed);
-        let again = Field::of(grid, &union, inputs.hand, &seed, inputs.looseness);
+    if let Some(again) = again {
         out.again = curves(&again.contours(0.0));
+    }
+    if inputs.ripple {
+        out.ripples = ripples(&low, &edge, grid.size);
+    }
+    if !fringe.is_empty() {
+        (out.tide, out.broken) = wet_sand(&high, &low, grid.size, &inputs.seed);
     }
     out.fills = fills;
     out.sea = sea;
@@ -559,6 +611,117 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     out.land = land;
     out.line = line;
     out.inputs = inputs;
+    out
+}
+
+/// The ripples: lines at each of `RIPPLES` out from `edge`, the low-water line.
+fn ripples(low: &Field, edge: &[Path], size: f64) -> Vec<Vec<Curve>> {
+    let open = low.halved().from_line(edge);
+    RIPPLES
+        .iter()
+        .map(|level| {
+            let mut paths = open.contours(level * size);
+            paths.retain(|p| reads(p, size));
+            curves(&paths)
+        })
+        .collect()
+}
+
+/// Whether a line is big enough to read as one.
+fn reads(path: &Path, size: f64) -> bool {
+    let points = pairs(path);
+    let n = points.len();
+    let sides = if path.closed { n } else { n - 1 };
+    let (mut length, mut twice) = (0.0, 0.0);
+    for i in 0..sides {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        length += (b.0 - a.0).hypot(b.1 - a.1);
+        twice += a.0 * b.1 - b.0 * a.1;
+    }
+    if path.closed {
+        length >= SPECK_ROUND * size && f64::abs(twice) / length >= SPECK_ACROSS * size
+    } else {
+        length >= STUB * size
+    }
+}
+
+fn pairs(path: &Path) -> Vec<(f64, f64)> {
+    path.points
+        .chunks(2)
+        .map(|c| (f64::from(c[0]), f64::from(c[1])))
+        .collect()
+}
+
+/// The high-water line and the broken lines between it and low water.
+fn wet_sand(high: &Field, low: &Field, size: f64, seed: &str) -> (Vec<Curve>, Vec<Curve>) {
+    // the high-water line runs on into the coast line, so it has no loose ends short of it
+    let met = (LINE * size) as f32;
+    let edge = high.zip(low, |h, l| if h - l > met { h } else { f32::NAN });
+    let mut tide = edge.contours(0.0);
+    tide.retain(|p| reads(p, size));
+    let apart = (APART * size) as f32;
+    let share = high.halved().zip(&low.halved(), |h, l| {
+        if h >= 0.0 && l < 0.0 && h - l > apart {
+            h / (h - l)
+        } else {
+            f32::NAN
+        }
+    });
+    let noise = Perlin::new(&format!("{seed}:breaks"));
+    let broken: Vec<Path> = TIDES
+        .iter()
+        .flat_map(|&t| share.contours(t))
+        .filter(|p| reads(p, size))
+        .flat_map(|p| dashes(&p, &noise, size))
+        .collect();
+    (curves(&tide), curves(&broken))
+}
+
+/// `path` cut into dashes where the noise, fixed to the paper, is high enough. The breaks stay
+/// where they are however long the line is and wherever it starts, so none crawls along it
+/// when the coast changes somewhere else.
+fn dashes(path: &Path, noise: &Perlin, size: f64) -> Vec<Path> {
+    /// Between the points tried, in paper px.
+    const EVERY: f64 = 1.0;
+    let mut points = pairs(path);
+    if path.closed {
+        points.push(points[0]);
+    }
+    let wave = BREAK_WAVE * size;
+    let mut out = Vec::new();
+    let mut dash: Vec<(f64, f64)> = Vec::new();
+    let mut end = |dash: &mut Vec<(f64, f64)>| {
+        let long: f64 = dash
+            .windows(2)
+            .map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))
+            .sum();
+        if long >= DASH * size {
+            // every third point is plenty for a curve this short
+            let kept = dash
+                .iter()
+                .enumerate()
+                .filter(|&(i, _)| i % 3 == 0 || i + 1 == dash.len());
+            out.push(Path {
+                closed: false,
+                points: kept.flat_map(|(_, p)| [p.0 as f32, p.1 as f32]).collect(),
+            });
+        }
+        dash.clear();
+    };
+    for side in points.windows(2) {
+        let (a, b) = (side[0], side[1]);
+        let steps = ((b.0 - a.0).hypot(b.1 - a.1) / EVERY).ceil().max(1.0) as usize;
+        for k in 0..steps {
+            let t = k as f64 / steps as f64;
+            let p = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+            if noise.noise_2d(p.0 / wave, p.1 / wave) > BREAK_UNDER {
+                dash.push(p);
+            } else {
+                end(&mut dash);
+            }
+        }
+    }
+    end(&mut dash);
     out
 }
 

@@ -277,6 +277,21 @@
             0.0,
             1.0
           ]
+        },
+        {
+          "choice_labels": {
+            "none": "None",
+            "ripple": "Ripples"
+          },
+          "choices": [
+            "ripple",
+            "none"
+          ],
+          "default": "ripple",
+          "description": "The lines out to sea, following the coast and fading as they go.",
+          "key": "waves",
+          "kind": "choice",
+          "label": "Waves"
         }
       ]
     },
