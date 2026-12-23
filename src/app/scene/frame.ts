@@ -782,7 +782,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       return known.state;
     }
     const layerMarker = base.marker as LocationMarker;
-    const locations: PlacedLocation[] = children.map((c) => {
+    // one switched off is not there at all; its number stays counted
+    const drawn = children.filter((c) => c.values?.visible !== false);
+    const locations: PlacedLocation[] = drawn.map((c) => {
       const v = c.values ?? {};
       // the icon's path as written: a reference's file, never bytes
       const icon = c.refs?.icon?.file;

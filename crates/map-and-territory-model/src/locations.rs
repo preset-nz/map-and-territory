@@ -48,7 +48,7 @@ pub struct KeyEntry {
     /// The path of the place's own drawing (epic 39), as written; a print sets it where the
     /// number would be.
     pub icon: Option<String>,
-    /// Marked hidden, or in a layer that is switched off: the window may show it, a print
+    /// Marked hidden, switched off, or in a layer that is: the window may show it, a print
     /// leaves it out.
     pub hidden: bool,
 }
@@ -174,7 +174,9 @@ pub fn key(d: &Doc, map: &str) -> Option<Key> {
                     at: named.map(|(_, name)| name),
                     description: text(&place, "description"),
                     icon: place.reference("icon").and_then(|r| r.file.clone()),
-                    hidden: off(&place, "hidden", false) || off(&layer, "visible", true),
+                    hidden: off(&place, "hidden", false)
+                        || off(&place, "visible", true)
+                        || off(&layer, "visible", true),
                 };
                 (stands, entry)
             },

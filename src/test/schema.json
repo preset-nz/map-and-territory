@@ -1597,6 +1597,13 @@
           }
         },
         {
+          "default": true,
+          "description": "Whether the place is drawn. Off, it is gone from the map and the printed key; the other places keep their numbers.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
           "default": false,
           "description": "A secret for the map's owner: dashed and faint in the window, left out of an export.",
           "key": "hidden",

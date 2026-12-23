@@ -285,6 +285,18 @@ fn the_key_numbers_from_the_top_layer_and_lists_the_unnumbered_last() {
     let k = key(&d, MAP).unwrap();
     assert_eq!((k.entries[0].number, k.entries[0].hidden), (Some(1), true));
     assert!(!k.entries[1].hidden);
+
+    // so does a place switched off by itself, as one undo step
+    let keep = d.tree().at(low.as_str()).unwrap().order("locations")[0]
+        .path()
+        .to_string();
+    d.run("node.set-visible", &json!({ "at": keep, "visible": false }))
+        .unwrap();
+    assert_eq!(d.tree().undo_label(), Some("Hide Place"));
+    let entry = key(&d, MAP).unwrap().entries[1].clone();
+    assert_eq!((entry.number, entry.hidden), (Some(2), true));
+    d.undo().unwrap();
+    assert!(!key(&d, MAP).unwrap().entries[1].hidden);
 }
 
 #[test]

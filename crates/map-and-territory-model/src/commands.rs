@@ -715,6 +715,7 @@ fn noun(d: &Doc, at: &str) -> &'static str {
         .as_deref()
     {
         Some("map") => "Map",
+        Some("location") => "Place",
         Some(t) => furniture_kind(t).map_or("Layer", |k| k.base),
         None => "Layer",
     }

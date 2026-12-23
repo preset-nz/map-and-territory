@@ -1026,6 +1026,11 @@ pub fn declare(k: &mut Kinds) {
                 "Hexes",
                 "Where it is: one hex for a place, several for an area.",
             )
+            .bool("visible", true)
+            .described(
+                "Visible",
+                "Whether the place is drawn. Off, it is gone from the map and the printed key; the other places keep their numbers.",
+            )
             .bool("hidden", false)
             .described(
                 "Hidden",

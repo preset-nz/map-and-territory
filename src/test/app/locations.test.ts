@@ -140,6 +140,19 @@ describe('location numbers', () => {
     });
   });
 
+  it('leaves out a place switched off, in the window too, and the rest keep their numbers', () => {
+    const rows = doc();
+    rows.a1 = { ...rows.a1, values: { ...rows.a1.values, visible: false } };
+    expect(placed(rows, 'a').map((l) => [l.id, l.number])).toEqual([['a2', 3]]);
+    const builder = createFrameBuilder(schema);
+    const at = (r: Record<string, Row>) =>
+      builder.build(source(r), 'm', { w: 800, h: 600 }, 1).layers.find((l) => l.id === 'a')
+        ?.state as { locations: PlacedLocation[] };
+    // the same builder shows it again when it is switched back on
+    expect(at(rows).locations).toHaveLength(1);
+    expect(at(doc()).locations).toHaveLength(2);
+  });
+
   it('prints in the grid’s ink on the paper’s colour, in the map’s face', () => {
     const rows = doc();
     rows.m = { ...rows.m, values: { face: 'serif' } };

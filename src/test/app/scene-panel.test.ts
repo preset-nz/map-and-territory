@@ -142,6 +142,14 @@ describe('scene tree logic', () => {
       duplicate: false,
       delete: false,
     });
+    // a place has an eye of its own, and still can't be duplicated
+    const bed = { id: 'b', path: '/maps/map/locations/bed', type: 'location' };
+    expect(actionsFor({ ...bed, values: { name: 'Bed', visible: false } })).toEqual({
+      rename: true,
+      visible: false,
+      duplicate: false,
+      delete: true,
+    });
     expect(actionsFor(grid)).toMatchObject({ visible: true, duplicate: false, delete: false });
     expect(actionsFor(freeform)).toMatchObject({ rename: true, duplicate: true, delete: true });
     expect(actionsFor(map)).toMatchObject({ rename: true, duplicate: true, delete: true });
