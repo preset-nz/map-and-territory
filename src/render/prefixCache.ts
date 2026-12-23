@@ -3,7 +3,11 @@
 // are the same (README decision 3). Resources a layer draws from that arrive later (a texture,
 // the faces) are counted in the frame's globals, so one landing redraws from layer 0. This
 // module only decides; the backend owns the bitmap.
+//
+// Where the setting marks dark terrains, a layer that reads the ground also changes when a fill
+// anywhere in the stack does (`ground.ts`), so no bitmap holding one outlives the ground it drew on.
 import { gridEnv } from './grid-env';
+import { readsGround } from './ground';
 import { layerKey } from './keys';
 import type { LayerPass, SceneFrame } from './types';
 
@@ -69,12 +73,15 @@ const globalOf = (f: SceneFrame, resources: number): Global => ({
     .join('\n'),
 });
 
-export class PrefixPlanner {
-  private prev: { global: Global; entries: Entry[] } | null = null;
-  private cache: { p: number; global: Global; entries: Entry[] } | null = null;
-  private pending: { p: number; global: Global; entries: Entry[] } | null = null;
+type Snapshot = { p: number; global: Global; entries: Entry[]; ground: string };
 
-  plan(frame: SceneFrame, resources = 0): PrefixPlan {
+export class PrefixPlanner {
+  private prev: { global: Global; entries: Entry[]; ground: string } | null = null;
+  private cache: Snapshot | null = null;
+  private pending: Snapshot | null = null;
+
+  /** `ground` is the frame's `groundKey`, empty where nothing is marked. */
+  plan(frame: SceneFrame, resources = 0, ground = ''): PrefixPlan {
     const global = globalOf(frame, resources);
     const entries: Entry[] = frame.layers.map((l) => ({
       id: l.id,
@@ -98,11 +105,16 @@ export class PrefixPlanner {
         }
       }
     }
-    this.prev = { global, entries };
+    // the lowest layer that reads the ground; n when nothing is marked or none does
+    const found = ground ? frame.layers.findIndex(readsGround) : -1;
+    const reader = found < 0 ? n : found;
+    if (this.prev && this.prev.ground !== ground) i = Math.min(i, reader);
+    this.prev = { global, entries, ground };
 
     const c = this.cache;
     let reuse = 0;
-    if (c && c.p > 0 && c.p <= n && sameGlobal(c.global, global)) {
+    const stands = c && (c.ground === ground || c.p <= reader);
+    if (c && stands && c.p > 0 && c.p <= n && sameGlobal(c.global, global)) {
       if (c.entries.every((e, k) => sameEntry(e, entries[k]))) reuse = c.p;
     }
     this.pending = null;
@@ -112,7 +124,7 @@ export class PrefixPlanner {
       this.cache = null;
       return { reuse: 0, snapshotAt: null };
     }
-    this.pending = { p, global, entries: entries.slice(0, p) };
+    this.pending = { p, global, entries: entries.slice(0, p), ground };
     return { reuse, snapshotAt: p };
   }
 
