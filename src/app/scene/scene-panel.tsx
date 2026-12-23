@@ -17,12 +17,13 @@ import {
   PAGES_PATH,
   useFreeMaps,
   useHatchingRows,
+  useMapLayers,
   useOrder,
   useOrderAt,
   useShownRow,
   useShownRowAt,
 } from '../mirror';
-import { type Selected, selection } from '../selection';
+import { type Selected, selection, useActiveMapId } from '../selection';
 import { useDelete } from './commands';
 import { CAMPAIGN_PATH } from './frame';
 import { useMapIds } from './maps';
@@ -38,9 +39,22 @@ import {
   pageMap,
   type TreeRow,
 } from './tree';
+import { type DragHandlers, usePageDrag } from './use-page-drag';
 
 const isSelected = (s: Selected, kind: Selected['kind'], id?: string) =>
   s.kind === kind && (id === undefined || ('id' in s && s.id === id));
+
+/** A base map's row as a view lists it: its layers aren't edited there. */
+interface FromBase {
+  view: string;
+  viewPath: string;
+  /** The view leaves it out. */
+  hidden: boolean;
+}
+
+/** A base layer is listed under its own map too, so the selection says which row it is. */
+const isRowSelected = (s: Selected, id: string, from?: FromBase) =>
+  s.kind === 'layer' && s.id === id && s.view === from?.view;
 
 /**
  * The campaign, its maps and each map's furniture and layers, top first (epic 16 story 2,
@@ -77,21 +91,32 @@ export const ScenePanel = memo(function ScenePanel() {
           <p className="px-3 py-2 text-muted-foreground text-xs">No maps yet. Map ▸ New Map.</p>
         )}
       </div>
+      <HatchingSection selected={selected} named={maps.length > 1} />
     </div>
   );
 });
 
 /**
  * A booklet's pages, cover first and back last, each with its map under it (epic 32 story 4).
- * The maps on no page follow under their own heading, so every map stays in reach.
+ * The maps on no page follow under their own heading, so every map stays in reach, and one is
+ * dragged from there onto a page.
  */
 function Pages({ maps, selected }: { maps: readonly string[]; selected: Selected }) {
   const ids = useOrderAt(PAGES_PATH, 'pages');
   const free = useFreeMaps(maps);
+  const run = useRun();
+  const mirror = useMirror();
+  const drag = usePageDrag((map, page) => {
+    const at = mirror.node(page)?.path;
+    const path = mirror.node(map)?.path;
+    if (!at || !path) return;
+    run('page.set-map', { at, map: path });
+    selection.selectPage(page);
+  });
   return (
     <>
       {ids.map((id) => (
-        <PageItem key={id} id={id} free={free} selected={selected} />
+        <PageItem key={id} id={id} free={free} selected={selected} dropping={drag.over === id} />
       ))}
       {free.length > 0 && (
         // biome-ignore lint/a11y/useSemanticElements: a group inside a tree
@@ -102,7 +127,7 @@ function Pages({ maps, selected }: { maps: readonly string[]; selected: Selected
         >
           <p className="px-2 py-1 text-muted-foreground text-xs">Not on a page</p>
           {free.map((map) => (
-            <MapItem key={map.id} id={map.id} selected={selected} />
+            <MapItem key={map.id} id={map.id} selected={selected} drag={drag.handlers(map.id)} />
           ))}
         </div>
       )}
@@ -114,10 +139,13 @@ function PageItem({
   id,
   free,
   selected,
+  dropping,
 }: {
   id: string;
   free: readonly TreeRow[];
   selected: Selected;
+  /** A dragged map is over this page: it goes here when let go. */
+  dropping: boolean;
 }) {
   const row = useShownRow(id);
   const run = useRun();
@@ -126,7 +154,10 @@ function PageItem({
   const map = pageMap(row);
   const setMap = (path: string | null) => run('page.set-map', { at: row.path, map: path });
   return (
-    <>
+    <div
+      data-drop-page={id}
+      className={cn('rounded-sm', dropping && 'ring-1 ring-ring ring-inset')}
+    >
       <Item
         row={row}
         depth={0}
@@ -151,26 +182,33 @@ function PageItem({
         }
       />
       {map && <MapItem id={map} selected={selected} depth={1} />}
-    </>
+    </div>
   );
 }
 
-function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; depth?: number }) {
+function MapItem({
+  id,
+  selected,
+  depth = 0,
+  drag,
+}: {
+  id: string;
+  selected: Selected;
+  depth?: number;
+  /** A map on no page is dragged by its row onto one. */
+  drag?: DragHandlers;
+}) {
   const row = useShownRow(id);
-  const layers = useOrder(id, 'layers');
+  const layers = useMapLayers(id);
+  const base = useShownRow(row?.refs?.base?.node);
+  const mirror = useMirror();
   const furniture = useOrder(id, 'furniture');
   const [open, setOpen] = useState(true);
-  const [mode, setMode] = useState<HatchingMode>('hatch');
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
-  const top = [...layers].reverse();
-  const hatching = useHatchingRows(top, mode, folded);
   if (!row) return null;
-  const toggleFold = (layer: string) =>
-    setFolded((f) => {
-      const next = new Set(f);
-      if (!next.delete(layer)) next.add(layer);
-      return next;
-    });
+  const fromBase = (layer: string): FromBase | undefined => {
+    const l = layers.find((x) => x.id === layer);
+    return l?.base ? { view: id, viewPath: row.path, hidden: l.hidden } : undefined;
+  };
   return (
     <>
       <Item
@@ -181,6 +219,8 @@ function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; 
         icon={<Icons.MapTrifold />}
         expanded={open}
         onToggleExpanded={() => setOpen((o) => !o)}
+        viewOf={base && displayName(base, mirror.schema)}
+        drag={drag}
       />
       {open && furniture.length > 0 && (
         // Its own section: a rule under it parts it from the layers. A group of tree items is
@@ -203,32 +243,15 @@ function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; 
         </div>
       )}
       {open &&
-        top.map((layerId) => (
-          <LayerItem key={layerId} id={layerId} selected={selected} depth={depth + 1} />
+        layers.map((l) => (
+          <LayerItem
+            key={l.id}
+            id={l.id}
+            selected={selected}
+            depth={depth + 1}
+            from={fromBase(l.id)}
+          />
         ))}
-      {open && hatching.length > 0 && (
-        // biome-ignore lint/a11y/useSemanticElements: a group inside a tree
-        <div
-          role="group"
-          aria-label="Hatching"
-          className="mt-2 border-sidebar-border border-t pt-1"
-        >
-          <div className="flex items-center justify-between py-1 pr-1 pl-2">
-            <p className="text-muted-foreground text-xs">Hatching</p>
-            <HatchingModeToggle mode={mode} onChange={setMode} />
-          </div>
-          {hatching.map((h) => (
-            <HatchingItem
-              key={h.key}
-              hatching={h}
-              selected={selected}
-              depth={depth + 1}
-              open={!folded.has(h.layer)}
-              onToggle={() => toggleFold(h.layer)}
-            />
-          ))}
-        </div>
-      )}
     </>
   );
 }
@@ -236,6 +259,64 @@ function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; 
 // Geometry of the guide: a row's icon sits 30 px in from its left padding (16 caret slot, 6 gap,
 // 8 to the icon's centre); a child is indented 20 px, so the line has room to turn.
 const CHILD_INDENT = 20;
+
+/**
+ * The hatches of the map that is drawn, under the list and in view however long the list is.
+ * One section for the panel: a booklet lists a map per page, and a section under each buried
+ * the pages (Georg, 2026-12-24). With several maps the heading says whose hatches they are.
+ */
+function HatchingSection({ selected, named }: { selected: Selected; named: boolean }) {
+  const id = useActiveMapId();
+  const map = useShownRow(id);
+  const layers = useMapLayers(id);
+  const mirror = useMirror();
+  const [mode, setMode] = useState<HatchingMode>('hatch');
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const hatching = useHatchingRows(
+    layers.map((l) => l.id),
+    mode,
+    folded,
+  );
+  if (!map || hatching.length === 0) return null;
+  const fromBase = (layer: string): FromBase | undefined => {
+    const l = layers.find((x) => x.id === layer);
+    return l?.base ? { view: map.id, viewPath: map.path, hidden: l.hidden } : undefined;
+  };
+  const toggleFold = (layer: string) =>
+    setFolded((f) => {
+      const next = new Set(f);
+      if (!next.delete(layer)) next.add(layer);
+      return next;
+    });
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled part of the panel, not a form's fieldset
+    <div
+      role="group"
+      aria-label="Hatching"
+      className="flex max-h-2/5 shrink-0 flex-col border-sidebar-border border-t px-1 pt-1 pb-2"
+    >
+      <div className="flex items-center justify-between gap-2 py-1 pr-1 pl-2">
+        <p className="min-w-0 truncate text-muted-foreground text-xs">
+          Hatching{named && ` on ${displayName(map, mirror.schema)}`}
+        </p>
+        <HatchingModeToggle mode={mode} onChange={setMode} />
+      </div>
+      <div role="tree" aria-label="Hatching" className="min-h-0 overflow-y-auto">
+        {hatching.map((h) => (
+          <HatchingItem
+            key={h.key}
+            hatching={h}
+            selected={selected}
+            depth={0}
+            from={fromBase(h.layer)}
+            open={!folded.has(h.layer)}
+            onToggle={() => toggleFold(h.layer)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /**
  * A row of the Hatching section: a parent with its fold arrow, or a child under it with a line
@@ -248,10 +329,12 @@ function HatchingItem({
   depth,
   open,
   onToggle,
+  from,
 }: {
   hatching: HatchingRow;
   selected: Selected;
   depth: number;
+  from?: FromBase;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -266,8 +349,9 @@ function HatchingItem({
       indent={child ? pad + CHILD_INDENT : pad}
       guide={hatching.line && { line: hatching.line, left: pad + 29.5 }}
       tabbable={false}
-      selected={isSelected(selected, 'layer', hatching.layer)}
-      onSelect={() => selection.selectLayer(hatching.layer)}
+      from={from}
+      selected={isRowSelected(selected, hatching.layer, from)}
+      onSelect={() => selection.selectLayer(hatching.layer, from?.view)}
       icon={<Icons.Stack />}
       expanded={hatching.foldable ? open : undefined}
       onToggleExpanded={hatching.foldable ? onToggle : undefined}
@@ -312,11 +396,13 @@ function LayerItem({
   selected,
   icon = <Icons.Stack />,
   depth = 1,
+  from,
 }: {
   id: string;
   selected: Selected;
   icon?: React.ReactNode;
   depth?: number;
+  from?: FromBase;
 }) {
   const row = useShownRow(id);
   const mirror = useMirror();
@@ -329,12 +415,13 @@ function LayerItem({
         row={row}
         depth={depth}
         title={link?.title}
-        selected={isSelected(selected, 'layer', id)}
-        onSelect={() => selection.selectLayer(id)}
-        icon={row.type === 'locations' ? <Icons.MapPinArea /> : icon}
+        from={from}
+        selected={isRowSelected(selected, id, from)}
+        onSelect={() => selection.selectLayer(id, from?.view)}
+        icon={from ? <Icons.Link /> : row.type === 'locations' ? <Icons.MapPinArea /> : icon}
       />
       {row.type === 'locations' && (
-        <LocationItems layerId={id} selected={selected} depth={depth + 1} />
+        <LocationItems layerId={id} selected={selected} depth={depth + 1} from={from} />
       )}
     </>
   );
@@ -345,24 +432,39 @@ function LocationItems({
   layerId,
   selected,
   depth,
+  from,
 }: {
   layerId: string;
   selected: Selected;
   depth: number;
+  from?: FromBase;
 }) {
   const ids = useOrder(layerId, 'locations');
-  return ids.map((id) => <LocationItem key={id} id={id} selected={selected} depth={depth} />);
+  return ids.map((id) => (
+    <LocationItem key={id} id={id} selected={selected} depth={depth} from={from} />
+  ));
 }
 
-function LocationItem({ id, selected, depth }: { id: string; selected: Selected; depth: number }) {
+function LocationItem({
+  id,
+  selected,
+  depth,
+  from,
+}: {
+  id: string;
+  selected: Selected;
+  depth: number;
+  from?: FromBase;
+}) {
   const row = useShownRow(id);
   if (!row) return null;
   return (
     <Item
       row={row}
       depth={depth}
-      selected={isSelected(selected, 'layer', id)}
-      onSelect={() => selection.selectLayer(id)}
+      from={from}
+      selected={isRowSelected(selected, id, from)}
+      onSelect={() => selection.selectLayer(id, from?.view)}
       icon={<Icons.MapPin />}
     />
   );
@@ -416,6 +518,10 @@ interface ItemProps {
   guide?: { line: HatchingLine; left: number };
   /** Whether the row can take the tab stop; false for a second row of a layer already listed. */
   tabbable?: boolean;
+  from?: FromBase;
+  /** The name of the base map, on a view's own row. */
+  viewOf?: string;
+  drag?: DragHandlers;
 }
 
 function Item({
@@ -432,11 +538,27 @@ function Item({
   indent,
   guide,
   tabbable = true,
+  from,
+  viewOf,
+  drag,
 }: ItemProps) {
   const run = useRun();
   const remove = useDelete();
   const mirror = useMirror();
-  const actions = actionsFor(row);
+  const offered = actionsFor(row);
+  // a base's row only shows or hides, and only the view's own say: never the layer's `visible`.
+  // Paper, grid and places have no say there; one hidden on the base just shows that it is.
+  const hiddenOnBase = offered.visible === false;
+  const viewHides = from && offered.duplicate;
+  const actions = from
+    ? {
+        rename: false,
+        duplicate: false,
+        delete: false,
+        visible: hiddenOnBase ? false : viewHides ? !from.hidden : undefined,
+      }
+    : offered;
+  const eyeOff = from !== undefined && (!viewHides || (hiddenOnBase && !from.hidden));
   const [renaming, setRenaming] = useState(false);
   const name = displayName(row, mirror.schema);
 
@@ -455,6 +577,7 @@ function Item({
       <ContextMenuTrigger
         render={
           <div
+            {...drag}
             role="treeitem"
             title={title}
             aria-selected={selected}
@@ -468,12 +591,16 @@ function Item({
                 onSelect();
               }
             }}
-            onDoubleClick={() => actions.rename && setRenaming(true)}
+            onDoubleClick={() => {
+              if (from) selection.selectLayer(row.id);
+              else if (actions.rename) setRenaming(true);
+            }}
             onContextMenu={onSelect}
             style={{ paddingLeft: indent ?? 4 + depth * 12 }}
             className={cn(
               'group relative flex h-7 cursor-default items-center gap-1.5 rounded-sm pr-1 text-sm',
               heading && 'mb-1 font-semibold',
+              drag && 'select-none',
               selected
                 ? 'bg-sidebar-accent text-sidebar-accent-foreground'
                 : 'hover:bg-sidebar-accent/50',
@@ -511,18 +638,35 @@ function Item({
           />
         ) : (
           <span
-            className={cn('min-w-0 flex-1 truncate', actions.visible === false && 'opacity-50')}
+            className={cn(
+              'min-w-0 flex-1 truncate',
+              from && 'text-muted-foreground',
+              actions.visible === false && 'opacity-50',
+            )}
           >
             {name}
+            {viewOf && (
+              <Icons.Link
+                size={12}
+                role="img"
+                aria-label={`View of ${viewOf}`}
+                className="ml-1.5 inline text-muted-foreground"
+              />
+            )}
           </span>
         )}
         {actions.visible !== undefined && (
           <button
             type="button"
             aria-label={actions.visible ? `Hide ${name}` : `Show ${name}`}
+            disabled={eyeOff}
             onClick={(e) => {
               e.stopPropagation();
-              run('node.set-visible', { at: row.path, visible: !actions.visible });
+              if (from) {
+                run('map.set-hidden', { at: from.viewPath, layer: row.id, hidden: !from.hidden });
+              } else {
+                run('node.set-visible', { at: row.path, visible: !actions.visible });
+              }
             }}
             className={cn(
               'grid size-6 place-items-center rounded-sm text-muted-foreground hover:text-foreground',

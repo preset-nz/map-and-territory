@@ -6,7 +6,8 @@
 //!
 //! The key ([`key`]) lists a map's places by number for a print ([`Key::printable`] leaves
 //! out the hidden). [`places`] numbers them, once: the key reads it, and so does the
-//! `Derived` projection the window gets (`derived.rs`).
+//! `Derived` projection the window gets (`derived.rs`). On a map that prints its hexes' names
+//! each place in the key carries one (epic 38), and the unnumbered ones are listed by it.
 //!
 //! Commands: `location.set-icon` gives a place a drawing of its own (epic 39, `icon.rs`);
 //! `locations.add` puts a location on a hex; `locations.hex` grows a location into
@@ -22,7 +23,8 @@ use serde_json::json;
 
 use super::commands::next_name;
 use super::kinds::LOCATION_CATEGORY_LABELS;
-use super::{icon, texture, MapAndTerritory};
+use super::views;
+use super::{coords, icon, texture, MapAndTerritory};
 
 type Doc = Document<MapAndTerritory>;
 
@@ -39,13 +41,21 @@ pub struct KeyEntry {
     pub name: String,
     /// The category's name ("Shrine").
     pub category: String,
+    /// The name of its hex ("C4"), on a map that prints them: an area's first in reading
+    /// order. None when no hex of it has one.
+    pub at: Option<String>,
     pub description: String,
-    /// Marked hidden, or in a layer that is switched off: the window may show it, a print
+    /// The path of the place's own drawing (epic 39), as written; a print sets it where the
+    /// number would be.
+    pub icon: Option<String>,
+    /// Marked hidden, switched off, or in a layer that is: the window may show it, a print
     /// leaves it out.
     pub hidden: bool,
 }
 
-/// A map's key: every place, numbered layers first in their numbering, then the rest.
+/// A map's key: every place, numbered layers first in their numbering, then the rest. The
+/// rest run in the layers' order, or on a map that prints its hexes' names by where they are,
+/// row by row down the page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Key {
     /// The map's name, for the page's heading.
@@ -67,6 +77,11 @@ fn text(n: &Node<'_>, key: &str) -> String {
     }
 }
 
+/// Whether a locations layer's places are in the map's key. Out of it, they take no number.
+fn listed(layer: &Node<'_>) -> bool {
+    !matches!(layer.value("listed"), Some(Value::Bool(false)))
+}
+
 /// One place with the layer it is in and its number.
 pub struct Placed<'a> {
     pub layer: Node<'a>,
@@ -75,32 +90,45 @@ pub struct Placed<'a> {
     pub number: Option<u32>,
 }
 
-/// A map's places in key order. Numbers run from the top of the stack down, across the
-/// numbered locations layers, each layer's places in its `locations` order; places in a layer
-/// that isn't numbered follow, unnumbered. The one place this rule is written.
+/// The places a map draws, in key order: numbered ones by number, then those of layers that
+/// aren't numbered, top of the stack first. A place has one number on every map that draws it:
+/// numbers run down the numbered layers of the plain map, each layer's places in its
+/// `locations` order, and each view's own layers carry on from its base, so a layer a view
+/// hides leaves a gap. The one place this rule is written.
 pub fn places<'a>(map: &Node<'a>) -> Vec<Placed<'a>> {
-    let layers: Vec<Node<'a>> = map
-        .order("layers")
-        .into_iter()
-        .rev()
-        .filter(|n| n.type_name() == "locations")
-        .collect();
-    let numbered = |l: &Node<'_>| !matches!(l.value("numbered"), Some(Value::Bool(false)));
+    let locations = |map: &Node<'a>| {
+        views::stack(map)
+            .into_iter()
+            .rev()
+            .filter(|n| n.type_name() == "locations")
+    };
+    let numbered =
+        |l: &Node<'_>| !matches!(l.value("numbered"), Some(Value::Bool(false))) && listed(l);
+    let drawn: Vec<Node<'a>> = locations(map).collect();
     let mut next = 1;
     let mut out = Vec::new();
-    for pass in [true, false] {
-        for layer in layers.iter().filter(|l| numbered(l) == pass) {
+    for owner in views::chain(map).into_iter().rev() {
+        let own = locations(&owner).filter(|l| l.parent().is_some_and(|p| p.id() == owner.id()));
+        for layer in own.filter(numbered) {
+            let shown = drawn.iter().any(|d| d.id() == layer.id());
             for place in layer.order(LOCATIONS) {
-                out.push(Placed {
-                    layer: *layer,
-                    place,
-                    number: pass.then(|| {
-                        next += 1;
-                        next - 1
-                    }),
-                });
+                if shown {
+                    out.push(Placed {
+                        layer,
+                        place,
+                        number: Some(next),
+                    });
+                }
+                next += 1;
             }
         }
+    }
+    for layer in drawn.iter().filter(|l| !numbered(l)) {
+        out.extend(layer.order(LOCATIONS).into_iter().map(|place| Placed {
+            layer: *layer,
+            place,
+            number: None,
+        }));
     }
     out
 }
@@ -110,28 +138,56 @@ pub fn key(d: &Doc, map: &str) -> Option<Key> {
     let map = d.tree().at(map).filter(|n| n.type_name() == "map")?;
     let off =
         |n: &Node<'_>, key: &str, on: bool| matches!(n.value(key), Some(Value::Bool(b)) if b != on);
-    let entries = places(&map)
+    let grid = coords::Grid::of(&map);
+    let printed = coords::printed(&map);
+    let naming = printed.then(|| coords::Naming::of(&grid)).flatten();
+    let mut entries: Vec<((i32, i32), KeyEntry)> = places(&map)
         .into_iter()
+        .filter(|p| listed(&p.layer))
         .map(
             |Placed {
                  layer,
                  place,
                  number,
              }| {
+                let mut hexes = hexes_of(&place);
+                hexes.sort_by_key(|&(q, r)| coords::reading(q, r, grid.flat));
+                // the hex the key names, else the first: where an unnumbered place is listed
+                let named = naming.as_ref().and_then(|n| {
+                    hexes
+                        .iter()
+                        .find_map(|&(q, r)| Some(((q, r), n.hex(q, r)?)))
+                });
+                let stands = named
+                    .as_ref()
+                    .map(|(hex, _)| *hex)
+                    .or_else(|| hexes.first().copied())
+                    .map_or((0, 0), |(q, r)| coords::reading(q, r, grid.flat));
                 let category = text(&place, "category");
-                KeyEntry {
+                let entry = KeyEntry {
                     number,
                     name: text(&place, "name"),
                     category: LOCATION_CATEGORY_LABELS
                         .iter()
                         .find(|(id, _)| *id == category)
                         .map_or(category.clone(), |(_, label)| (*label).to_string()),
+                    at: named.map(|(_, name)| name),
                     description: text(&place, "description"),
-                    hidden: off(&place, "hidden", false) || off(&layer, "visible", true),
-                }
+                    icon: place.reference("icon").and_then(|r| r.file.clone()),
+                    hidden: off(&place, "hidden", false)
+                        || off(&place, "visible", true)
+                        || off(&layer, "visible", true),
+                };
+                (stands, entry)
             },
         )
         .collect();
+    if printed {
+        // numbered places come first and keep their order
+        let rest = entries.partition_point(|(_, e)| e.number.is_some());
+        entries[rest..].sort_by_key(|(stands, _)| *stands);
+    }
+    let entries = entries.into_iter().map(|(_, e)| e).collect();
     Some(Key {
         map: text(&map, "name"),
         entries,

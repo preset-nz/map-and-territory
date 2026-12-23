@@ -11,6 +11,7 @@ import {
   buildRaster,
   cappedScale,
   coversPaperRect,
+  type HatchCoast,
   maxToneMargin,
   planSharp,
   type Raster,
@@ -57,6 +58,8 @@ export interface HatchState {
   variation: number;
   /** The source layer's painted hexes (`frame.ts` gathers them). Empty when it has none or is gone. */
   cells?: Record<string, FreeformCell>;
+  /** The coast that reads the same source and is drawn: it decides the hexes and clips them. */
+  coast?: HatchCoast;
   /** The map's palette's styles: terrain id to style, from the projection. */
   styles?: Record<string, HatchStyle>;
   /** Terrain id to CSS fill, for the ink's colour. */
@@ -77,8 +80,9 @@ interface Sharp {
   want: number;
   /** Rows of the raster drawn so far, from the top. */
   done: number;
-  /** The cells it was last brought up to. */
+  /** The cells and the coast it was last brought up to. */
   cells: Record<string, FreeformCell>;
+  coast?: HatchCoast;
 }
 
 interface Entry {
@@ -86,6 +90,7 @@ interface Entry {
   /** What the raster depends on besides the cells; a change rebuilds it. */
   params: string;
   cells: Record<string, FreeformCell>;
+  coast?: HatchCoast;
   raster: Raster;
   canvas: OffscreenCanvas;
   sharp?: Sharp;
@@ -159,6 +164,7 @@ function stepSharp(kernel: HatchKernel, sharp: Sharp, input: RasterInput): boole
 function inputOf(state: HatchState, env: RenderEnv): RasterInput {
   return {
     cells: state.cells ?? {},
+    coast: state.coast,
     styles: state.styles ?? {},
     fills: state.fills ?? {},
     // as the freeform layer lays the grid out
@@ -188,6 +194,7 @@ const paramsKey = (state: HatchState, i: RasterInput) =>
     i.variation,
     fnv1a([JSON.stringify(i.styles)]),
     fnv1a([JSON.stringify(i.fills)]),
+    i.coast ? 'coast' : '',
   ].join('|') + (state.seed ?? '');
 
 /**
@@ -204,7 +211,7 @@ function updateSharp(
   env: RenderEnv,
 ): Sharp | undefined {
   let sharp = entry.sharp;
-  if (sharp && sharp.cells !== input.cells) {
+  if (sharp && (sharp.cells !== input.cells || sharp.coast !== input.coast)) {
     const r = sharp.raster;
     const dirty = updateRaster(
       kernel,
@@ -220,6 +227,7 @@ function updateSharp(
     );
     if (dirty) put(sharp.canvas, r, dirty);
     sharp.cells = input.cells;
+    sharp.coast = input.coast;
   }
   const visible = env.visible;
   if (!env.settled || !visible || !(visible.w > 0 && visible.h > 0)) return sharp;
@@ -243,6 +251,7 @@ function updateSharp(
       want,
       done: 0,
       cells: input.cells,
+      coast: input.coast,
     };
     entry.sharp = sharp;
   }
@@ -269,11 +278,19 @@ export const hatchSharpCount = () => [...cache.values()].filter((e) => e.sharp).
 export const HatchAdapter: LayerAdapter<HatchState> = {
   title: 'Hatch',
   settles: true,
-  drawMain(ctx, state, env) {
+  drawMain(to, state, env) {
+    // marks in the grid's ink take the ink on dark over marked ground
+    if (env.ground && state.ink === 'grid') {
+      const plain = { ...env, ground: undefined };
+      env.ground.tint(to, (c) => HatchAdapter.drawMain?.(c, state, plain));
+      return;
+    }
+    const ctx = to;
     const kernel = getHatchKernel();
     if (!kernel) return;
     const input = inputOf(state, env);
-    if (Object.keys(input.cells).length === 0) return;
+    // under a coast the sea is hatched even where nothing is painted
+    if (!input.coast && Object.keys(input.cells).length === 0) return;
     const size = (r: Raster) => ({ w: r.w / r.scale, h: r.h / r.scale });
 
     if (env.exporting) {
@@ -288,16 +305,18 @@ export const HatchAdapter: LayerAdapter<HatchState> = {
     const params = paramsKey(state, input);
     let entry = cache.get(seed);
     if (entry && entry.params === params) {
-      if (entry.state !== state && entry.cells !== input.cells) {
+      if (entry.state !== state && (entry.cells !== input.cells || entry.coast !== input.coast)) {
         // same look, other cells: re-hatch a box round what changed
         const dirty = updateRaster(kernel, entry.raster, entry.cells, input);
         if (dirty) put(entry.canvas, entry.raster, dirty);
       }
       entry.state = state;
       entry.cells = input.cells;
+      entry.coast = input.coast;
     } else {
       const raster = buildRaster(kernel, input);
-      entry = { state, params, cells: input.cells, raster, canvas: newCanvas(raster) };
+      const { cells, coast } = input;
+      entry = { state, params, cells, coast, raster, canvas: newCanvas(raster) };
     }
     cache.delete(seed);
     cache.set(seed, entry);
@@ -337,7 +356,7 @@ export const HatchAdapter: LayerAdapter<HatchState> = {
     const cells = cellsKey(state.cells ?? {});
     const styles = fnv1a([JSON.stringify(state.styles ?? {})]);
     const fills = fnv1a([JSON.stringify(state.fills ?? {})]);
-    return `hatch:${state.ink}|${state.ink === 'grid' ? (state.gridInk ?? '') : ''}|${state.inkShade}|${state.density}|${state.variation}|${styles}|${fills}|${cells}`;
+    return `hatch:${state.ink}|${state.ink === 'grid' ? (state.gridInk ?? '') : ''}|${state.inkShade}|${state.density}|${state.variation}|${styles}|${fills}|${cells}|${state.coast?.key ?? '-'}`;
   },
 };
 

@@ -118,12 +118,27 @@ describe('a hatch layer in the frame', () => {
     expect(Object.keys(state.styles as object)).toEqual(['bog', 'water']);
     const fills = state.fills as Record<string, string>;
     expect(fills.bog).toMatch(/^#/);
-    // the five base types are keys too, for cells that carry one
-    for (const base of ['water', 'plains', 'forest', 'hills', 'mountains']) {
-      expect(fills[base]).toBeDefined();
-    }
+    // the plains a cell the palette can't resolve is inked in
+    expect(fills.plains).toBeDefined();
     expect(state.seed).toBe('h');
     expect(state.inkShade).toBe(-0.2);
+  });
+
+  it('hatches a cell as the terrain its fill resolves to', () => {
+    const rows = doc();
+    const palette = [
+      { terrainId: 'mire', baseType: 'water' },
+      { terrainId: 'gone', baseType: 'hills' },
+    ];
+    rows.c = { ...rows.c, values: { voxels: { palette, cells: '1 2 0*254' } } };
+    // what Rust's table says those two stand for in this palette (`terrain.rs`)
+    const base = source(rows);
+    const stands = { pal: { 'mire|water': 'water', 'gone|hills': 'plains' } };
+    const told = { ...base, projection: { ...(base.projection as object), stands } };
+    const state = hatchOf(createFrameBuilder(schema).build(told, 'm', SIZE, 1));
+    const cells = state.cells as Record<string, { terrainId: string }>;
+    // no `mire` here: the first water terrain. No hills and no plains: the plains marks.
+    expect([cells['0,0'].terrainId, cells['1,0'].terrainId]).toEqual(['water', 'plains']);
   });
 
   it("carries the grid's ink, and a new state when the grid's colour changes", () => {
@@ -136,14 +151,15 @@ describe('a hatch layer in the frame', () => {
       values: { usePaletteColor: false, color: [0, 0, 1, 1] },
     };
     const b = createFrameBuilder(schema);
-    const a = hatchOf(b.build(source(rows), 'm', SIZE, 1));
-    expect(a.gridInk).toMatch(/^#0000ff/i);
-    expect(hatchOf(b.build(source(rows), 'm', SIZE, 1))).toBe(a);
-    const recoloured = {
-      ...rows,
-      g: { ...rows.g, values: { usePaletteColor: false, color: [1, 0, 0, 1] } },
+    // Rust resolves the ink (`print::grid_ink`); the frame reads it from the projection
+    const inked = (ink: string): RowSource => {
+      const s = source(rows);
+      return { ...s, projection: { ...(s.projection as object), inks: { m: ink } } };
     };
-    const c = hatchOf(b.build(source(recoloured), 'm', SIZE, 1));
+    const a = hatchOf(b.build(inked('#0000ff'), 'm', SIZE, 1));
+    expect(a.gridInk).toMatch(/^#0000ff/i);
+    expect(hatchOf(b.build(inked('#0000ff'), 'm', SIZE, 1))).toBe(a);
+    const c = hatchOf(b.build(inked('#ff0000'), 'm', SIZE, 1));
     expect(c).not.toBe(a);
     expect(c.gridInk).toMatch(/^#ff0000/i);
   });

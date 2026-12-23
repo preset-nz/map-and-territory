@@ -3,12 +3,15 @@
 //! 2025 settings are the kind's POM preset catalogue. Resolving the cascade (map, then
 //! campaign, then the code fallback) is the webview's.
 
-use rhizome_core::{Edit, Node, NodeId, Ref, Value};
-use rhizome_pom::{payload, Aggregate, Commands, Document, Error, Outcome, PresetRef, Report};
+use rhizome_core::{Edit, Node, NodeId, Ref, Tree, Value};
+use rhizome_pom::{payload, Aggregate, Commands, Document, Error, Outcome, Report};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
+use super::kinds::BASE_TYPES;
+use super::setting::built_in;
 use super::settings_2025::{Setting, SETTINGS};
+use super::views;
 use super::MapAndTerritory;
 
 type Doc = Document<MapAndTerritory>;
@@ -38,6 +41,9 @@ pub(crate) struct TerrainState {
     pub colour: [f64; 4],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Whether the setting's `inkOnDark` goes over this terrain rather than its `ink`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ink_on_dark: bool,
 }
 
 /// What a theme holds, and what a catalogue preset is.
@@ -51,6 +57,13 @@ pub struct PaletteState {
     pub secondary: [f64; 4],
     pub accent: [f64; 4],
     pub background: [f64; 4],
+    /// Absent in a file from before the roles: [`Roles`] resolves them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ink: Option<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ink_on_dark: Option<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub water: Option<[f64; 4]>,
     pub terrains: Vec<TerrainState>,
 }
 
@@ -64,6 +77,9 @@ impl PaletteState {
             secondary: rgba(s.secondary),
             accent: rgba(s.accent),
             background: rgba(s.background),
+            ink: Some(rgba(s.ink)),
+            ink_on_dark: Some(rgba(s.ink_on_dark)),
+            water: Some(rgba(s.water)),
             terrains: s
                 .terrains
                 .iter()
@@ -74,8 +90,39 @@ impl PaletteState {
                     name: t.name.into(),
                     colour: rgba(t.colour),
                     description: t.description.map(Into::into),
+                    ink_on_dark: s.on_dark.contains(&t.id),
                 })
                 .collect(),
+        }
+    }
+}
+
+/// A setting's six roles, resolved: the one place an absent value gets its fallback, so that
+/// a setting from before the roles looks as it did. Paper is `background` and grid `gridLine`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Roles {
+    pub paper: [f64; 4],
+    pub ink: [f64; 4],
+    pub ink_on_dark: [f64; 4],
+    pub grid: [f64; 4],
+    pub water: [f64; 4],
+    pub accent: [f64; 4],
+}
+
+impl Roles {
+    pub(crate) fn of(s: &PaletteState) -> Self {
+        let first_water = || s.terrains.iter().find(|t| t.base_type == "water");
+        Roles {
+            paper: s.background,
+            ink: s.ink.unwrap_or(s.grid_line),
+            ink_on_dark: s.ink_on_dark.unwrap_or(s.background),
+            grid: s.grid_line,
+            water: s
+                .water
+                .or_else(|| first_water().map(|t| t.colour))
+                .unwrap_or(s.background),
+            accent: s.accent,
         }
     }
 }
@@ -92,11 +139,50 @@ fn setting_named(name: &str) -> Option<&'static Setting> {
     SETTINGS.iter().find(|s| s.name == name)
 }
 
+/// The palette a map draws with, by the cascade: the map's own `palette` reference, else its
+/// bases' (a view), else the campaign's.
+pub(crate) fn palette_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {
+    follower_of(tree, map).map(|(_, theme)| theme)
+}
+
+/// [`palette_of`], with the map or campaign whose reference it is.
+pub(crate) fn follower_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<(Node<'a>, Node<'a>)> {
+    views::chain(map)
+        .into_iter()
+        .chain(tree.at(super::CAMPAIGN))
+        .find_map(|n| Some((n, n.resolve(REF)?)))
+}
+
+/// A `palette` node's terrains, in palette order.
+pub(crate) fn terrains_of(palette: &Node<'_>) -> Vec<TerrainState> {
+    match palette.value("terrains") {
+        Some(Value::Shaped(j)) => serde_json::from_value(j).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// The base type of the terrain `id` on `map`, or `None` when its palette lacks the id. With no
+/// palette at all (the code fallback) the terrains are the five base types.
+pub(crate) fn base_type_of(tree: &Tree, map: &Node<'_>, id: &str) -> Option<String> {
+    match palette_of(tree, map) {
+        Some(p) => terrains_of(&p)
+            .into_iter()
+            .find(|t| t.id == id)
+            .map(|t| t.base_type),
+        None => BASE_TYPES.contains(&id).then(|| id.to_string()),
+    }
+}
+
 fn colour_of(n: &Node<'_>, key: &str) -> [f64; 4] {
     match n.value(key) {
         Some(Value::Colour(c)) => c,
         _ => [0.0, 0.0, 0.0, 1.0],
     }
+}
+
+/// A colour the node stores itself: a role left out is absent, not the schema's default.
+fn stored_colour(n: &Node<'_>, key: &str) -> Option<[f64; 4]> {
+    n.is_set(key).then(|| colour_of(n, key))
 }
 
 fn text_of(n: &Node<'_>, key: &str) -> String {
@@ -119,10 +205,22 @@ pub fn write(tx: &mut Edit<'_>, node: NodeId, s: &PaletteState) -> rhizome_core:
     ] {
         tx.set_value(node, key, Value::Colour(c))?;
     }
+    let roles = [
+        ("ink", s.ink),
+        ("inkOnDark", s.ink_on_dark),
+        ("water", s.water),
+    ];
+    let mut applied = 8;
+    for (key, c) in roles {
+        if let Some(c) = c {
+            tx.set_value(node, key, Value::Colour(c))?;
+            applied += 1;
+        }
+    }
     let terrains = serde_json::to_value(&s.terrains).expect("terrains serialise");
     tx.set_value(node, "terrains", Value::Shaped(terrains))?;
     Ok(Report {
-        applied: 8,
+        applied,
         skipped: vec![],
     })
 }
@@ -148,10 +246,7 @@ impl Aggregate for PaletteAggregate {
     type State = PaletteState;
 
     fn get(&self, n: Node<'_>) -> PaletteState {
-        let terrains = match n.value("terrains") {
-            Some(Value::Shaped(j)) => serde_json::from_value(j).unwrap_or_default(),
-            _ => Vec::new(),
-        };
+        let terrains = terrains_of(&n);
         PaletteState {
             name: text_of(&n, "name"),
             description: text_of(&n, "description"),
@@ -160,6 +255,9 @@ impl Aggregate for PaletteAggregate {
             secondary: colour_of(&n, "secondary"),
             accent: colour_of(&n, "accent"),
             background: colour_of(&n, "background"),
+            ink: stored_colour(&n, "ink"),
+            ink_on_dark: stored_colour(&n, "inkOnDark"),
+            water: stored_colour(&n, "water"),
             terrains,
         }
     }
@@ -212,16 +310,12 @@ fn plan(d: &Doc, a: &UseArgs) -> Result<Use, String> {
     }
 }
 
-/// An existing theme that is the built-in `setting` as it stands.
+/// An existing theme that is the built-in `setting` as it stands: the locked one.
 fn matching_theme(d: &Doc, setting: &Setting) -> Option<NodeId> {
     let themes = d.tree().at(THEMES)?;
     themes
         .children()
-        .filter(|n| n.type_name() == "palette")
-        .find(|n| {
-            d.current_preset(n.id()).ok().flatten()
-                == Some(PresetRef::Catalogue(setting.name.into()))
-        })
+        .find(|n| built_in(n) == Some(setting.name))
         .map(|n| n.id())
 }
 

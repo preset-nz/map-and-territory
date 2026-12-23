@@ -2,10 +2,10 @@
 //! built-in items `menu.toml` switches on: File's document slots and Undo/Redo are app-kit's,
 //! against the document host (`document.rs`).
 //!
-//! **Map** is the domain menu, one per collection (menu standard rule 1). Its only item is New
-//! Map, which runs `node.add` on the document in Rust and so never reaches the webview, on
-//! Opt+Cmd+N: Cmd+N is New (the campaign) in every app (Georg, 2026-10-28). Layer is the
-//! second collection and arrives with epic 16.
+//! **Map** is the domain menu, one per collection (menu standard rule 1). New Map runs `node.add`
+//! on the document in Rust and so never reaches the webview, on Opt+Cmd+N: Cmd+N is New (the
+//! campaign) in every app (Georg, 2026-10-28). Layer is the second collection and arrives with
+//! epic 16.
 
 use preset_app_kit::{shortcut, AppKit, Command, MenuName};
 use tauri::{AppHandle, Manager, Runtime};
@@ -23,23 +23,32 @@ pub const EXPORT_PDF: &str = "file.export-pdf";
 /// File > Export > Campaign as PDF…: every map in one PDF (epic 32), no accelerator.
 pub const EXPORT_CAMPAIGN_PDF: &str = "file.export-campaign-pdf";
 
+/// View > Map and View > Booklet: the two modes (epic 32 story 5), the webview's view state.
+pub const MODE_MAP: &str = "view.mode-map";
+pub const MODE_BOOKLET: &str = "view.mode-booklet";
+
 /// Menu > Map > New Map.
 pub const NEW_MAP: &str = "map-new";
 
 /// Commands the webview runs: they need its selection, so Rust forwards them untouched
 /// (`on_command` returns false for them).
 #[cfg(test)]
-const WEBVIEW: [&str; 32] = [
+const WEBVIEW: [&str; 37] = [
+    "view.mode-map",
+    "view.mode-booklet",
     "file.export-map-png",
     "file.export-pdf",
     "file.export-campaign-pdf",
     "pages.add",
+    "map.add-view",
     "layer.add-hex-noise",
     "layer.add-freeform",
     "layer.add-outline",
     "layer.add-image",
     "layer.add-locations",
     "layer.add-hatch",
+    "layer.add-coast",
+    "layer.add-terrain-edge",
     "layer.add-title",
     "layer.add-compass",
     "edit.move-earlier",
@@ -77,31 +86,41 @@ pub fn commands() -> Vec<Command> {
     // the bare digits run out: the location tools after Add sit behind its toolbar flyout,
     // without a chord, in their own section
     let tool_bare = |id, label| Command::toggle(id, label).domain("Tool").section(1);
+    let mode = |id, label, key| {
+        Command::toggle(id, label)
+            .menu(MenuName::View)
+            .section(0)
+            .accelerator(key)
+    };
     vec![
+        // View > Map and Booklet: modes are View's first section, on Cmd+1 to 9 (menu
+        // guidelines §4). The webview ticks one, and greys Booklet in a collection.
+        mode(MODE_MAP, "Map", "CmdOrCtrl+1"),
+        mode(MODE_BOOKLET, "Booklet", "CmdOrCtrl+2"),
         // View > Show Left Panel: the family's bracket pattern (menu standard decision 14).
         // app-kit 0.1.2 has no built-in panel toggle; the tick is the webview's to report.
         Command::toggle("view.toggle-left-panel", "Show Left Panel")
             .accelerator("CmdOrCtrl+[")
             .menu(MenuName::View)
-            .section(0),
+            .section(1),
         // View > Show Right Panel, the inspector (menu standard decision 14).
         Command::toggle("view.toggle-right-panel", "Show Right Panel")
             .accelerator("CmdOrCtrl+]")
             .menu(MenuName::View)
-            .section(0),
+            .section(1),
         // View > Zoom (menu standard decision 4). The camera is view state in the webview.
         Command::item("view.zoom-in", "Zoom In")
             .accelerator(shortcut::ZOOM_IN)
             .menu(MenuName::View)
-            .section(1),
+            .section(2),
         Command::item("view.zoom-out", "Zoom Out")
             .accelerator(shortcut::ZOOM_OUT)
             .menu(MenuName::View)
-            .section(1),
+            .section(2),
         Command::item("view.fit", "Fit in Window")
             .accelerator("CmdOrCtrl+0")
             .menu(MenuName::View)
-            .section(2),
+            .section(3),
         // Edit, after Undo and Redo and before Cut, Copy and Paste. POM's built-ins run with
         // the selection as `{at}`; the webview relabels them ("Delete Layer").
         Command::item("edit.duplicate", "Duplicate")
@@ -138,12 +157,18 @@ pub fn commands() -> Vec<Command> {
             .domain("Map")
             .section(0)
             .accelerator("CmdOrCtrl+Alt+N"),
+        // A view of the active map (epic 37): the webview knows which that is. No chord.
+        Command::item("map.add-view", "New View of Map")
+            .domain("Map")
+            .section(0),
         layer("layer.add-hex-noise", "Add Hex Noise Layer", 0),
         layer("layer.add-freeform", "Add Freeform Layer", 0),
         layer("layer.add-outline", "Add Outline Layer", 0),
         layer("layer.add-image", "Add Image Layer", 0),
         layer("layer.add-locations", "Add Locations Layer", 0),
         layer("layer.add-hatch", "Add Hatch Layer", 0),
+        layer("layer.add-coast", "Add Coast Layer", 0),
+        layer("layer.add-terrain-edge", "Add Terrain Edge Layer", 0),
         // The furniture kinds (epics 23 and 24): added on top of the grid, in the map's
         // `furniture`. No chord, like the layer Add items.
         layer("layer.add-title", "Add Title", 0),
@@ -224,6 +249,25 @@ mod tests {
     }
 
     #[test]
+    fn the_modes_are_view_toggles_on_cmd_1_and_2() {
+        let table = commands();
+        for (id, label, chord) in [
+            (MODE_MAP, "Map", "CmdOrCtrl+1"),
+            (MODE_BOOKLET, "Booklet", "CmdOrCtrl+2"),
+        ] {
+            let shown = format!("{:?}", table.iter().find(|c| c.id() == id).unwrap());
+            for want in [
+                format!("\"{label}\""),
+                format!("accelerator: Some(\"{chord}\")"),
+                "Toggle".into(),
+                "View".into(),
+            ] {
+                assert!(shown.contains(&want), "{want} in {shown}");
+            }
+        }
+    }
+
+    #[test]
     fn webview_commands_are_in_the_table_and_not_handled_natively() {
         let table = commands();
         for id in WEBVIEW {
@@ -249,9 +293,9 @@ mod tests {
                 Some(rest[..rest.find('"')?].to_string())
             })
             .collect();
-        assert_eq!(chords.len(), 19);
+        assert_eq!(chords.len(), 21);
         chords.sort();
         chords.dedup();
-        assert_eq!(chords.len(), 19);
+        assert_eq!(chords.len(), 21);
     }
 }

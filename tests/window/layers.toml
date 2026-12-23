@@ -42,7 +42,7 @@ steps = [
 ]
 
 [[test]]
-name = "a hatch layer needs a freeform layer selected"
+name = "a hatch layer needs a freeform or hex noise layer selected"
 covers = "epic 35 story 3a"
 steps = [
   { expect = "Layer > Add Hatch Layer", enabled = false },
@@ -50,7 +50,7 @@ steps = [
   # a map is selected, not a layer
   { expect = "Layer > Add Hatch Layer", enabled = false },
   { menu = "Layer > Add Hex Noise Layer" },
-  { expect = "Layer > Add Hatch Layer", enabled = false },
+  { expect = "Layer > Add Hatch Layer", enabled = true },
   { menu = "Layer > Add Freeform Layer" },
   { expect = "Layer > Add Hatch Layer", enabled = true },
   { menu = "Layer > Add Hatch Layer" },
@@ -114,9 +114,9 @@ covers = "painting 2.8"
 steps = [
   { menu = "Map > New Map" },
   { menu = "Layer > Add Freeform Layer" },
-  { menu = "Edit > Duplicate" },
+  { menu = "Edit > Duplicate Layer" },
   { expect = "Edit > #1", title = "Undo Duplicate" },
-  { menu = "Edit > Delete" },
+  { menu = "Edit > Delete Layer" },
   { expect = "Edit > #1", title = "Undo Delete" },
 ]
 
@@ -194,8 +194,8 @@ covers = "every kind on one map (crates/map-and-territory-model/tests/one_of_eve
 # dark and sparse where it is light; Disconnect is greyed while it is the source.
 # Two hatches on one source: select the terrain layer and Add Hatch Layer again: both hatch it,
 # and both rows' tooltips say "Hatches <terrain layer>".
-# Epic 35 story 13, the Hatching section: under the layer list (which stays flat), Hatching lists
-# each hatch layer with its source folded under it, joined by the └ line; folding hides the
+# Epic 35 story 13, the Hatching section: at the foot of the panel, one for the map that is drawn
+# (the layer list stays flat), Hatching lists each hatch layer with its source folded under it, joined by the └ line; folding hides the
 # source row. The toggle at the right of the heading switches to by source: the terrain layer
 # once, both hatches under it. Clicking any row selects that layer in the list too. Delete every
 # hatch layer and the section goes.
@@ -230,7 +230,7 @@ steps = [
   # the new title is selected, and it can't move among the layers
   { expect = "Layer > Bring Forward", enabled = false },
   { expect = "Layer > Send Backward", enabled = false },
-  { menu = "Edit > Duplicate" },
+  { menu = "Edit > Duplicate Title" },
   { expect = "Edit > #1", title = "Undo Duplicate" },
 ]
 
@@ -250,6 +250,7 @@ steps = [
   { expect = "Map > Add Pages", enabled = false },
   { open = "fixtures/booklet.campaign" },
   { window_title = "booklet.campaign" },
+  { expect = "File > Export > Booklet as PDF…", enabled = true },
   { expect = "Map > Add Pages", enabled = true },
   { menu = "Map > Add Pages" },
   { expect = "Edit > #1", title = "Undo Add Pages" },

@@ -20,4 +20,11 @@ describe('placing furniture', () => {
   it('reads a negative inset as none', () => {
     expect(placeBox('bottom-right', -5, box, paper)).toEqual({ x: 800, y: 500 });
   });
+
+  it('keeps at least twice the trim on a paper that has one', () => {
+    const trimmed = { ...paper, trim: 16 };
+    expect(placeBox('top-left', 24, box, trimmed)).toEqual({ x: 32, y: 32 });
+    expect(placeBox('top-left', 80, box, trimmed)).toEqual({ x: 80, y: 80 });
+    expect(placeBox('top-centre', 0, box, trimmed).y).toBe(32);
+  });
 });

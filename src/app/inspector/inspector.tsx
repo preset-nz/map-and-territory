@@ -10,12 +10,18 @@ import {
   type Scope,
 } from '@preset.nz/facets';
 import { type Channel, type Mirror, useMirror, useNode } from '@preset.nz/pom';
-import { useEffect, useMemo, useState } from 'react';
+import { Button } from '@preset.nz/ux-kit';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { EDGE_KINDS } from '@/layers/adapters/coast';
 import { useChannel } from '../document';
 import { setDocumentFolder } from '../files';
-import { CAMPAIGN_PATH } from '../scene/frame';
-import { selection } from '../selection';
+import { type OwnSetting, useOwnSettings } from '../mirror';
+import { CAMPAIGN_PATH, mapTerrains, placedLayout, settingFollowers } from '../scene/frame';
+import { displayName, type TreeRow } from '../scene/tree';
+import { isForeign, owningMapId, selection, useActiveMapId } from '../selection';
 import {
+  coastFields,
+  coastWrite,
   FOLLOW,
   fileRefCommand,
   labelOf,
@@ -23,10 +29,13 @@ import {
   layerRefCommand,
   messageOf,
   NONE,
+  OWN,
+  readCoast,
   readRefs,
   readValues,
   schemaFor,
   settingRef,
+  type TerrainName,
   type ValueInfo,
   valueCommand,
   writeValue,
@@ -41,12 +50,26 @@ interface Ctx {
   folder?: string | null;
   /** The node the panel shows, for a field whose options depend on it (a layer reference). */
   target?: string | null;
+  /** The settings of one's own, listed above the built-ins. */
+  own?: readonly OwnSetting[];
 }
 interface Target {
   id: string;
 }
 
-const scopeKey = (type: string) => `inspector:${type}`;
+const scopeKey = (type: string, layout = true) =>
+  layout ? `inspector:${type}` : `inspector:${type}:no-layout`;
+
+/** The map a node's layout is about: the map itself, or the one on a page. */
+const layoutMap = (row: Pick<TreeRow, 'id' | 'type' | 'refs'> | undefined) =>
+  row?.type === 'map' ? row.id : row?.type === 'page' ? (row.refs?.map?.node ?? null) : null;
+
+/**
+ * Whether a node's Layout field shows (epic 32 story 4b): a page's while it has a map, a
+ * map's while it is on no page. `placed` is the layout of the page the map is on.
+ */
+export const showsLayout = (type: string, placed: string | undefined) =>
+  type === 'page' ? placed !== undefined : type !== 'map' || placed === undefined;
 
 const infoOf = (mirror: Mirror, type: string): ValueInfo[] =>
   (mirror.schema.types.find((t) => t.name === type)?.values ?? []) as ValueInfo[];
@@ -85,12 +108,19 @@ function useSettingNames(channel: Channel): string[] {
   return names;
 }
 
-/** The name of the setting the campaign uses, through the mirror. */
-function campaignSettingName(ctx: unknown): string | null {
-  const mirror = (ctx as Ctx | undefined)?.mirror;
-  const id = mirror?.nodeAt(CAMPAIGN_PATH)?.refs?.palette?.node;
-  const name = id ? mirror?.node(id)?.values?.name : undefined;
-  return typeof name === 'string' ? name : null;
+/** What the shown map follows when it sets no setting of its own: a base's, or the campaign's. */
+function followed(ctx: unknown): { name: string | null; base?: string } {
+  const c = ctx as Ctx | undefined;
+  if (!c) return { name: null };
+  const map = c.target ? c.mirror.node(c.target) : undefined;
+  const above = settingFollowers(c.mirror, map).filter((r) => r !== map);
+  const follower = above.find((r) => r.refs?.palette?.node);
+  const id = follower?.refs?.palette?.node;
+  const name = id ? c.mirror.node(id)?.values?.name : undefined;
+  return {
+    name: typeof name === 'string' ? name : null,
+    base: follower?.type === 'map' ? displayName(follower as TreeRow, c.mirror.schema) : undefined,
+  };
 }
 
 const tokens = new Map<string, Promise<number>>();
@@ -100,24 +130,50 @@ export function scopeOf(
   info: ValueInfo[],
   refs: string[],
   settings: string[] = [],
+  terrains: TerrainName[] = [],
 ): Scope<Target, Record<string, unknown>> {
   const byKey = new Map(info.map((v) => [v.key, v]));
   const pathOf = (id: string, ctx: Ctx) => ctx.mirror.node(id)?.path;
-  return {
-    schema: schemaFor(info, refs, type, settings, campaignSettingName, (ctx, key) => {
+  const schema = schemaFor(
+    info,
+    refs,
+    type,
+    settings,
+    (ctx) => followed(ctx).name,
+    (ctx, key) => {
       const c = ctx as Ctx | undefined;
       return c ? layerOptions(c.mirror, c.target ?? undefined, type, key) : [];
-    }),
+    },
+    (ctx) => (ctx as Ctx | undefined)?.own ?? [],
+    (ctx) => followed(ctx).base,
+  );
+  if (EDGE_KINDS.has(type)) schema.groups[0]!.rows.push(...coastFields(terrains, type));
+  return {
+    schema,
     read: (t, ctx: Ctx) => {
       const node = ctx.mirror.node(t.id);
-      return { ...readValues(node?.values, info), ...readRefs(node?.refs, refs, type, ctx.mirror) };
+      // a page from before it had a layout of its own shows the one it prints with
+      const map = type === 'page' ? layoutMap(node) : null;
+      const layout = map ? placedLayout(ctx.mirror, map) : undefined;
+      return {
+        ...readValues(node?.values, info),
+        ...(layout ? { layout } : {}),
+        ...readRefs(node?.refs, refs, type, ctx.mirror),
+        ...(EDGE_KINDS.has(type) ? readCoast(node?.values, terrains) : {}),
+      };
     },
     write: (key, value, t, ctx: Ctx) => {
       const at = pathOf(t.id, ctx);
       if (!at) return;
       if (settingRef(type, key)) {
         // A setting field: the model makes or reuses the theme; follow clears a map's reference.
-        const args = value === FOLLOW || !value ? { at } : { at, preset: value };
+        const picked = String(value ?? '');
+        const args =
+          value === FOLLOW || !value
+            ? { at }
+            : picked.startsWith(OWN)
+              ? { at, theme: pathOf(picked.slice(OWN.length), ctx) }
+              : { at, preset: value };
         ctx.channel
           .run('palette.use', args)
           .catch((e) => console.error('[inspector] palette.use refused', e));
@@ -142,6 +198,15 @@ export function scopeOf(
           () => undefined,
           (e) => ({ error: messageOf(e) }),
         );
+      }
+      const listed = EDGE_KINDS.has(type)
+        ? coastWrite(key, value, ctx.mirror.node(t.id)?.values)
+        : null;
+      if (listed) {
+        ctx.channel
+          .run('value.set', { at, ...listed })
+          .catch((e) => console.error('[inspector] value.set refused', e));
+        return;
       }
       const written = writeValue(byKey.get(key), value);
       const own = valueCommand(type, key);
@@ -177,35 +242,72 @@ export function Inspector() {
   const channel = useChannel();
   const id = useSelectedId();
   const row = useNode(id);
+  const mapId = useActiveMapId();
   // File fields resolve a relative path against the campaign file's folder. Set during render so
   // it is current before the fields below read it; a new folder gives a new ctx, so they re-check.
   const documentPath = useDocument()?.path ?? null;
   setDocumentFolder(documentPath);
+  const own = useOwnSettings();
+  const onPage = layoutMap(row);
+  const placed = useSyncExternalStore(
+    (f) => mirror.subscribe(f),
+    () => (onPage ? placedLayout(mirror, onPage) : undefined),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new `placed` re-reads the fields
   const ctx = useMemo<Ctx>(
-    () => ({ mirror, channel, folder: documentPath, target: id }),
-    [mirror, channel, documentPath, id],
+    () => ({ mirror, channel, folder: documentPath, target: id, own }),
+    [mirror, channel, documentPath, id, own, placed],
   );
 
   const settings = useSettingNames(channel);
 
   const type = row?.type;
+  // a coast's fields name the terrains of its map's setting
+  const terrains =
+    type && EDGE_KINDS.has(type)
+      ? mapTerrains(mirror, row?.parent ?? null).map(({ id, name }) => ({ id, name }))
+      : [];
+  const terrainKey = JSON.stringify(terrains);
+  const layout = !type || showsLayout(type, placed);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `terrainKey` stands for `terrains`
   const registered = useMemo(() => {
     if (!type) return null;
-    const info = infoOf(mirror, type);
+    const info = infoOf(mirror, type).filter((v) => layout || v.key !== 'layout');
     if (info.length === 0) return null;
-    registerScope(scopeKey(type), scopeOf(type, info, refsOf(mirror, type), settings));
+    registerScope(
+      scopeKey(type, layout),
+      scopeOf(type, info, refsOf(mirror, type), settings, terrains),
+    );
     return type;
-  }, [mirror, type, mirror.schema, settings]);
+  }, [mirror, type, mirror.schema, settings, terrainKey, layout]);
 
+  if (id && row && isForeign(mirror, id, mapId)) {
+    return <InBase id={id} mapId={owningMapId(mirror, id)} />;
+  }
   if (!id || !row || !registered) {
     return <p className="p-3 text-sm text-muted-foreground">Nothing selected.</p>;
   }
   return (
     <PropertyPanel
-      scopeKey={scopeKey(registered)}
+      scopeKey={scopeKey(registered, layout)}
       selection={{ id }}
       ctx={ctx}
       emptyState={<p className="p-3 text-sm text-muted-foreground">Nothing to edit.</p>}
     />
+  );
+}
+
+/** A base map's layer picked in a view: not edited from here, with the way to where it is. */
+function InBase({ id, mapId }: { id: string; mapId: string | null }) {
+  const mirror = useMirror();
+  const map = mapId ? mirror.node(mapId) : undefined;
+  const base = map ? displayName(map as TreeRow, mirror.schema) : 'the base map';
+  return (
+    <div className="flex flex-col items-start gap-2 p-3 text-sm text-muted-foreground">
+      <p>This belongs to {base}. Edit it there.</p>
+      <Button size="sm" variant="outline" onClick={() => selection.selectLayer(id)}>
+        Open {base}
+      </Button>
+    </div>
   );
 }

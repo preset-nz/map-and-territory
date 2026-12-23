@@ -142,6 +142,14 @@ describe('scene tree logic', () => {
       duplicate: false,
       delete: false,
     });
+    // a place has an eye of its own, and still can't be duplicated
+    const bed = { id: 'b', path: '/maps/map/locations/bed', type: 'location' };
+    expect(actionsFor({ ...bed, values: { name: 'Bed', visible: false } })).toEqual({
+      rename: true,
+      visible: false,
+      duplicate: false,
+      delete: true,
+    });
     expect(actionsFor(grid)).toMatchObject({ visible: true, duplicate: false, delete: false });
     expect(actionsFor(freeform)).toMatchObject({ rename: true, duplicate: true, delete: true });
     expect(actionsFor(map)).toMatchObject({ rename: true, duplicate: true, delete: true });
@@ -237,8 +245,10 @@ describe('a booklet in the scene (epic 32)', () => {
 
   it('draws a page’s map, and Delete names it a Page', () => {
     expect(activeMapId({ kind: 'page', id: 'p1' }, source(rows))).toBe('m');
-    // a blank page draws the first map until Booklet mode shows the page itself
-    expect(activeMapId({ kind: 'page', id: 'cover' }, source(rows))).toBe('m');
+    // a blank page draws no map; in a collection the page doesn't count
+    expect(activeMapId({ kind: 'page', id: 'cover' }, source(rows))).toBeNull();
+    const collection = rows.map((r) => (r.id === 'c' ? { ...r, values: {} } : r));
+    expect(activeMapId({ kind: 'page', id: 'cover' }, source(collection))).toBe('m');
     expect(sceneCommandState({ kind: 'page', id: 'p2' }, source(rows)).target?.title).toBe('Page');
     expect(actionsFor(find('p2') as Row)).toEqual({ rename: true, duplicate: false, delete: true });
   });
@@ -329,6 +339,69 @@ describe('the scene panel', () => {
 
   beforeEach(() => selection.clear());
 
+  describe('dragging a map onto a page', () => {
+    /** The pointer is over `target` from here on: jsdom lays nothing out. */
+    const over = (target: Element | null) => {
+      document.elementFromPoint = () => target;
+    };
+    const start2 = async () => {
+      const r = await start(booklet());
+      const item = (name: string) =>
+        r.view.getAllByRole('treeitem').find((el) => el.textContent === name) as HTMLElement;
+      const drag = (from: HTMLElement, to: Element | null, x = 40) => {
+        over(to);
+        fireEvent.pointerDown(from, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+        fireEvent.pointerMove(from, { clientX: x, clientY: 0, pointerId: 1 });
+      };
+      // the command reaches the backend a tick later
+      const drop = async (from: HTMLElement) => {
+        await act(async () => {
+          fireEvent.pointerUp(from, { clientX: 40, clientY: 0, pointerId: 1 });
+          fireEvent.click(from);
+        });
+      };
+      return { ...r, item, drag, drop };
+    };
+
+    it('marks the page under the pointer, and places the map there', async () => {
+      const { item, drag, drop, ran } = await start2();
+      const map = item('Map 02');
+      const block = item('Page 02').closest('[data-drop-page]') as HTMLElement;
+      drag(map, item('Page 02'));
+      expect(block.className).toContain('ring-1');
+      await drop(map);
+      expect(block.className).not.toContain('ring-1');
+      expect(ran).toEqual([
+        { id: 'page.set-map', payload: { at: '/pages/page-3', map: '/maps/map-2' } },
+      ]);
+      expect(selection.get()).toEqual({ kind: 'page', id: 'p2' });
+    });
+
+    it('drops onto a page by its map’s row too, and does nothing off the pages', async () => {
+      const { item, drag, drop, ran } = await start2();
+      const map = item('Map 02');
+      drag(map, item('Westmarch'));
+      await drop(map);
+      expect(ran).toEqual([]);
+      drag(map, item('Map 01'));
+      await drop(map);
+      expect(ran[0]?.payload).toEqual({ at: '/pages/page-2', map: '/maps/map-2' });
+    });
+
+    it('takes a press that barely moves as a click, and a cancelled drag as nothing', async () => {
+      const { item, drag, drop, ran } = await start2();
+      const map = item('Map 02');
+      drag(map, item('Page 02'), 2);
+      await drop(map);
+      expect(ran).toEqual([]);
+      expect(selection.get()).toEqual({ kind: 'map', id: 'm2' });
+      drag(map, item('Page 02'));
+      fireEvent.pointerCancel(map);
+      fireEvent.pointerUp(map, { clientX: 40, clientY: 0, pointerId: 1 });
+      expect(ran).toEqual([]);
+    });
+  });
+
   /** Ink and Hatch both hatch Freeform 01; Shading hatches Hex Noise 01; Loose is disconnected. */
   const hatchDoc = (): Row[] => {
     const rows = doc().map((r) =>
@@ -410,6 +483,28 @@ describe('the scene panel', () => {
     ]);
     fireEvent.click(view.getByRole('button', { name: 'By hatch' }));
     expect(names(view, 'Hatching')[0]).toBe('Loose');
+  });
+
+  it('keeps one Hatching section over several maps, for the map that is drawn', async () => {
+    const rows = hatchDoc().map((r) =>
+      r.orders?.maps ? { ...r, orders: { ...r.orders, maps: ['m', 'far', 'bare'] } } : r,
+    );
+    const map = (id: string, name: string, layers: string[]) =>
+      row(id, `/maps/${id}`, 'map', { values: { name }, orders: { layers } });
+    rows.push(
+      map('far', 'Far shore', ['far-hatch']),
+      row('far-hatch', '/maps/far/hatch', 'hatch', { parent: 'far', values: { name: 'Cliffs' } }),
+      map('bare', 'Bare', []),
+    );
+    const { view } = await start(rows);
+    act(() => selection.selectMap('m'));
+    expect(view.getAllByRole('group', { name: 'Hatching' })).toHaveLength(1);
+    expect(names(view, 'Hatching')).toContain('Ink');
+    act(() => selection.selectMap('far'));
+    expect(names(view, 'Hatching')).toEqual(['Cliffs']);
+    expect(view.getByText('Hatching on Far shore')).toBeTruthy();
+    act(() => selection.selectMap('bare'));
+    expect(view.queryByRole('group', { name: 'Hatching' })).toBeNull();
   });
 
   it('has no Hatching section without a hatch layer', async () => {

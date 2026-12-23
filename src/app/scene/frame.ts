@@ -2,12 +2,26 @@
 // Pure, so it is tested without a window. Object model: guidance
 // projects/map-and-territory/design/object-model.md, "The mirror and the SceneFrame".
 
+import {
+  type CoastRegion,
+  type CoastShape,
+  type CoastState,
+  EDGE_KINDS,
+} from '@/layers/adapters/coast';
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
-import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
+import type { BorderNames, HexFloor, HexIcons, HexNames } from '@/layers/adapters/hexgrid';
+import {
+  type LocationMarker,
+  type LocationsState,
+  markerUnit,
+  type PlacedLocation,
+} from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
+import type { HatchCoast, RasterCell } from '@/layers/hatch-raster';
 import { DefaultPalette } from '@/palettes/defaults';
+import { PLAINS_FILL, resolveTerrain } from '@/palettes/terrain-fill';
 import type { MapPalette, TerrainCategory } from '@/palettes/types';
 import type { PaperSpec, SceneFrame, SceneLayer } from '@/render/types';
 import type { Camera } from '../view/camera';
@@ -42,14 +56,30 @@ export interface RowSource {
  */
 interface FrameProjection {
   numbers?: Record<string, number>;
-  /** Each map's paper in paper px. */
-  papers?: Record<string, { w: number; h: number }>;
+  /** Each map's paper in paper px, and its trim on the shapes made to be trimmed. */
+  papers?: Record<string, { w: number; h: number; trim?: number }>;
+  /** Each map's grid ink as a CSS colour, by map id (Rust's `print::grid_ink`). */
+  inks?: Record<string, string>;
   /** How each terrain hatches: palette node id, then terrain id (Rust's `hatch::styles`). */
   hatch?: HatchStyles;
   /** The hexes each Hex Noise layer covers, by layer id (Rust's `noise.rs`). */
   noise?: Record<string, NoiseCells>;
   /** Each compass's four words, north, east, south, west, by node id (Rust's `compass.rs`). */
   compass?: Record<string, string[]>;
+  /** What each drawn coast draws, by layer id (Rust's `coast.rs`). */
+  coast?: Record<string, CoastShape>;
+  /** The same for each view, by map id then layer id: a view's are never read from `coast`. */
+  viewCoast?: Record<string, Record<string, CoastShape>>;
+  /** What a terrain id a palette lacks draws as, by palette node id (Rust's `terrain.rs`). */
+  stands?: Record<string, Record<string, string>>;
+  /** The layout each map on a booklet's page prints with, by map id (Rust's `booklet.rs`). */
+  placed?: Record<string, string>;
+  /** Each map's named hexes, by map id (Rust's `coords.rs`). */
+  coordinates?: Record<string, HexNames>;
+  /** What each view draws, bottom first, by map id (Rust's `views.rs`). */
+  stacks?: Record<string, string[]>;
+  /** `stacks` with the layers the view hides, each in its place. */
+  listed?: Record<string, string[]>;
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {
@@ -57,10 +87,41 @@ const projectionOf = (rows: RowSource): FrameProjection => {
   return typeof p === 'object' && p !== null ? (p as FrameProjection) : {};
 };
 
+/** The layout of the page a map is on; undefined while it is on none. */
+export function placedLayout(rows: RowSource, mapId: string): string | undefined {
+  return projectionOf(rows).placed?.[mapId];
+}
+
+/** The layers a map draws, bottom first: its own, or a view's stack. */
+export function mapStack(rows: RowSource, map: FrameRow): readonly string[] {
+  return projectionOf(rows).stacks?.[map.id] ?? map.orders?.layers ?? [];
+}
+
+/** The layers a map lists, bottom first: a view's include the ones it hides. */
+export function mapListed(rows: RowSource, map: FrameRow): readonly string[] {
+  return projectionOf(rows).listed?.[map.id] ?? map.orders?.layers ?? [];
+}
+
+/** Whose setting a map draws with, nearest first: its own, its bases', the campaign's. */
+export function settingFollowers(rows: RowSource, map: FrameRow | undefined): FrameRow[] {
+  const out: FrameRow[] = [];
+  for (let m = map; m && !out.includes(m); ) {
+    out.push(m);
+    const base = m.refs?.base?.node;
+    m = base ? rows.node(base) : undefined;
+  }
+  const campaign = rows.nodeAt(CAMPAIGN_PATH);
+  if (campaign) out.push(campaign);
+  return out;
+}
+
 /** The part of the registry schema the frame reads: which values are colours. */
 export interface FrameSchema {
   types: { name: string; values?: { key: string; kind: string }[] }[];
 }
+
+/** The room between the border's neatline and the furniture inside it, in paper px. */
+const BORDER_CLEAR = 8;
 
 export const CAMPAIGN_PATH = '/campaign/campaign';
 export const MAPS_PATH = '/maps';
@@ -84,15 +145,6 @@ export function withAlpha(css: string, alpha: number): string {
     .toString(16)
     .padStart(2, '0');
   return `#${m[1]}${aa}`;
-}
-
-/**
- * The grid's ink as the hexgrid adapter draws it: the palette's grid line while the grid
- * follows the palette, else its own colour. Furniture prints in it until palette roles exist
- * (epic 23, "Ink").
- */
-export function gridInk(grid: Record<string, unknown>, palette: MapPalette): string {
-  return grid.usePaletteColor ? palette.grid.line : (grid.color as string);
 }
 
 /**
@@ -259,10 +311,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   /**
    * A hatch layer's adapter state (epic 35 story 3b): its values plus what it hatches. `cells`
    * are the source layer's own (the same object while that layer's state is kept, so an unrelated
-   * edit leaves this state alone); `styles` are the projection's table for the map's palette,
-   * Rust's and never re-derived here; `fills` are the palette's colours by terrain id, for the
-   * ink, with the five base types as keys too for cells that carry one (until epic 26's
-   * resolver). A source that is gone, or is neither a freeform layer nor a Hex Noise layer,
+   * edit leaves this state alone), each under the terrain id its fill resolves to
+   * (`resolveTerrain`); `styles` are the projection's table for the map's palette, Rust's and
+   * never re-derived here; `fills` are the palette's colours by terrain id, for the ink. A source
+   * that is gone, or is neither a freeform layer nor a Hex Noise layer,
    * hatches nothing. A noise source's cells are the projection's hexes (Rust's `noise.rs`) in the
    * style key Rust resolved for them: the terrain painted, or in shape mode the shading style with
    * each hex's tone and grey.
@@ -272,10 +324,12 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     {
       source: object;
       excluded: unknown;
+      palette: MapPalette;
       cells: object;
       styles: string;
       fills: string;
       gridInk: string;
+      coast: HatchCoast | undefined;
       state: Record<string, unknown>;
     }
   >();
@@ -318,6 +372,28 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return cells;
   };
 
+  // what a hatch takes from the coast over its source, kept by layer while the coast's shape,
+  // the hexes taken out and the palette are
+  const hatchCoasts = new WeakMap<
+    FrameRow,
+    { key: string; palette: MapPalette; coast: HatchCoast }
+  >();
+  const hatchCoast = (row: FrameRow, shape: CoastShape, palette: MapPalette): HatchCoast => {
+    const excluded = row.values?.excluded;
+    const key = `${shape.key}|${JSON.stringify(excluded ?? [])}`;
+    const known = hatchCoasts.get(row);
+    if (known && known.key === key && known.palette === palette) return known.coast;
+    const regions = [shape.sea, shape.flats, shape.land].map((region) =>
+      resolvedCells(withoutExcluded(regionCells(shape, region), excluded), palette),
+    ) as HatchCoast['regions'];
+    // outside `low` is the sea's marks; a terrain edge's band holds the flats', of which it has
+    // none, so no mark falls on it
+    const low = shape.band ?? (shape.flats.path.length > 0 ? shape.flats.path : shape.land.path);
+    const coast: HatchCoast = { key, regions, land: shape.land.path, low };
+    hatchCoasts.set(row, { key, palette, coast });
+    return coast;
+  };
+
   const hatchState = (
     rows: RowSource,
     row: FrameRow,
@@ -326,6 +402,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     table: HatchStyles | undefined,
     gridInk: string,
     noise: Record<string, NoiseCells> | undefined,
+    coasts: Record<string, CoastShape> | undefined,
   ): Record<string, unknown> => {
     const source = rows.node(row.refs?.source?.node ?? '');
     // linked: the source's cells, as they are now. Disconnected (no `source`): the layer's own
@@ -341,10 +418,17 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     // adapter gets, so the adapter's own diff sees taking one out as that hex going
     const excluded = row.values?.excluded;
     const known = hatches.get(row);
-    const cells =
-      known && known.source === sourceCells && known.excluded === excluded
-        ? (known.cells as Record<string, Voxel>)
-        : withoutExcluded(sourceCells, excluded);
+    const unchanged =
+      known &&
+      known.source === sourceCells &&
+      known.excluded === excluded &&
+      known.palette === palette;
+    const cells = unchanged
+      ? (known.cells as Record<string, Voxel>)
+      : resolvedCells(withoutExcluded(sourceCells, excluded), palette);
+    // a coast drawn over the same source gives the hexes, region by region, and clips them
+    const shape = source && Object.values(coasts ?? {}).find((c) => c.source === source.id);
+    const coast = shape ? hatchCoast(row, shape, palette) : undefined;
     const styles: Record<string, HatchStyle> | undefined =
       table?.[mapTheme(rows, map.id)?.id ?? ''];
     let stylesKey = '';
@@ -353,55 +437,59 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       stylesText.set(styles, stylesKey);
     }
     const fills: Record<string, string> = {};
-    for (const t of mapTerrains(rows, map.id)) fills[t.id] = t.fill;
-    for (const [base, t] of Object.entries(palette.terrain)) fills[base] ??= t.fill;
+    for (const t of palette.terrains) fills[t.id] = t.fill;
+    fills.plains ??= PLAINS_FILL;
     const fillsKey = JSON.stringify(fills);
     if (
       known &&
       known.cells === cells &&
       known.styles === stylesKey &&
       known.fills === fillsKey &&
-      known.gridInk === gridInk
+      known.gridInk === gridInk &&
+      known.coast === coast
     ) {
-      if (known.source !== sourceCells || known.excluded !== excluded) {
-        hatches.set(row, { ...known, source: sourceCells, excluded });
-      }
+      if (!unchanged) hatches.set(row, { ...known, source: sourceCells, excluded, palette });
       return known.state;
     }
-    const state = { ...stateOf(row), cells, styles: styles ?? {}, fills, gridInk, seed: row.id };
+    const state = {
+      ...stateOf(row),
+      cells,
+      styles: styles ?? {},
+      fills,
+      gridInk,
+      seed: row.id,
+      ...(coast ? { coast } : {}),
+    };
     hatches.set(row, {
       source: sourceCells,
       excluded,
+      palette,
       cells,
       styles: stylesKey,
       fills: fillsKey,
       gridInk,
+      coast,
       state,
     });
     return state;
   };
 
   /**
-   * A hex noise layer's adapter state: in paint mode the terrain the projection resolved for it
-   * (Rust's `noise::terrain_of`, never resolved here) as the base type the palette paints, as a
-   * stroke paints a cell until cells hold ids (epic 26). Kept while the row and that base type
-   * are unchanged.
+   * A hex noise layer's adapter state: in paint mode the terrain id the projection resolved for
+   * it (Rust's `noise::terrain_of`, never resolved here). Kept while the row and that id are
+   * unchanged.
    */
   const noiseStates = new WeakMap<
     FrameRow,
-    { base: string | undefined; cells: NoiseCells | undefined; state: Record<string, unknown> }
-  >();
-  const noiseState = (
-    rows: RowSource,
-    map: FrameRow,
-    row: FrameRow,
-    carried: NoiseCells | undefined,
-  ): Record<string, unknown> => {
-    const own = stateOf(row);
-    let base: string | undefined;
-    if (own.mode === 'paint' && carried?.terrain !== undefined) {
-      base = mapTerrains(rows, map.id).find((t) => t.id === carried.terrain)?.baseType;
+    {
+      terrain: string | undefined;
+      cells: NoiseCells | undefined;
+      state: Record<string, unknown>;
     }
+  >();
+  const noiseState = (row: FrameRow, carried: NoiseCells | undefined): Record<string, unknown> => {
+    const own = stateOf(row);
+    const terrain = own.mode === 'paint' ? carried?.terrain : undefined;
     const known = noiseStates.get(row);
     // the cells Rust derived are keyed by what they depend on: the same key is the same hexes,
     // whatever object the mirror holds them in
@@ -409,11 +497,148 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       known?.cells && known.cells.key === carried?.key && known.cells.shadeKey === carried?.shadeKey
         ? known.cells
         : carried;
-    if (known && known.base === base && known.cells === cells) return known.state;
-    const painted = base ? { ...own, terrain: base } : own;
+    if (known && known.terrain === terrain && known.cells === cells) return known.state;
+    const painted = terrain === undefined ? own : { ...own, terrain };
     const state = cells ? { ...painted, cells } : painted;
-    noiseStates.set(row, { base, cells, state });
+    noiseStates.set(row, { terrain, cells, state });
     return state;
+  };
+
+  /**
+   * The hexgrid's adapter state: its values, and while the map prints names (epic 38), the
+   * projection's with the map's face and the grid's ink: `names` in the hexes, `border` round
+   * the map on the paper's colour. The names are the projection's own object, the first one
+   * seen with its key: a later commit mirrors an equal copy, which is not taken up, so the
+   * state stays put and nothing is posted again.
+   */
+  const hexgridStates = new WeakMap<
+    FrameRow,
+    {
+      from: HexNames;
+      face: unknown;
+      ink: string;
+      paper: string;
+      state: Record<string, unknown>;
+    }
+  >();
+  // by map, across edits of the grid's row that leave the names as they were
+  const hexNames = new Map<string, HexNames>();
+  // by map: the union of its terrain edges' floors, the same object while their shapes are
+  const hexFloors = new Map<string, HexFloor>();
+  const hexFloor = (
+    rows: RowSource,
+    mapId: string,
+    order: readonly string[],
+    shapes: Record<string, CoastShape> | undefined,
+  ): HexFloor | undefined => {
+    const edges = order.flatMap((id) => {
+      const shape = shapes?.[id];
+      return shape?.floor && rows.node(id)?.values?.visible !== false ? [shape] : [];
+    });
+    // an edge with no floor ticked yet leaves the grid over the whole paper
+    if (!edges.some((e) => e.floor!.q.length > 0)) return undefined;
+    const key = edges.map((e) => e.key).join();
+    const held = hexFloors.get(mapId);
+    if (held?.key === key) return held;
+    const floor = {
+      key,
+      path: edges.flatMap((e) => e.floor!.path),
+      q: edges.flatMap((e) => e.floor!.q),
+      r: edges.flatMap((e) => e.floor!.r),
+      dx: edges.flatMap((e) => e.floor!.dx),
+      dy: edges.flatMap((e) => e.floor!.dy),
+    };
+    hexFloors.set(mapId, floor);
+    return floor;
+  };
+
+  // by map: the icons on it, the same object while none of them moves
+  const hexIcons = new Map<string, HexIcons>();
+  const iconsOver = (
+    mapId: string,
+    hexSize: number,
+    layers: readonly LocationsState[],
+  ): HexIcons | undefined => {
+    const placed = layers.flatMap((l) =>
+      l.locations.flatMap(({ icon, hexes, size }) =>
+        icon && hexes.length > 0 ? [{ icon, hexes, unit: markerUnit(hexSize, l.size, size) }] : [],
+      ),
+    );
+    if (placed.length === 0) return undefined;
+    const key = JSON.stringify(placed);
+    const held = hexIcons.get(mapId);
+    if (held?.key === key) return held;
+    const icons = { key, placed };
+    hexIcons.set(mapId, icons);
+    return icons;
+  };
+
+  const hexgridState = (
+    row: FrameRow,
+    map: FrameRow,
+    ink: string,
+    paper: string,
+    carried: HexNames | undefined,
+    floor: HexFloor | undefined,
+    over: () => HexIcons | undefined,
+  ): Record<string, unknown> => {
+    const named = namedState(row, map, ink, paper, carried);
+    const icons = named.names ? over() : undefined;
+    if (!floor && !icons) return named;
+    const known = flooredStates.get(named);
+    if (known && known.floor === floor && known.icons === icons) return known;
+    const state = { ...named, ...(floor ? { floor } : {}), ...(icons ? { icons } : {}) };
+    flooredStates.set(named, state);
+    return state;
+  };
+  const flooredStates = new WeakMap<object, Record<string, unknown>>();
+
+  const namedState = (
+    row: FrameRow,
+    map: FrameRow,
+    ink: string,
+    paper: string,
+    carried: HexNames | undefined,
+  ): Record<string, unknown> => {
+    const base = stateOf(row);
+    const cells = printsCells(base.coordinates);
+    const edges = printsEdges(base.coordinates);
+    if (!(cells || edges) || !carried) return base;
+    const held = hexNames.get(map.id);
+    const names = held?.key === carried.key ? held : carried;
+    hexNames.set(map.id, names);
+    const face = map.values?.face;
+    const known = hexgridStates.get(row);
+    if (
+      known &&
+      known.from === names &&
+      known.face === face &&
+      known.ink === ink &&
+      known.paper === paper
+    ) {
+      return known.state;
+    }
+    const state = {
+      ...base,
+      ...(cells ? { names, face, ink } : {}),
+      ...(edges
+        ? { border: { ...names.border, key: names.key, inset: names.inset, face, ink, paper } }
+        : {}),
+    };
+    hexgridStates.set(row, { from: names, face, ink, paper, state });
+    return state;
+  };
+
+  // the border's pass over the map: the grid's state at full strength, since the strip is paper
+  // and the grid's Opacity and Blend are for its lines and names
+  const solid = new WeakMap<object, Record<string, unknown>>();
+  const solidState = (state: Record<string, unknown>): Record<string, unknown> => {
+    let out = solid.get(state);
+    if (!out) {
+      out = { ...state, opacity: 1, blend: 'normal' };
+      solid.set(state, out);
+    }
+    return out;
   };
 
   /** The paper's adapter state: its values plus the texture's path, kept per row. */
@@ -459,14 +684,27 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return palette;
   };
 
-  /** Map, then campaign, then the code fallback. */
+  // one object while the palette and Rust's table hold, so the render worker is sent it once
+  const standing = new WeakMap<MapPalette, { text: string; palette: MapPalette }>();
+  const withStands = (palette: MapPalette, stands: Record<string, string> | undefined) => {
+    if (!stands) return palette;
+    const text = JSON.stringify(stands);
+    const known = standing.get(palette);
+    if (known?.text === text) return known.palette;
+    const composed = { ...palette, stands };
+    standing.set(palette, { text, palette: composed });
+    return composed;
+  };
+
+  /** Map, its bases, then campaign, then the code fallback. */
   const resolvePalette = (rows: RowSource, map: FrameRow): MapPalette => {
-    for (const follower of [map, rows.nodeAt(CAMPAIGN_PATH)]) {
-      const id = follower?.refs?.palette?.node;
+    const stands = projectionOf(rows).stands;
+    for (const follower of settingFollowers(rows, map)) {
+      const id = follower.refs?.palette?.node;
       const theme = id ? rows.node(id) : undefined;
-      if (theme) return paletteOf(theme);
+      if (theme) return withStands(paletteOf(theme), stands?.[theme.id]);
     }
-    return DefaultPalette;
+    return withStands(DefaultPalette, stands?.['']);
   };
 
   /**
@@ -482,6 +720,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     ink: string,
     paper: string,
     compass: Record<string, string[]> | undefined,
+    clear: number | undefined,
   ): Record<string, unknown> => {
     const base = stateOf(row);
     const resolved = row.type === 'title' ? resolveTitle(base.title, map.values?.name) : undefined;
@@ -489,7 +728,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     const labels = row.type === 'compass' ? compass?.[row.id] : undefined;
     const face = sheetStyle(base.face, map.values?.face);
     const hand = sheetStyle(base.hand, map.values?.hand);
-    const key = JSON.stringify([resolved?.text, labels, titleInk, ink, paper, face, hand]);
+    const key = JSON.stringify([resolved?.text, labels, titleInk, ink, paper, face, hand, clear]);
     const known = furnitureStates.get(row);
     if (known && known.key === key) return known.state;
     const state = {
@@ -501,6 +740,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       seed: row.id,
       ink,
       paper,
+      // how far in from the edges it keeps, so it sits inside a border
+      ...(clear ? { clear } : {}),
     };
     furnitureStates.set(row, { key, state });
     return state;
@@ -524,11 +765,13 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     numbers: Record<string, number> | undefined,
     ink: string,
     paper: string,
+    trim: number | undefined,
   ): Record<string, unknown> => {
     const children = locationRows(rows, row);
     const base = stateOf(row);
     const face = sheetStyle(base.face, map.values?.face);
-    const key = JSON.stringify([children.map((c) => numbers?.[c.id] ?? null), ink, paper, face]);
+    const places = children.map((c) => numbers?.[c.id] ?? null);
+    const key = JSON.stringify([places, ink, paper, face, trim]);
     const known = locationsStates.get(row);
     if (
       known &&
@@ -539,9 +782,14 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       return known.state;
     }
     const layerMarker = base.marker as LocationMarker;
-    const locations: PlacedLocation[] = children.map((c) => {
+    // one switched off is not there at all; its number stays counted
+    const drawn = children.filter((c) => c.values?.visible !== false);
+    const locations: PlacedLocation[] = drawn.map((c) => {
       const v = c.values ?? {};
+      // the icon's path as written: a reference's file, never bytes
+      const icon = c.refs?.icon?.file;
       return {
+        ...(icon ? { icon } : {}),
         id: c.id,
         name: v.name as string,
         note: v.note as string,
@@ -552,8 +800,47 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         size: v.size as number,
       };
     });
-    const state = { ...base, locations, face, ink, paper };
+    const state = { ...base, locations, face, ink, paper, ...(trim ? { trim } : {}) };
     locationsStates.set(row, { key, children, state });
+    return state;
+  };
+
+  // a source a coast reads draws no hex fill of its own: one copy per state, so it stays put
+  const coasted = new WeakMap<object, Record<string, unknown>>();
+  const underCoast = (state: Record<string, unknown>): Record<string, unknown> => {
+    let out = coasted.get(state);
+    if (!out) {
+      out = { ...state, coasted: true };
+      coasted.set(state, out);
+    }
+    return out;
+  };
+
+  const coasts = new WeakMap<FrameRow, { key: string; state: Record<string, unknown> }>();
+  const coastState = (
+    rows: RowSource,
+    row: FrameRow,
+    shape: CoastShape | undefined,
+    palette: MapPalette,
+    ink: string,
+    paper: string,
+  ): Record<string, unknown> => {
+    if (!shape) return stateOf(row);
+    const colours = shape.fills.map(
+      (f) =>
+        (f.color ? cssColour(f.color) : undefined) ??
+        resolveTerrain(palette, f)?.fill ??
+        PLAINS_FILL,
+    );
+    // a source filled with an image keeps its own fill, and the coast draws the line alone
+    const source = rows.node(shape.source);
+    const lineOnly = source?.values?.renderMode === 'texture-fill';
+    const key = [shape.key, ink, paper, colours.join(), lineOnly].join('|');
+    const known = coasts.get(row);
+    if (known?.key === key) return known.state;
+    const coast: CoastState = { ...stateOf(row), shape, colours, ink, paper, lineOnly };
+    const state = coast as unknown as Record<string, unknown>;
+    coasts.set(row, { key, state });
     return state;
   };
 
@@ -565,24 +852,51 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const layers: SceneLayer[] = [];
       const palette = resolvePalette(rows, map);
       // locations print in the grid's ink on the paper's colour, which come later in `layers`
-      const order = map.orders?.layers ?? [];
+      const order = mapStack(rows, map);
       const gridRow = order.map((id) => rows.node(id)).find((r) => r?.type === 'hexgrid');
       const paperRow = order.map((id) => rows.node(id)).find((r) => r?.type === 'paper');
       const derived = projectionOf(rows);
       const paperSize = derived.papers?.[map.id];
       if (!gridRow || !paperRow || !paperSize) return null;
-      const ink = gridInk(stateOf(gridRow), palette);
+      // Rust's `print::grid_ink`: the printed key is set in the same colour
+      const ink = derived.inks?.[map.id] ?? DefaultPalette.grid.line;
       const paper: PaperSpec = { size: paperSize, color: stateOf(paperRow).color as string };
       const paperColour = paper.color;
+      // the border the map draws, when it draws one (`coords.rs`)
+      const grid = stateOf(gridRow);
+      const border: BorderNames | undefined =
+        printsEdges(grid.coordinates) && grid.visible !== false
+          ? derived.coordinates?.[map.id]?.border
+          : undefined;
       // the second entry of each layer whose kind declares `drawOverGrid` (epic 28)
       const overGrid: SceneLayer[] = [];
+      // which edge draws a source, and in what shape, is this map's own answer
+      const shapes = derived.viewCoast?.[map.id] ?? derived.coast;
+      const read = new Set(Object.values(shapes ?? {}).map((c) => c.source));
+      const placesOn = (row: FrameRow) => {
+        const { numbers } = derived;
+        // a name turns to the other side of its marker rather than run into the border, as it
+        // does for the trim
+        const edge = border?.neat ?? paperSize.trim;
+        const whole = locationsState(rows, row, map, numbers, ink, paperColour, edge);
+        return print ? withoutHiddenPlaces(whole) : whole;
+      };
+      const icons = () =>
+        iconsOver(
+          map.id,
+          stateOf(gridRow).size as number,
+          order.flatMap((id) => {
+            const row = rows.node(id);
+            if (row?.type !== 'locations' || row.values?.visible === false) return [];
+            return [placesOn(row) as unknown as LocationsState];
+          }),
+        );
       for (const id of order) {
         const row = rows.node(id);
         if (!row) continue;
         if (row.type === 'locations') {
-          const whole = locationsState(rows, row, map, derived.numbers, ink, paperColour);
           // built once: both entries (the areas and the over-grid marks) share this object
-          const state = print ? withoutHiddenPlaces(whole) : whole;
+          const state = placesOn(row);
           const visible = state.visible !== false;
           const entry: SceneLayer = { id, type: row.type, visible, state };
           layers.push(entry);
@@ -591,16 +905,39 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         }
         let state =
           row.type === 'freeform'
-            ? freeformState(rows, row)
+            ? read.has(id)
+              ? underCoast(freeformState(rows, row))
+              : freeformState(rows, row)
             : row.type === 'paper'
               ? paperState(row)
-              : row.type === 'hex-noise'
-                ? noiseState(rows, map, row, derived.noise?.[row.id])
-                : row.type === 'image'
-                  ? imageState(row)
-                  : row.type === 'hatch'
-                    ? hatchState(rows, row, map, palette, derived.hatch, ink, derived.noise)
-                    : stateOf(row);
+              : row.type === 'hexgrid'
+                ? hexgridState(
+                    row,
+                    map,
+                    ink,
+                    paperColour,
+                    derived.coordinates?.[map.id],
+                    hexFloor(rows, map.id, order, shapes),
+                    icons,
+                  )
+                : row.type === 'hex-noise'
+                  ? noiseState(row, derived.noise?.[row.id])
+                  : row.type === 'image'
+                    ? imageState(row)
+                    : row.type === 'hatch'
+                      ? hatchState(
+                          rows,
+                          row,
+                          map,
+                          palette,
+                          derived.hatch,
+                          ink,
+                          derived.noise,
+                          shapes,
+                        )
+                      : EDGE_KINDS.has(row.type)
+                        ? coastState(rows, row, shapes?.[row.id], palette, ink, paperColour)
+                        : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean
           const paths = state.paths as { id: string; closed: boolean }[];
@@ -613,27 +950,73 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         }
         const entry: SceneLayer = { id, type: row.type, visible: state.visible !== false, state };
         layers.push(entry);
-        if (OVER_GRID.has(row.type)) overGrid.push({ ...entry, pass: 'over-grid' });
+        if (row.type === 'hexgrid') {
+          // first over the map, so the places' marks stay on top of the strip
+          if (state.border) {
+            overGrid.unshift({ ...entry, state: solidState(state), pass: 'over-grid' });
+          }
+        } else if (OVER_GRID.has(row.type)) overGrid.push({ ...entry, pass: 'over-grid' });
       }
+      lineOverHatch(rows, layers);
       layers.push(...overGrid);
       // Furniture after the grid, so no grid line crosses it (map furniture §1). One array: the
       // backend draws it in order and knows nothing of the two orders.
       for (const id of map.orders?.furniture ?? []) {
         const row = rows.node(id);
         if (!row) continue;
-        const state = furnitureState(row, map, ink, paper.color, derived.compass);
+        const clear = border && border.neat + BORDER_CLEAR;
+        const state = furnitureState(row, map, ink, paper.color, derived.compass, clear);
         layers.push({ id, type: row.type, visible: state.visible !== false, state });
       }
-      return { size, pixelRatio, paper, camera, layers, palette, paperEdge };
+      const theme = mapTheme(rows, map.id);
+      const facts = theme ? settingFacts(rows, theme.id) : undefined;
+      const other = facts?.marked?.length ? cssColour(facts.roles?.inkOnDark) : undefined;
+      const ground = other ? { ink: other, marked: facts!.marked! } : undefined;
+      return { size, pixelRatio, paper, camera, layers, palette, paperEdge, ground };
     },
   };
 }
+
+/** Whether Coordinates prints a name in every hex, and whether it prints them round the map. */
+const printsCells = (coordinates: unknown) => coordinates === 'cells' || coordinates === 'both';
+const printsEdges = (coordinates: unknown) => coordinates === 'edges' || coordinates === 'both';
 
 /** A grey level (0..255, from Rust) as a CSS colour. */
 const greyCss = (g: number): string => {
   const h = g.toString(16).padStart(2, '0');
   return `#${h}${h}${h}`;
 };
+
+/** A hatch stops at the middle of its coast's line, so a coast with marks above it draws its
+ * fills at its place and its line over the topmost of them: whole, and once. */
+function lineOverHatch(rows: RowSource, layers: SceneLayer[]): void {
+  for (const coast of layers.filter((l) => EDGE_KINDS.has(l.type) && l.visible)) {
+    const source = (coast.state as unknown as CoastState).shape?.source;
+    if (!source) continue;
+    let top = -1;
+    layers.forEach((l, i) => {
+      if (l.type === 'hatch' && l.visible && rows.node(l.id)?.refs?.source?.node === source)
+        top = i;
+    });
+    const at = layers.indexOf(coast);
+    if (top < at) continue;
+    layers.splice(top + 1, 0, { ...coast, pass: 'line' });
+    layers[at] = { ...coast, pass: 'fills' };
+  }
+}
+
+/** One of a coast's regions as painted cells: its own and spill hexes under their terrains. */
+export function regionCells(shape: CoastShape, region: CoastRegion): Record<string, RasterCell> {
+  const fills = shape.fills.map((f) => {
+    const color = f.color ? cssColour(f.color) : undefined;
+    return color ? { terrainId: f.terrainId, color } : { terrainId: f.terrainId };
+  });
+  const out: Record<string, RasterCell> = {};
+  region.q.forEach((q, i) => {
+    out[`${q},${region.r[i]}`] = fills[region.fill[i]!]!;
+  });
+  return out;
+}
 
 /** A hatch layer's cells: its source's, less the hexes in its `excluded` list. */
 export function withoutExcluded(
@@ -644,6 +1027,23 @@ export function withoutExcluded(
   const out = { ...cells };
   for (const h of excluded as { q: number; r: number }[]) delete out[`${h.q},${h.r}`];
   return out;
+}
+
+/**
+ * A hatch layer's cells under the terrain ids their fills resolve to, so a hex's marks and its
+ * colour never disagree. The same object when every id is already the palette's.
+ */
+function resolvedCells(cells: Record<string, Voxel>, palette: MapPalette): Record<string, Voxel> {
+  let out: Record<string, Voxel> | undefined;
+  for (const [key, cell] of Object.entries(cells)) {
+    // a shape-mode noise source's hexes are shading, not a terrain
+    if (cell.terrainId === undefined || cell.tone !== undefined) continue;
+    const id = resolveTerrain(palette, cell)?.id ?? 'plains';
+    if (id === cell.terrainId) continue;
+    out ??= { ...cells };
+    out[key] = { ...cell, terrainId: id };
+  }
+  return out ?? cells;
 }
 
 /** A locations state without its hidden places. The rest keep their numbers. */
@@ -673,42 +1073,42 @@ interface TerrainEntry {
   colour?: unknown;
 }
 
-/** A `palette` node as the 2025 `MapPalette`: the first terrain of each base type, the grid line. */
+/** A `palette` node as the renderer's `MapPalette`: every terrain by id, the grid line. */
 function paletteFromRow(row: FrameRow, keys: Set<string> | undefined): MapPalette {
   const v = row.values ?? {};
-  const terrain = { ...DefaultPalette.terrain };
-  const seen = new Set<string>();
-  for (const t of (v.terrains as TerrainEntry[] | undefined) ?? []) {
-    const base = t.baseType as TerrainCategory | undefined;
-    if (!base || !TERRAINS.includes(base) || seen.has(base)) continue;
-    const fill = cssColour(t.colour);
-    if (!fill) continue;
-    seen.add(base);
-    terrain[base] = { fill, label: t.name };
-  }
+  const terrains = terrainsOf(row).map(({ id, name, baseType, fill }) => ({
+    id,
+    baseType,
+    fill,
+    label: name,
+  }));
   const line = keys?.has('gridLine') ? cssColour(v.gridLine) : undefined;
-  return { terrain, grid: { line: line ?? DefaultPalette.grid.line } };
+  return { terrains, grid: { line: line ?? DefaultPalette.grid.line } };
 }
 
-/** The theme a map draws with, by the cascade (map, then campaign); none for the code fallback. */
+/** The theme a map draws with, by the cascade (`settingFollowers`); none for the code fallback. */
 export function mapTheme(rows: RowSource, mapId: string | null): FrameRow | undefined {
   const map = mapId ? rows.node(mapId) : undefined;
-  for (const follower of [map, rows.nodeAt(CAMPAIGN_PATH)]) {
-    const id = follower?.refs?.palette?.node;
+  for (const follower of settingFollowers(rows, map)) {
+    const id = follower.refs?.palette?.node;
     const theme = id ? rows.node(id) : undefined;
     if (theme) return theme;
   }
   return undefined;
 }
 
-/** A map's palette by the cascade (map, then campaign, then the fallback), unmemoised: for UI. */
+/** A map's palette by the cascade (`settingFollowers`, then the fallback), unmemoised: for UI. */
 export function mapPalette(
   rows: RowSource,
   mapId: string | null,
   schema: FrameSchema | null | undefined,
 ): MapPalette {
   const theme = mapTheme(rows, mapId);
-  return theme ? paletteFromRow(theme, colourKeys(schema).get(theme.type)) : DefaultPalette;
+  const palette = theme
+    ? paletteFromRow(theme, colourKeys(schema).get(theme.type))
+    : DefaultPalette;
+  const stands = projectionOf(rows).stands?.[theme?.id ?? ''];
+  return stands ? { ...palette, stands } : palette;
 }
 
 /** The name of the theme a map draws with, by the same cascade; null for the code fallback. */
@@ -718,6 +1118,45 @@ export function mapPaletteName(rows: RowSource, mapId: string | null): string | 
   return typeof theme.values?.name === 'string' ? theme.values.name : null;
 }
 
+export type SettingRoles = Record<
+  'paper' | 'ink' | 'inkOnDark' | 'grid' | 'water' | 'accent',
+  number[]
+>;
+
+/** What the model derives about one setting (`setting.rs`, `SettingFacts`). */
+export interface SettingFacts {
+  /** A built-in's copy: shown, never edited. */
+  locked: boolean;
+  /** Its six roles, resolved by Rust, as rhizome colours. */
+  roles?: SettingRoles;
+  /** The terrains that take the ink on dark, by id. */
+  marked?: string[];
+  /** For each colour slot (`terrain:<id>`, `role:<key>`), every slot of the same colour. */
+  uses: Record<string, string[]>;
+  /** The names of the maps that draw with it. */
+  maps: string[];
+}
+
+export function settingFacts(
+  rows: { projection?: unknown },
+  themeId: string,
+): SettingFacts | undefined {
+  const p = rows.projection as { settings?: Record<string, SettingFacts> } | null | undefined;
+  return p?.settings?.[themeId];
+}
+
+/** What the hex at `hex` is called on this map (Rust's `coords.rs`); null where it has no name. */
+export function hexName(
+  rows: RowSource,
+  mapId: string,
+  hex: { q: number; r: number },
+): string | null {
+  const names = projectionOf(rows).coordinates?.[mapId];
+  if (!names) return null;
+  const i = names.q.findIndex((q, at) => q === hex.q && names.r[at] === hex.r);
+  return names.name[i] ?? null;
+}
+
 /** A setting's colour that isn't a terrain, as the strip's second row shows it. */
 export interface RoleSwatch {
   key: string;
@@ -725,21 +1164,26 @@ export interface RoleSwatch {
   fill: string;
 }
 
-/** The setting's colours beside its terrains, in the strip's order, until roles (epic 30 story 3). */
-const ROLES: [key: string, label: string][] = [
-  ['background', 'Background'],
-  ['gridLine', 'Grid line'],
-  ['primary', 'Primary'],
-  ['secondary', 'Secondary'],
-  ['accent', 'Accent'],
+/**
+ * The setting's six roles, in the strip's order: the key a colour is set by, its name, and its
+ * name among the resolved roles (Rust's `Roles`).
+ */
+const ROLES: [key: string, label: string, resolved: keyof SettingRoles][] = [
+  ['background', 'Paper', 'paper'],
+  ['ink', 'Ink', 'ink'],
+  ['inkOnDark', 'Ink on dark', 'inkOnDark'],
+  ['gridLine', 'Grid', 'grid'],
+  ['water', 'Water', 'water'],
+  ['accent', 'Accent', 'accent'],
 ];
 
-/** The setting's other colours, by the cascade; the fallback has only its grid line. */
+/** The setting's roles, by the cascade; the fallback has only its grid. */
 export function mapRoles(rows: RowSource, mapId: string | null): RoleSwatch[] {
   const theme = mapTheme(rows, mapId);
-  if (!theme) return [{ key: 'gridLine', label: 'Grid line', fill: DefaultPalette.grid.line }];
-  return ROLES.flatMap(([key, label]) => {
-    const fill = cssColour(theme.values?.[key]);
+  if (!theme) return [{ key: 'gridLine', label: 'Grid', fill: DefaultPalette.grid.line }];
+  const roles = settingFacts(rows, theme.id)?.roles;
+  return ROLES.flatMap(([key, label, resolved]) => {
+    const fill = cssColour(roles?.[resolved] ?? theme.values?.[key]);
     return fill ? [{ key, label, fill }] : [];
   });
 }
@@ -754,21 +1198,10 @@ export interface TerrainSwatch {
 }
 
 /**
- * Every terrain of the palette a map draws with, in palette order (epic 30): what it is called,
- * what it is underneath and how it looks. The code fallback gives its five, one per base type.
- * A terrain with an unknown base type or no colour is left out, as the renderer leaves it out.
+ * A `palette` node's terrains, in palette order: what each is called, what it is underneath and
+ * how it looks. One with an unknown base type or no colour is left out.
  */
-export function mapTerrains(rows: RowSource, mapId: string | null): TerrainSwatch[] {
-  const theme = mapTheme(rows, mapId);
-  if (!theme) {
-    return TERRAINS.map((t) => ({
-      id: t,
-      name: DefaultPalette.terrain[t].label ?? t,
-      baseType: t,
-      traits: [],
-      fill: DefaultPalette.terrain[t].fill,
-    }));
-  }
+function terrainsOf(theme: FrameRow): TerrainSwatch[] {
   const out: TerrainSwatch[] = [];
   for (const [i, t] of ((theme.values?.terrains as TerrainEntry[] | undefined) ?? []).entries()) {
     const base = t.baseType as TerrainCategory | undefined;
@@ -785,4 +1218,20 @@ export function mapTerrains(rows: RowSource, mapId: string | null): TerrainSwatc
     });
   }
   return out;
+}
+
+/**
+ * Every terrain of the palette a map draws with (epic 30), the ones the renderer has. The code
+ * fallback gives its five, one per base type.
+ */
+export function mapTerrains(rows: RowSource, mapId: string | null): TerrainSwatch[] {
+  const theme = mapTheme(rows, mapId);
+  if (theme) return terrainsOf(theme);
+  return DefaultPalette.terrains.map(({ id, baseType, fill, label }) => ({
+    id,
+    name: label ?? id,
+    baseType,
+    traits: [],
+    fill,
+  }));
 }

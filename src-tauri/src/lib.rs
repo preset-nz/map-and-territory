@@ -8,6 +8,7 @@ mod examples;
 mod export;
 mod menu;
 mod pdf;
+mod preview;
 
 use preset_app_kit::Document as _;
 use tauri::Manager;
@@ -21,13 +22,16 @@ fn texture_bytes(
     document.texture_bytes(&file).map(tauri::ipc::Response::new)
 }
 
-/// A location's icon as its mask, a PNG's raw bytes.
+/// A location's icon as its mask, or the mask of its closed insides: a PNG's raw bytes.
 #[tauri::command]
 fn icon_bytes(
     document: tauri::State<'_, document::DocumentHost>,
     file: String,
+    inside: Option<bool>,
 ) -> Result<tauri::ipc::Response, String> {
-    document.icon_bytes(&file).map(tauri::ipc::Response::new)
+    document
+        .icon_bytes(&file, inside == Some(true))
+        .map(tauri::ipc::Response::new)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -79,7 +83,9 @@ pub fn run() {
             export::export_choose_file,
             export::export_write_file,
             export::export_write_pdf,
+            export::export_write_booklet,
             export::export_sheet,
+            preview::booklet_page,
             examples::examples_job,
             examples::examples_write,
             examples::examples_done,

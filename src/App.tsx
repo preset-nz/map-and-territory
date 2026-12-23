@@ -2,6 +2,7 @@ import { CommandToolbar } from '@preset.nz/app-kit';
 import { useCommands } from '@preset.nz/app-kit/core';
 import { useChildren, useMirror } from '@preset.nz/pom';
 import { useEffect, useMemo, useRef } from 'react';
+import { BookletView } from './app/booklet/booklet-view';
 import { CanvasHost } from './app/canvas-host';
 import { useExportBindings } from './app/export/bindings';
 import { runExamples } from './app/export/examples';
@@ -17,6 +18,7 @@ import { StatusContent } from './app/status';
 import { LAYER_ICONS, PANEL_ICONS, TOOLBAR, useToolBindings } from './app/tools/bindings';
 import { useToolPointer } from './app/tools/pointer-tools';
 import { camera, ZOOM_STEP } from './app/view/camera';
+import { useModeBindings, useViewMode } from './app/view/mode';
 
 /**
  * Selects whatever has just been added to `owner`'s `ids` (one more, and new), through
@@ -57,6 +59,9 @@ export default function App() {
   const toolBindings = useToolBindings();
   const exportBindings = useExportBindings();
   const onPointer = useToolPointer();
+  // Map for painting, or Booklet, the page as it prints (epic 32 story 5)
+  const mode = useViewMode();
+  const modeBindings = useModeBindings();
   const bindings = useMemo(
     () => ({
       ...scene,
@@ -65,10 +70,12 @@ export default function App() {
       ),
       ...toolBindings,
       ...exportBindings,
+      ...modeBindings,
       'view.toggle-left-panel': { icon: PANEL_ICONS.left, pressed: panel.open, run: panel.toggle },
-      'view.zoom-in': { run: () => camera.zoomCentre(ZOOM_STEP) },
-      'view.zoom-out': { run: () => camera.zoomCentre(1 / ZOOM_STEP) },
-      'view.fit': { run: camera.fit },
+      // the camera is the map's: in Booklet mode it would move out of sight
+      'view.zoom-in': { enabled: mode === 'map', run: () => camera.zoomCentre(ZOOM_STEP) },
+      'view.zoom-out': { enabled: mode === 'map', run: () => camera.zoomCentre(1 / ZOOM_STEP) },
+      'view.fit': { enabled: mode === 'map', run: camera.fit },
       'view.toggle-right-panel': {
         icon: PANEL_ICONS.right,
         pressed: inspectorPanel.open,
@@ -79,6 +86,8 @@ export default function App() {
       scene,
       toolBindings,
       exportBindings,
+      modeBindings,
+      mode,
       panel.open,
       panel.toggle,
       inspectorPanel.open,
@@ -108,7 +117,13 @@ export default function App() {
       inspectorFooter={activeMap ? <PaletteStrip /> : null}
       scene={<ScenePanel />}
       toolbar={<CommandToolbar commands={commands} layout={TOOLBAR} run={run} />}
-      canvas={<CanvasHost onPointer={onPointer} />}
+      // the canvas stays mounted under the page: its renderer draws the page's map
+      canvas={
+        <>
+          <CanvasHost onPointer={onPointer} />
+          {mode === 'booklet' && <BookletView />}
+        </>
+      }
       status={<StatusContent />}
     />
   );

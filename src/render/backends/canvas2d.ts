@@ -3,8 +3,13 @@ import type { RenderEnv } from '@/layers/types';
 import { layerComposite } from '@/render/composite';
 import { bitmapSize, paperView, visiblePaper } from '@/render/geometry';
 import { gridEnv } from '@/render/grid-env';
+import { GroundCache, groundEnv, groundKey } from '@/render/ground';
 import { PrefixPlanner } from '@/render/prefixCache';
 import type { RenderBackend, SceneFrame } from '@/render/types';
+
+/** The visible titles' states, for the compass to keep clear of (`RenderEnv.titles`). */
+const titlesOf = (frame: SceneFrame) =>
+  frame.layers.filter((l) => l.type === 'title' && l.visible).map((l) => l.state);
 
 export class Canvas2DBackend implements RenderBackend {
   private ctx: (CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) | null = null;
@@ -21,8 +26,13 @@ export class Canvas2DBackend implements RenderBackend {
   requestRedraw: (() => void) | undefined;
   // decoded images layers refer to, the most recently set last
   private textures = new Map<string, ImageBitmap>();
-  // bumped when a texture or the faces arrive: the planner redraws from layer 0 on a change
+  // places' icon masks, apart from the textures: one path can be both; null is a missing file
+  private icons = new Map<string, ImageBitmap | null>();
+  // bumped when a texture, an icon or the faces arrive: the planner redraws from layer 0 on a change
   private resources = 0;
+  private ground = '';
+  // the screen's ground masks, kept from frame to frame while what they are made of holds
+  private groundCache = new GroundCache();
 
   // the bitmap's size is the worker's to set, never the backend's: setting it clears the canvas
   init(canvas: OffscreenCanvas | HTMLCanvasElement) {
@@ -55,6 +65,18 @@ export class Canvas2DBackend implements RenderBackend {
     this.textures.delete(id);
   }
 
+  /** A place's icon mask, or null when its file can't be read. */
+  setIcon(path: string, bitmap: ImageBitmap | null) {
+    this.icons.get(path)?.close?.();
+    this.icons.set(path, bitmap);
+    this.resourcesChanged();
+  }
+
+  dropIcon(path: string) {
+    this.icons.get(path)?.close?.();
+    this.icons.delete(path);
+  }
+
   /** Something layers draw from arrived (a texture, the faces): the next frame draws whole. */
   resourcesChanged() {
     this.resources++;
@@ -77,7 +99,10 @@ export class Canvas2DBackend implements RenderBackend {
     );
     // No map: the frame has no layers (a map always has its paper and grid), so the canvas
     // stays empty, with no paper edge.
-    if (frame.layers.length === 0) return;
+    if (frame.layers.length === 0) {
+      this.groundCache.release();
+      return;
+    }
     // Now draw in CSS pixels by applying dpr transform
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -102,10 +127,12 @@ export class Canvas2DBackend implements RenderBackend {
       pixelRatio: dpr,
       deviceScale: dpr * view.fit * zoom,
       size: view.size,
+      titles: titlesOf(frame),
       paperRect,
       camera: frame.camera,
       palette: frame.palette,
       textures: this.textures,
+      icons: this.icons,
       grid: gridEnv(frame),
       visible: visiblePaper(view.size, frame.camera),
       settled: this.settled,
@@ -113,8 +140,19 @@ export class Canvas2DBackend implements RenderBackend {
       device,
     };
 
+    // a mark or the other ink changing changes layers whose own state doesn't
+    const ground = JSON.stringify(frame.ground ?? null);
+    if (ground !== this.ground) {
+      this.ground = ground;
+      this.resourcesChanged();
+    }
+    if (!frame.ground) this.groundCache.release();
+    // the ground the ink layers read, which a fill above one of them can change
+    const under = groundKey(frame, envLocal, this.resources);
+    envLocal.ground = groundEnv(frame, envLocal, this.groundCache, under);
+
     const plan = this.useCache
-      ? this.planner.plan(frame, this.resources)
+      ? this.planner.plan(frame, this.resources, under)
       : ({ reuse: 0, snapshotAt: null } as const);
     if (plan.reuse > 0 && this.prefix) {
       ctx.save();
@@ -156,7 +194,7 @@ export class Canvas2DBackend implements RenderBackend {
   renderExport(
     ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
     frame: SceneFrame,
-    logical: { w: number; h: number },
+    logical: { w: number; h: number; trim?: number },
     out: { w: number; h: number },
   ) {
     const lw = Math.max(1, logical.w);
@@ -175,15 +213,18 @@ export class Canvas2DBackend implements RenderBackend {
       zoom: 1,
       pixelRatio: frame.pixelRatio || 1,
       deviceScale: sx,
-      size: { w: lw, h: lh },
+      size: { ...logical, w: lw, h: lh },
+      titles: titlesOf(frame),
       paperRect: { x: 0, y: 0, w: lw, h: lh },
       camera,
       palette: frame.palette,
       textures: this.textures,
+      icons: this.icons,
       grid: gridEnv(frame),
       exporting: true,
       device: out,
     };
+    env.ground = groundEnv(frame, env);
     // a scratch of its own, so the screen's is not grown to print size; dropped with the call
     let scratch: OffscreenCanvas | null = null;
     this.drawLayers(ctx, { ...frame, camera }, env, out, 0, null, () => {
@@ -211,7 +252,15 @@ export class Canvas2DBackend implements RenderBackend {
       if (index === snapshotAt) this.snapshot(ctx, device);
       if (!l.visible) continue;
       const type = getLayerType(l.type);
-      const draw = l.pass === 'over-grid' ? type?.adapter?.drawOverGrid : type?.adapter?.drawMain;
+      const adapter = type?.adapter;
+      const draw =
+        l.pass === 'over-grid'
+          ? adapter?.drawOverGrid
+          : l.pass === 'line'
+            ? adapter?.drawLine
+            : l.pass === 'fills'
+              ? adapter?.drawFills
+              : adapter?.drawMain;
       if (typeof draw !== 'function') continue;
       const comp = layerComposite(l.state);
       if (!comp) {
@@ -263,5 +312,6 @@ export class Canvas2DBackend implements RenderBackend {
     this.prefix = null;
     this.ctx = null;
     this.scratch = null;
+    this.groundCache.release();
   }
 }

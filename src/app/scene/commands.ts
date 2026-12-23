@@ -7,16 +7,19 @@ import { useChannel, useRun } from '../document';
 import {
   ADD_LAYERS,
   ANCHORS,
+  COAST_ADD,
   HATCH_ADD,
   HATCH_DISCONNECT,
   isFurniture,
   type KindSchema,
   kindTitle,
   NAMED_IN_MENU,
+  TERRAIN_EDGE_ADD,
 } from '../kinds';
 import { type DocRows, useDocumentVersion } from '../mirror';
-import { activeMapId, type Selected, selection } from '../selection';
-import { CAMPAIGN_PATH } from './frame';
+import { notice, refusalOf } from '../notice';
+import { activeMapId, isForeign, type Selected, selection } from '../selection';
+import { CAMPAIGN_PATH, mapStack } from './frame';
 import { dropOrderChordRepeats } from './key-repeat';
 import { isBooklet } from './tree';
 
@@ -33,6 +36,8 @@ export interface SceneCommandState {
    * Null for furniture too, which isn't in `layers`.
    */
   layerPath: string | null;
+  /** `layerPath` when the layer is the open map's own: what a command may change. */
+  ownPath: string | null;
   canMove: { forward: boolean; backward: boolean };
 }
 
@@ -48,21 +53,30 @@ export function sceneCommandState(selected: Selected, rows: Rows): SceneCommandS
   const anchor = row ? ANCHORS.has(row.type) : false;
   const isLayer = selected.kind === 'layer' && row !== undefined;
 
+  // a base map's layer, seen from a view: it can be added above, never changed
+  const foreign = isLayer && isForeign(rows, row.id, mapId);
+
   let forward = false;
   let backward = false;
-  if (isLayer && !anchor && map) {
-    const layers = map.orders?.layers ?? [];
+  if (isLayer && !anchor && !foreign && map) {
+    const layers = mapStack(rows, map);
     const i = layers.indexOf(row.id);
     // index 0 is the paper and the last is the grid: a layer moves only between them
     forward = i >= 1 && i < layers.length - 2;
     backward = i > 1;
   }
   const title = row && NAMED_IN_MENU.has(row.type) ? kindTitle(rows.schema, row.type) : 'Layer';
+  // a base's place is no spot to add above: only a base map's own layers are
+  const inBase = foreign && rows.node(row.parent ?? '')?.type !== 'map';
+  const layerPath =
+    isLayer && !inBase && row.type !== 'hexgrid' && !isFurniture(rows.schema, row.type)
+      ? row.path
+      : null;
   return {
-    target: row ? { path: row.path, title, anchor } : null,
+    target: row && !foreign ? { path: row.path, title, anchor } : null,
     mapPath: map?.path ?? null,
-    layerPath:
-      isLayer && row.type !== 'hexgrid' && !isFurniture(rows.schema, row.type) ? row.path : null,
+    layerPath,
+    ownPath: foreign ? null : layerPath,
     canMove: { forward, backward },
   };
 }
@@ -104,13 +118,15 @@ export function useCommandEnabled(id: string, payload: unknown | null): boolean 
  * with the node.
  */
 export function useDelete(): (at: string) => void {
-  const run = useRun();
+  const channel = useChannel();
   return useCallback(
     (at: string) => {
-      run('edit.delete', { at });
-      selection.clear();
+      channel.run('edit.delete', { at }).then(selection.clear, (error) => {
+        // a map with views says which they are
+        notice.show(refusalOf(error), 'error', 'Delete');
+      });
     },
-    [run],
+    [channel],
   );
 }
 
@@ -123,15 +139,23 @@ export function useSceneBindings(): Record<string, Binding> {
   // A fresh state object each read would loop; read the inputs, derive in useMemo.
   const selected = selection.use();
   const version = useDocumentVersion();
-  const layerPath = useMemo(() => {
+  const ownPath = useMemo(() => {
     void version;
-    return sceneCommandState(selected, mirror).layerPath;
+    return sceneCommandState(selected, mirror).ownPath;
   }, [selected, version, mirror]);
-  const hatchEnabled = useCommandEnabled(HATCH_ADD.runs, layerPath ? { at: layerPath } : null);
+  // a base's layer can be read from a view too: the new layer then goes in the view
+  const reading = useMemo(() => {
+    void version;
+    const { layerPath, mapPath } = sceneCommandState(selected, mirror);
+    return layerPath && mapPath ? { at: layerPath, view: mapPath } : null;
+  }, [selected, version, mirror]);
+  const hatchEnabled = useCommandEnabled(HATCH_ADD.runs, reading);
+  const coastEnabled = useCommandEnabled(COAST_ADD.runs, reading);
+  const edgeEnabled = useCommandEnabled(TERRAIN_EDGE_ADD.runs, reading);
   // enabled by Rust: the selected layer is a hatch layer whose source resolves
   const disconnectEnabled = useCommandEnabled(
     HATCH_DISCONNECT.runs,
-    layerPath ? { at: layerPath } : null,
+    ownPath ? { at: ownPath } : null,
   );
   return useMemo(() => {
     void version;
@@ -159,6 +183,10 @@ export function useSceneBindings(): Record<string, Binding> {
         enabled: editable,
         run: () => at && remove(at),
       },
+      'map.add-view': {
+        enabled: s.mapPath !== null,
+        run: () => s.mapPath && run('map.add-view', { at: s.mapPath }),
+      },
       'pages.add': {
         enabled: isBooklet(mirror.nodeAt(CAMPAIGN_PATH)),
         run: () => run('pages.add', {}),
@@ -169,16 +197,36 @@ export function useSceneBindings(): Record<string, Binding> {
       // enabled by Rust (`hatch.add`'s enabled closure): a freeform layer is selected
       [HATCH_ADD.command]: {
         enabled: hatchEnabled,
-        run: () => s.layerPath && run(HATCH_ADD.runs, { at: s.layerPath }),
+        run: () => reading && run(HATCH_ADD.runs, reading),
+      },
+      // enabled by Rust (`coast.add`): a freeform layer is selected
+      [COAST_ADD.command]: {
+        enabled: coastEnabled,
+        run: () => reading && run(COAST_ADD.runs, reading),
+      },
+      [TERRAIN_EDGE_ADD.command]: {
+        enabled: edgeEnabled,
+        run: () => reading && run(TERRAIN_EDGE_ADD.runs, reading),
       },
       [HATCH_DISCONNECT.command]: {
         enabled: disconnectEnabled,
-        run: () => s.layerPath && run(HATCH_DISCONNECT.runs, { at: s.layerPath }),
+        run: () => s.ownPath && run(HATCH_DISCONNECT.runs, { at: s.ownPath }),
       },
       'edit.move-earlier': move('edit.move-earlier', s.canMove.forward),
       'edit.move-later': move('edit.move-later', s.canMove.backward),
       'edit.move-to-front': move('edit.move-to-front', s.canMove.forward),
       'edit.move-to-back': move('edit.move-to-back', s.canMove.backward),
     };
-  }, [selected, version, mirror, run, remove, hatchEnabled, disconnectEnabled]);
+  }, [
+    selected,
+    version,
+    mirror,
+    run,
+    remove,
+    hatchEnabled,
+    coastEnabled,
+    edgeEnabled,
+    disconnectEnabled,
+    reading,
+  ]);
 }

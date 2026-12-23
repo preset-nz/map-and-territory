@@ -1,3 +1,4 @@
+import { CoastType, TerrainEdgeType } from '@/layers/adapters/coast';
 import { CompassType } from '@/layers/adapters/compass';
 import { FreeformType } from '@/layers/adapters/freeform-hex';
 import { HatchType } from '@/layers/adapters/hatch';
@@ -24,6 +25,8 @@ export const BUILTIN_LAYER_TYPES = [
   ImageType,
   LocationsType,
   HatchType,
+  CoastType,
+  TerrainEdgeType,
   TitleType,
   CompassType,
 ] as unknown as LayerType[];

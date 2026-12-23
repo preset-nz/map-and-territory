@@ -7,6 +7,7 @@ import {
   LETTER_SIZE,
   WORD_SIZE,
 } from '@/layers/adapters/compass';
+import { type TitleState, titleBox } from '@/layers/adapters/title';
 import type { RenderEnv } from '@/layers/types';
 
 // The mock measures every character as half the font's px size, and records paths in paper
@@ -322,5 +323,58 @@ describe('the compass invalidation key', () => {
     expect(new Set(keys).size).toBe(keys.length);
     // the overrides reach the drawing only through resolvedLabels, which the projection sets
     expect(key({ labelN: 'typed' })).toBe(k);
+  });
+});
+
+describe('the compass on a narrow paper with a trim', () => {
+  // the portrait strip: Long, so it has a trim
+  const strip = { w: 342, h: 1200, trim: 1200 / 72 };
+  const title = {
+    title: '',
+    subtitle: '',
+    credit: '',
+    frame: 'rule',
+    align: 'centre',
+    titleSize: 30,
+    anchor: 'top-left',
+    inset: 24,
+    backing: true,
+    face: 'condensed',
+    hand: 'clean',
+    seed: 't1',
+    titleMuted: false,
+    resolvedTitle: 'The Beach',
+    ink: '#222222',
+    titleInk: '#222222',
+    paper: '#eeeeee',
+  } as const;
+
+  function drawOn(size: RenderEnv['size'], titles: TitleState[]) {
+    const ctx = new MockContext();
+    const on = { ...env, size, titles };
+    CompassAdapter.drawMain?.(ctx as unknown as CanvasRenderingContext2D, base, on);
+    return { ctx, c: centre(ctx)! };
+  }
+  const boxOfTitle = (size: RenderEnv['size']) =>
+    titleBox(new MockContext() as unknown as CanvasRenderingContext2D, title, size);
+
+  it('sits below a title it would cover, inside the trim', () => {
+    const box = boxOfTitle(strip);
+    expect(box.x).toBeCloseTo(2 * strip.trim);
+    expect(box.y).toBeCloseTo(2 * strip.trim);
+    const alone = drawOn(strip, []).c;
+    // without the rule they would overlap
+    expect(alone.x - alone.r).toBeLessThan(box.x + box.w);
+    expect(alone.y - alone.r).toBeLessThan(box.y + box.h);
+    const { c } = drawOn(strip, [title]);
+    expect(c.x).toBeCloseTo(alone.x);
+    expect(c.y - c.r).toBeGreaterThanOrEqual(box.y + box.h);
+  });
+
+  it('stays put for a title at the other edge, and on a paper with no trim', () => {
+    const alone = drawOn(strip, []).c;
+    expect(drawOn(strip, [{ ...title, anchor: 'bottom-left' }]).c.y).toBeCloseTo(alone.y);
+    const untrimmed = { w: strip.w, h: strip.h };
+    expect(drawOn(untrimmed, [title]).c.y).toBeCloseTo(drawOn(untrimmed, []).c.y);
   });
 });

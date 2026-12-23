@@ -201,6 +201,32 @@ const CASES: Record<string, Case> = {
     base: { inkShade: -0.2, density: 1 },
     changes: [{ inkShade: 0.1 }, { density: 2 }, { variation: 0.6 }],
   },
+  coast: {
+    base: {
+      shape: { key: 'a' },
+      colours: ['#000000'],
+      ink: '#111111',
+      lineOnly: false,
+      opacity: 1,
+    },
+    changes: [
+      { shape: { key: 'b' } },
+      { colours: ['#ffffff'] },
+      { ink: '#222222' },
+      { lineOnly: true },
+    ],
+  },
+  'terrain-edge': {
+    base: {
+      shape: { key: 'a' },
+      colours: ['#000000'],
+      ink: '#111111',
+      paper: '#fafafa',
+      lineOnly: false,
+      opacity: 1,
+    },
+    changes: [{ shape: { key: 'b' } }, { paper: '#ffffff' }, { ink: '#222222' }],
+  },
   locations: {
     base: {
       locations: [place],

@@ -43,7 +43,15 @@ export interface AddLayer {
   command: string;
   kind: string;
   /** The Phosphor icon the menu and toolbar show, by name. */
-  icon?: 'Waveform' | 'PaintBrushBroad' | 'Polygon' | 'Image' | 'MapPinArea' | 'Hash';
+  icon?:
+    | 'Waveform'
+    | 'PaintBrushBroad'
+    | 'Polygon'
+    | 'Image'
+    | 'MapPinArea'
+    | 'Hash'
+    | 'Waves'
+    | 'Wall';
   toolbar?: boolean;
 }
 
@@ -68,6 +76,20 @@ export const HATCH_ADD = {
   runs: 'hatch.add',
   icon: 'Hash',
 } as const;
+/** The coast layer's menu item (epic 36): Rust's `coast.add` on the selected freeform layer. */
+export const COAST_ADD = {
+  command: 'layer.add-coast',
+  kind: 'coast',
+  runs: 'coast.add',
+  icon: 'Waves',
+} as const;
+/** The terrain edge's menu item (epic 41): Rust's `terrain-edge.add`, as the coast's. */
+export const TERRAIN_EDGE_ADD = {
+  command: 'layer.add-terrain-edge',
+  kind: 'terrain-edge',
+  runs: 'terrain-edge.add',
+  icon: 'Wall',
+} as const;
 export const HATCH_DISCONNECT = {
   command: 'layer.disconnect-hatch',
   kind: 'hatch',
@@ -91,8 +113,6 @@ export interface FileRef {
   after?: string;
   /** The field's label, as a reference has no words of its own (triage 5); else the key in words. */
   label?: string;
-  /** Kept off the panel: nothing shows a change yet. */
-  waits?: boolean;
 }
 
 export const FILE_REFS: Record<string, FileRef> = {
@@ -117,8 +137,6 @@ export const FILE_REFS: Record<string, FileRef> = {
     filters: [{ name: 'Icons', extensions: ['svg', 'png'] }],
     title: 'Choose an Icon',
     after: 'category',
-    // until the map draws it (epic 39 story 2)
-    waits: true,
   },
   'paper.texture': {
     command: 'paper.set-texture',
@@ -155,6 +173,18 @@ export const LAYER_REFS: Record<
   string,
   { command: string; label: string; help: string; of: string[] }
 > = {
+  'coast.source': {
+    command: 'coast.link',
+    label: 'Source',
+    help: 'The Freeform layer whose painted land and sea this coast is drawn from. The layer’s own hex fill is replaced while the coast shows.',
+    of: ['freeform'],
+  },
+  'terrain-edge.source': {
+    command: 'coast.link',
+    label: 'Source',
+    help: 'The Freeform layer whose painted floor the wall goes round. The layer’s own hex fill is replaced while the terrain edge shows.',
+    of: ['freeform'],
+  },
   'hatch.source': {
     command: 'hatch.link',
     label: 'Source',

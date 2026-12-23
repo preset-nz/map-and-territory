@@ -2,7 +2,7 @@ import { useMirror, useNode } from '@preset.nz/pom';
 import { StatusItem, StatusSpacer } from '@preset.nz/ux-kit';
 import { kindTitle } from './kinds';
 import { notice } from './notice';
-import { mapPaletteName } from './scene/frame';
+import { hexName, mapPaletteName } from './scene/frame';
 import { displayName } from './scene/tree';
 import { selection, useActiveMapId } from './selection';
 import { pointerHex, tools } from './tools/tools';
@@ -28,6 +28,7 @@ export function StatusContent() {
   const selectedRow = useNode('id' in selected ? selected.id : null);
   const message = notice.use();
   const palette = mapId ? (mapPaletteName(mirror, mapId) ?? 'Default') : null;
+  const name = mapId && hex ? hexName(mirror, mapId, hex) : null;
   const what =
     selected.kind === 'campaign'
       ? kindTitle(mirror.schema, 'campaign')
@@ -37,8 +38,10 @@ export function StatusContent() {
   return (
     <>
       <StatusItem label="Tool">{TOOL_NAMES[tool]}</StatusItem>
-      <StatusItem label="Hex">{hex ? `${hex.q}, ${hex.r}` : '—'}</StatusItem>
-      {message && <StatusItem label="Export">{message.text}</StatusItem>}
+      <StatusItem label="Hex" title={hex ? `${hex.q}, ${hex.r}` : undefined}>
+        {name ?? '—'}
+      </StatusItem>
+      {message && <StatusItem label={message.label}>{message.text}</StatusItem>}
       <StatusSpacer />
       {palette && <StatusItem label="Setting">{palette}</StatusItem>}
       {what && <StatusItem label="Selected">{what}</StatusItem>}

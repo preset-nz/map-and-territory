@@ -12,7 +12,9 @@ import {
   STRIP_VALUES,
   VALUE_COMMANDS,
 } from '../kinds';
+import type { OwnSetting } from '../mirror';
 import { cssColour } from '../scene/colour';
+import { settingFacts } from '../scene/frame';
 
 export interface ValueInfo {
   key: string;
@@ -74,15 +76,26 @@ export function layerOptions(
   const ref = LAYER_REFS[`${type}.${key}`];
   const node = id ? rows.node(id) : undefined;
   if (!ref || !node) return [];
-  const map = node.parent ? rows.node(node.parent) : undefined;
-  const options = [...(map?.orders?.layers ?? [])].reverse().flatMap((layer) => {
-    const row = rows.node(layer);
-    if (!row?.type || !ref.of.includes(row.type)) return [];
-    const name = row.values?.name;
-    return [
-      { value: layer, label: typeof name === 'string' && name.trim() ? name : title(row.type) },
-    ];
-  });
+  // the map's layers, then those of the maps it is a view of, marked with whose they are
+  const options: { value: string; label: string }[] = [];
+  const seen = new Set<string>();
+  let mapId = node.parent ?? '';
+  let from = '';
+  while (mapId && !seen.has(mapId)) {
+    seen.add(mapId);
+    const map = rows.node(mapId);
+    if (from) from = ` (${String(map?.values?.name ?? 'base')})`;
+    for (const layer of [...(map?.orders?.layers ?? [])].reverse()) {
+      const row = rows.node(layer);
+      if (!row?.type || !ref.of.includes(row.type)) continue;
+      const name = row.values?.name;
+      const label = typeof name === 'string' && name.trim() ? name : title(row.type);
+      options.push({ value: layer, label: `${label}${from}` });
+    }
+    mapId = map?.refs?.base?.node ?? '';
+    // every map after the first is a base, and says whose its layers are
+    from = ' ';
+  }
   return linkedLayer(rows, node.refs?.[key]?.node)
     ? options
     : [{ value: NONE, label: 'None' }, ...options];
@@ -103,21 +116,36 @@ export function settingRef(type: string, key: string): { follows: boolean } | un
   return SETTING_REFS[`${type}.${key}`];
 }
 
-/** The mirror, as far as a setting's name needs it: the theme node's `name`. */
+/** The mirror, as far as a setting field needs it: the theme's name, and whether it's ours. */
 export interface ThemeNames {
   node(id: string): { values?: Record<string, unknown> } | undefined;
+  projection?: unknown;
 }
 
-/** The select's options for a setting field; a map's lead with the follow entry. */
+/** The select's value for a setting of one's own: its node, since a name can be shared. */
+export const OWN = 'theme:';
+
+/** The select's options for a setting field: a map's follow entry, ours, then the built-ins. */
 export function settingOptions(
   names: readonly string[],
   follows: boolean,
   campaignSetting: string | null,
+  own: readonly OwnSetting[] = [],
+  /** The base map a view takes `campaignSetting` from, when it isn't the campaign. */
+  base?: string,
 ): { value: string; label: string }[] {
-  const own = names.map((n) => ({ value: n, label: n }));
-  if (!follows) return own;
-  const label = campaignSetting ? `Campaign's (${campaignSetting})` : "Campaign's";
-  return [{ value: FOLLOW, label }, ...own];
+  const all = [
+    // one saved before the lock can be edited and still carry a built-in's name
+    ...own.map((s) => ({
+      value: `${OWN}${s.id}`,
+      label: names.includes(s.name) ? `${s.name} (Edited)` : s.name,
+    })),
+    ...names.map((n) => ({ value: n, label: n })),
+  ];
+  if (!follows) return all;
+  const whose = base ? `${base}'s` : "Campaign's";
+  const label = campaignSetting ? `${whose} (${campaignSetting})` : whose;
+  return [{ value: FOLLOW, label }, ...all];
 }
 
 /** Whether a type's reference is a file field, and the command a change to it runs. */
@@ -161,6 +189,13 @@ function disabledWhen(
   if (type === 'compass' && key === 'labelN') {
     return { path: 'labels', equals: 'none' };
   }
+  if (type === 'hexgrid' && key === 'coordinateEvery') {
+    // it thins the border's labels, and there is no border
+    return [
+      { path: 'coordinates', equals: 'none' },
+      { path: 'coordinates', equals: 'cells' },
+    ];
+  }
   if (type === 'hexgrid' && key === 'color') {
     // the palette's line colour wins while it is on
     return { path: 'usePaletteColor', equals: true };
@@ -193,6 +228,91 @@ function disabledWhen(
     return { path: 'renderMode', notEquals: 'texture-fill' };
   }
   return undefined;
+}
+
+/** The coast's lists of terrain ids, and what the panel calls each. */
+const TERRAIN_LISTS = { inside: 'Land', flats: 'Flats' } as const;
+
+/** The coast's values that name one terrain, or none. */
+const TERRAIN_PICKS = ['sea', 'cliffs'] as const;
+
+/** A setting's terrain, as the coast's fields name it. */
+export interface TerrainName {
+  id: string;
+  name: string;
+}
+
+/**
+ * A coast's fields that list the map's terrains (epic 36): a box per terrain for Land and for
+ * Flats, Sea as a select whose blank keeps each hex's own, and Cliffs as one whose blank is none.
+ */
+export function coastFields(terrains: readonly TerrainName[], type = 'coast'): FieldDef[] {
+  // a terrain edge has the one list, its floor
+  const lists = type === 'coast' ? TERRAIN_LISTS : { inside: 'Floor' };
+  const boxes = Object.entries(lists).flatMap(([key, title]) =>
+    terrains.map(
+      (t): FieldDef => ({
+        kind: 'checkbox',
+        id: `${key}:${t.id}`,
+        path: `${key}:${t.id}`,
+        label: `${title}: ${t.name}`,
+      }),
+    ),
+  );
+  const sea: FieldDef = {
+    kind: 'select',
+    id: 'sea',
+    path: 'sea',
+    label: 'Sea',
+    help: 'The terrain that fills everything outside the land and flats. Blank: each hex keeps its own.',
+    optionsProvider: () => [
+      { value: NONE, label: 'Each hex’s own' },
+      ...terrains.map((t) => ({ value: t.id, label: t.name })),
+    ],
+  };
+  const cliffs: FieldDef = {
+    kind: 'select',
+    id: 'cliffs',
+    path: 'cliffs',
+    label: 'Cliffs',
+    help: 'The terrain that drops to the water: hachures where the coast runs past it. Blank: every shore is a beach.',
+    optionsProvider: () => [
+      { value: NONE, label: 'None' },
+      ...terrains.map((t) => ({ value: t.id, label: t.name })),
+    ],
+  };
+  return type === 'coast' ? [...boxes, sea, cliffs] : boxes;
+}
+
+/** The panel's values for those fields, from the coast's stored ones. */
+export function readCoast(
+  values: Record<string, unknown> | undefined,
+  terrains: readonly TerrainName[],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of TERRAIN_PICKS) {
+    const id = values?.[key];
+    out[key] = typeof id === 'string' && id ? id : NONE;
+  }
+  for (const key of Object.keys(TERRAIN_LISTS)) {
+    const listed = Array.isArray(values?.[key]) ? (values[key] as unknown[]) : [];
+    for (const t of terrains) out[`${key}:${t.id}`] = listed.includes(t.id);
+  }
+  return out;
+}
+
+/** What `value.set` is sent for an edit of one of those fields; null for any other key. */
+export function coastWrite(
+  key: string,
+  value: unknown,
+  values: Record<string, unknown> | undefined,
+): { key: string; value: unknown } | null {
+  if (TERRAIN_PICKS.some((p) => p === key)) return { key, value: value === NONE ? '' : value };
+  const [list, id] = key.split(':');
+  if (!id || !(list! in TERRAIN_LISTS)) return null;
+  const stored = values?.[list!];
+  const rest = (Array.isArray(stored) ? stored : []).filter((t) => t !== id);
+  return { key: list!, value: value ? [...rest, id] : rest };
 }
 
 /** The facets field for one value, or null when it has none. */
@@ -247,8 +367,12 @@ export function schemaFor(
   settings: readonly string[] = [],
   campaignSetting: (ctx: unknown) => string | null = () => null,
   layerChoices: (ctx: unknown, key: string) => { value: string; label: string }[] = () => [],
+  ownSettings: (ctx: unknown) => readonly OwnSetting[] = () => [],
+  followedBase: (ctx: unknown) => string | undefined = () => undefined,
 ): PropertySchema {
   const rows: FieldDef[] = [];
+  // the coast's own fields, built from the map's terrains (`coastFields`)
+  const own = type === 'coast' ? new Set<string>(TERRAIN_PICKS) : undefined;
   const layerFields = refs.flatMap((key): FieldDef[] => {
     const ref = LAYER_REFS[`${type}.${key}`];
     if (!ref) return [];
@@ -274,14 +398,21 @@ export function schemaFor(
           path: key,
           label: 'Setting',
           help: ref.help,
-          optionsProvider: (ctx) => settingOptions(settings, ref.follows, campaignSetting(ctx)),
+          optionsProvider: (ctx) =>
+            settingOptions(
+              settings,
+              ref.follows,
+              campaignSetting(ctx),
+              ownSettings(ctx),
+              followedBase(ctx),
+            ),
         };
         return [{ field, after: ref.after }];
       })
     : [];
   const fileFields = refs.flatMap((key) => {
     const ref = FILE_REFS[`${type}.${key}`];
-    if (!ref || ref.waits) return [];
+    if (!ref) return [];
     const field: FieldDef = {
       kind: 'file',
       id: key,
@@ -298,7 +429,7 @@ export function schemaFor(
     for (const f of fileFields.filter((f) => f.after === after)) rows.push(f.field);
   };
   for (const v of values) {
-    if (STRIP_VALUES.has(`${type}.${v.key}`)) continue;
+    if (STRIP_VALUES.has(`${type}.${v.key}`) || own?.has(v.key)) continue;
     const f = fieldFor(v);
     if (f) rows.push(f);
     place(v.key);
@@ -353,7 +484,9 @@ export function readRefs(
     if (setting) {
       const id = refs?.[key]?.node;
       const name = id ? rows?.node(id)?.values?.name : undefined;
-      out[key] = typeof name === 'string' ? name : setting.follows ? FOLLOW : null;
+      const own = id && rows && settingFacts(rows, id)?.locked === false;
+      const unset = setting.follows ? FOLLOW : null;
+      out[key] = own ? `${OWN}${id}` : typeof name === 'string' ? name : unset;
     }
   }
   return out;

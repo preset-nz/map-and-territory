@@ -79,19 +79,24 @@
           "cells": "0*154 1 2 3*4 0*9 1 2*2 3*4 0*9 1 2*2 3*4 0*8 4*2 1 2*2 3 2*2 0*8 4*2 1*3 2 1*2 0*7 5*2 4*3 1*2 4*2 0*7 5*2 4*7",
           "palette": [
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             }
           ]
         }
@@ -106,16 +111,20 @@
           "cells": "0*6 1*2 2*8 0*6 1 2*9 0*5 2*4 3*3 2*4 0*5 2*2 3*6 2*3 0*4 2 3*2 4*4 3*2 2*3 0*4 3*2 4*5 3*2 2*3 0*3 2 3*2 4*3 3*3 2*4 0*3 2 3*6 2*6 0*128",
           "palette": [
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             }
           ]
         }
@@ -130,19 +139,24 @@
           "cells": "0*144 1 2*2 3 4*4 3*2 2*4 3 0 1 2*2 3*2 4 3*3 2*5 0*2 2*2 3*2 4*2 3*2 2*5 3 0*2 3*2 4*5 3*2 2*2 3*2 0*3 4*8 3*3 4*2 0*3 4*12 0*4 5*4 4*8 0*4",
           "palette": [
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             }
           ]
         }
@@ -157,19 +171,24 @@
           "cells": "1*3 2*8 0*5 1 2*5 3*3 2*2 0*5 2*4 3*2 4*3 3 0*6 2*2 3*2 4 5*3 4*2 0*6 2 3 4*2 5*5 0*7 3*2 4 5*6 0*7 3*2 4 5*5 0*8 2 3 4 5*4 4 0*136",
           "palette": [
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             }
           ]
         }
@@ -254,19 +273,24 @@
           "cells": "0*154 1 2 3*4 0*9 1 2*2 3*4 0*9 1 2*2 3*4 0*8 4*2 1 2*2 3 2*2 0*8 4*2 1*3 2 1*2 0*7 5*2 4*3 1*2 4*2 0*7 5*2 4*7",
           "palette": [
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             }
           ]
         }
@@ -281,16 +305,20 @@
           "cells": "0*6 1*2 2*8 0*6 1 2*9 0*5 2*4 3*3 2*4 0*5 2*2 3*6 2*3 0*4 2 3*2 4*4 3*2 2*3 0*4 3*2 4*5 3*2 2*3 0*3 2 3*2 4*3 3*3 2*4 0*3 2 3*6 2*6 0*128",
           "palette": [
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             }
           ]
         }
@@ -305,19 +333,24 @@
           "cells": "0*144 1 2*2 3 4*4 3*2 2*4 3 0 1 2*2 3*2 4 3*3 2*5 0*2 2*2 3*2 4*2 3*2 2*5 3 0*2 3*2 4*5 3*2 2*2 3*2 0*3 4*8 3*3 4*2 0*3 4*12 0*4 5*4 4*8 0*4",
           "palette": [
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             }
           ]
         }
@@ -332,19 +365,24 @@
           "cells": "1*3 2*8 0*5 1 2*5 3*3 2*2 0*5 2*4 3*2 4*3 3 0*6 2*2 3*2 4 5*3 4*2 0*6 2 3 4*2 5*5 0*7 3*2 4 5*6 0*7 3*2 4 5*5 0*8 2 3 4 5*4 4 0*136",
           "palette": [
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             }
           ]
         }
@@ -429,19 +467,24 @@
           "cells": "0*154 1 2 3*4 0*9 1 2*2 3*4 0*9 1 2*2 3*4 0*8 4*2 1 2*2 3 2*2 0*8 4*2 1*3 2 1*2 0*7 5*2 4*3 1*2 4*2 0*7 5*2 4*7",
           "palette": [
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             }
           ]
         }
@@ -456,16 +499,20 @@
           "cells": "0*6 1*2 2*8 0*6 1 2*9 0*5 2*4 3*3 2*4 0*5 2*2 3*6 2*3 0*4 2 3*2 4*4 3*2 2*3 0*4 3*2 4*5 3*2 2*3 0*3 2 3*2 4*3 3*3 2*4 0*3 2 3*6 2*6 0*128",
           "palette": [
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             }
           ]
         }
@@ -480,19 +527,24 @@
           "cells": "0*144 1 2*2 3 4*4 3*2 2*4 3 0 1 2*2 3*2 4 3*3 2*5 0*2 2*2 3*2 4*2 3*2 2*5 3 0*2 3*2 4*5 3*2 2*2 3*2 0*3 4*8 3*3 4*2 0*3 4*12 0*4 5*4 4*8 0*4",
           "palette": [
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             }
           ]
         }
@@ -507,19 +559,24 @@
           "cells": "1*3 2*8 0*5 1 2*5 3*3 2*2 0*5 2*4 3*2 4*3 3 0*6 2*2 3*2 4 5*3 4*2 0*6 2 3 4*2 5*5 0*7 3*2 4 5*6 0*7 3*2 4 5*5 0*8 2 3 4 5*4 4 0*136",
           "palette": [
             {
-              "terrainId": "water"
+              "baseType": "water",
+              "terrainId": "blood-mires"
             },
             {
-              "terrainId": "plains"
+              "baseType": "plains",
+              "terrainId": "bone-fields"
             },
             {
-              "terrainId": "forest"
+              "baseType": "forest",
+              "terrainId": "ash-thickets"
             },
             {
-              "terrainId": "hills"
+              "baseType": "hills",
+              "terrainId": "iron-graves"
             },
             {
-              "terrainId": "mountains"
+              "baseType": "mountains",
+              "terrainId": "doom-crags"
             }
           ]
         }
@@ -601,6 +658,18 @@
           0.2,
           1.0
         ],
+        "ink": [
+          0.06666666666666667,
+          0.06666666666666667,
+          0.06666666666666667,
+          1.0
+        ],
+        "inkOnDark": [
+          0.9490196078431372,
+          0.9333333333333333,
+          0.8901960784313725,
+          1.0
+        ],
         "name": "Doom Forge",
         "primary": [
           1.0,
@@ -625,6 +694,7 @@
             ],
             "description": "Stagnant pools of corrupted water",
             "id": "blood-mires",
+            "inkOnDark": true,
             "name": "Blood Mires",
             "traits": [
               "corrupted",
@@ -657,6 +727,7 @@
             ],
             "description": "Skeletal trees in perpetual smolder",
             "id": "ash-thickets",
+            "inkOnDark": true,
             "name": "Ash Thickets",
             "traits": [
               "burning",
@@ -673,6 +744,7 @@
             ],
             "description": "Hills of twisted metal and machinery",
             "id": "iron-graves",
+            "inkOnDark": true,
             "name": "Iron Graves",
             "traits": [
               "artificial",
@@ -695,6 +767,12 @@
               "burning"
             ]
           }
+        ],
+        "water": [
+          0.23137254901960785,
+          0.28627450980392155,
+          0.33725490196078434,
+          1.0
         ]
       }
     }

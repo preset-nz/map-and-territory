@@ -63,6 +63,8 @@ title: Map & Territory nodes
 
 | | Node | What it does |
 |---|---|---|
+| ![Coast](img/coast-thumb.webp) | [Coast](coast.md) | A smooth coast line over a freeform layer, with land and sea filled right up to it. |
 | ![Freeform](img/freeform-thumb.webp) | [Freeform](freeform.md) | Hexes you paint by hand, each filled with a terrain from the setting. |
 | ![Hatch](img/hatch-thumb.webp) | [Hatch](hatch.md) | Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or crosses by terrain. |
 | ![Image](img/image-thumb.webp) | [Image](image.md) | A picture from a file laid over the map, for stains, paper grain or a scanned drawing. |
+| ![Terrain Edge](img/terrain-edge-thumb.webp) | [Terrain Edge](terrain-edge.md) | A heavy wall round painted floor, on a pale band over whatever is painted outside. |

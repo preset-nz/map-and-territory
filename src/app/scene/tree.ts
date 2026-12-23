@@ -12,7 +12,7 @@ export interface TreeRow {
 }
 
 /** Whether the campaign is a booklet of pages rather than a collection of maps (epic 32). */
-export function isBooklet(campaign: TreeRow | undefined): boolean {
+export function isBooklet(campaign: Pick<TreeRow, 'values'> | undefined): boolean {
   const b = campaign?.values?.booklet;
   return typeof b === 'string' && b !== 'none';
 }
@@ -148,7 +148,10 @@ export function actionsFor(row: TreeRow): RowActions {
   if (row.type === 'campaign') return { rename: true, duplicate: false, delete: false };
   // a location is listed in its layer's order, which a duplicate wouldn't join (epic 28); a
   // page's copy wouldn't join `pages` either, and its map is on one page only (epic 32)
-  if (NOT_DUPLICABLE.has(row.type)) return { rename: true, duplicate: false, delete: true };
+  if (NOT_DUPLICABLE.has(row.type)) {
+    const eye = visible === undefined ? {} : { visible };
+    return { rename: true, ...eye, duplicate: false, delete: true };
+  }
   const anchor = ANCHORS.has(row.type);
   return {
     rename: 'name' in (row.values ?? {}),

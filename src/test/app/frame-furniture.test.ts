@@ -33,7 +33,11 @@ function source(rows: Rows, projection?: unknown): RowSource {
   return {
     node: (id) => rows[id],
     nodeAt: (p) => byPath.get(p),
-    projection: { papers: { m: { w: 1200, h: 750 } }, ...(projection as object) },
+    projection: {
+      papers: { m: { w: 1200, h: 750 } },
+      inks: { m: '#0000ff' },
+      ...(projection as object),
+    },
   };
 }
 
@@ -124,19 +128,17 @@ describe('furniture in the frame', () => {
     expect(s.ink).toBe('#0000ff');
   });
 
-  it("takes the grid's ink as drawn: its colour, or the palette's line when it follows it", () => {
+  it("takes the grid's ink from the projection, and the default before it has one", () => {
     const rows = doc();
     expect(title(rows).ink).toBe('#0000ff');
-    rows.g = { ...rows.g, values: { ...rows.g.values, usePaletteColor: true } };
-    expect(title(rows).ink).toBe(DefaultPalette.grid.line);
-    rows.palette = {
-      id: 'palette',
-      type: 'palette',
-      path: '/themes/doom',
-      values: { gridLine: [1, 0, 0, 1] },
-    };
-    rows.m = { ...rows.m, refs: { palette: { node: 'palette' } } };
-    expect(title(rows).ink).toBe('#ff0000');
+    const before = createFrameBuilder(schema).build(
+      source(rows, { inks: undefined }),
+      'm',
+      SIZE,
+      1,
+    )!;
+    const state = before.layers.find((l) => l.type === 'title')!.state as Record<string, unknown>;
+    expect(state.ink).toBe(DefaultPalette.grid.line);
   });
 
   it("takes the paper's colour for its backing", () => {

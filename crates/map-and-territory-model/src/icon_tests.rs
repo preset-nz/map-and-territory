@@ -298,3 +298,45 @@ fn a_relative_path_resolves_against_the_campaign_and_is_kept_as_written() {
     assert_eq!(icon(&d).as_deref(), Some("icons/light.svg"));
     assert!(mask_file(&dir.join("icons/light.svg")).is_ok());
 }
+
+/// A square's outline fills to the square, its own ink included; a gap in it lets the flood in
+/// and leaves the ink alone; a slanted side holds, though its pixels only meet at corners.
+#[test]
+fn the_insides_are_what_the_outline_closes_off() {
+    let grid = |rows: [&str; 6]| Mask {
+        width: 7,
+        height: 6,
+        alpha: rows
+            .concat()
+            .bytes()
+            .map(|c| match c {
+                b'#' => 255,
+                b'+' => 127,
+                _ => 0,
+            })
+            .collect(),
+    };
+    let closed = grid([
+        ".......", ".#####.", ".#...#.", ".#.+.#.", ".#####.", ".......",
+    ]);
+    let filled = grid([
+        ".......", ".#####.", ".#####.", ".#####.", ".#####.", ".......",
+    ]);
+    assert_eq!(closed.insides(), filled);
+
+    let open = grid([
+        ".......", ".##+##.", ".#...#.", ".#...#.", ".#####.", ".......",
+    ]);
+    let ink = grid([
+        ".......", ".##.##.", ".#...#.", ".#...#.", ".#####.", ".......",
+    ]);
+    assert_eq!(open.insides(), ink);
+
+    let slanted = grid([
+        "...#...", "..#.#..", ".#...#.", "..#.#..", "...#...", ".......",
+    ]);
+    let diamond = grid([
+        "...#...", "..###..", ".#####.", "..###..", "...#...", ".......",
+    ]);
+    assert_eq!(slanted.insides(), diamond);
+}

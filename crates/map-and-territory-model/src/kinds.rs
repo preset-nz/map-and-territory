@@ -12,10 +12,16 @@ pub const FURNITURE: &str = "furniture";
 /// The scene panel's map order, on the `/maps` category.
 pub const MAPS: &str = "maps";
 
-pub const ASPECTS: &[&str] = &["square", "4:3", "16:10", "16:9"];
+pub const ASPECTS: &[&str] = &["square", "4:3", "16:10", "16:9", "18:5", "77:108"];
+/// The shapes made to be trimmed: Long and Page carry a bleed round them (epic 40), 1/72 of
+/// the long side on each edge (`print::paper_trim`).
+pub const TRIMMED_ASPECTS: &[&str] = &["18:5", "77:108"];
 /// A paper's aspect when it says none.
 pub const DEFAULT_ASPECT: &str = "16:10";
 pub const ORIENTATIONS: &[&str] = &["pointy", "flat"];
+pub const COORDINATES: &[&str] = &["none", "cells", "edges", "both"];
+pub const COORDINATE_SCHEMES: &[&str] = &["chess", "numeric"];
+pub const ROWS_FROM: &[&str] = &["top", "bottom"];
 pub const PAGE_SIZES: &[&str] = &["a5", "a4"];
 pub const PAGE_ORIENTATIONS: &[&str] = &["portrait", "landscape"];
 /// The campaign's page when nothing is stored: A5 portrait with a 10 mm margin.
@@ -79,8 +85,25 @@ pub const HATCH: LayerKind = LayerKind {
     id: "hatch",
     base: "Hatch",
 };
-pub const LAYER_KINDS: [&LayerKind; 6] =
-    [&HEX_NOISE, &FREEFORM, &OUTLINE, &IMAGE, &LOCATIONS, &HATCH];
+pub const COAST: LayerKind = LayerKind {
+    id: "coast",
+    base: "Coast",
+};
+/// The wall round painted floor (epic 41).
+pub const TERRAIN_EDGE: LayerKind = LayerKind {
+    id: "terrain-edge",
+    base: "Terrain Edge",
+};
+pub const LAYER_KINDS: [&LayerKind; 8] = [
+    &HEX_NOISE,
+    &FREEFORM,
+    &OUTLINE,
+    &IMAGE,
+    &LOCATIONS,
+    &HATCH,
+    &COAST,
+    &TERRAIN_EDGE,
+];
 
 /// How a location is marked on the map (epic 28); `symbol` waits for stickers (disco-08).
 pub const LOCATION_MARKERS: &[&str] = &["number", "dot", "none"];
@@ -96,6 +119,19 @@ pub const MAP_LAYOUTS: &[&str] = &[
     "map-top-3col",
     "map-bottom",
     "map-full",
+    "map-outer",
+    "map-inner",
+    "map-band",
+];
+const MAP_LAYOUT_LABELS: &[(&str, &str)] = &[
+    ("map-top", "Map on top, key below"),
+    ("map-top-2col", "Map on top, key in two columns"),
+    ("map-top-3col", "Map on top, key in three columns"),
+    ("map-bottom", "Key on top, map below"),
+    ("map-full", "Map alone, key on its own pages"),
+    ("map-outer", "Map on the outer side, key beside it"),
+    ("map-inner", "Map on the inner side, key beside it"),
+    ("map-band", "Map in a band, key below"),
 ];
 /// What kind of place a location is: for filtering, and for the legend later.
 pub const LOCATION_CATEGORIES: &[&str] = &[
@@ -193,6 +229,7 @@ fn layer(id: &str, name: &str) -> NodeType {
         "layer",
         "What the layer is called in the layer list.",
     )
+    .reference(super::views::ABOVE)
 }
 
 /// The values every furniture kind starts with: the layer's common values (map furniture §3).
@@ -240,12 +277,13 @@ fn path() -> Shape {
     ])
 }
 
-/// A chunk's `voxels`: a palette of whole voxels (`{terrainId, color?}`) and a run-length string
+/// A chunk's `voxels`: a palette of whole voxels (`{terrainId, baseType?, color?}`) and a run-length string
 /// over the 256 slots (see `voxels.rs`; the chunk check enforces the canonical encoding). A new
 /// chunk is all empty.
 fn chunk_voxels() -> ValueSpec {
     let voxel = Shape::record([
         ("terrainId", Shape::Text),
+        ("baseType", Shape::optional(Shape::choice(BASE_TYPES))),
         ("color", Shape::optional(Shape::Colour)),
     ]);
     let mut spec = ValueSpec::shaped(
@@ -265,6 +303,7 @@ fn terrain() -> Shape {
         ("name", Shape::Text),
         ("colour", Shape::Colour),
         ("description", Shape::optional(Shape::Text)),
+        ("inkOnDark", Shape::optional(Shape::Bool)),
     ])
 }
 
@@ -304,9 +343,14 @@ pub fn declare(k: &mut Kinds) {
                 ValueSpec::float("pageMargin", 0.0..=40.0, DEFAULT_PAGE_MARGIN_MM)
                     .described(
                         "Page margin",
-                        "The plain white border around everything on a printed page.",
+                        "The plain border around everything on a printed page.",
                     )
                     .unit("mm"),
+            )
+            .bool("bleed", false)
+            .described(
+                "Bleed",
+                "Gives every page of an exported PDF 3 mm extra all round, for a printer to trim off. Off, the page ends at its finished size.",
             )
             .choice("booklet", super::booklet::BOOKLETS, "none")
             .described("Booklet", "A loose collection of maps, each printed on its own pages, or a booklet of pages: cover, pages, back.")
@@ -337,14 +381,8 @@ pub fn declare(k: &mut Kinds) {
                 "Notes about this map, such as the region it covers.",
             )
             .choice("layout", MAP_LAYOUTS, "map-top")
-            .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages.")
-            .choice_labels(&[
-                ("map-top", "Map on top, key below"),
-                ("map-top-2col", "Map on top, key in two columns"),
-                ("map-top-3col", "Map on top, key in three columns"),
-                ("map-bottom", "Key on top, map below"),
-                ("map-full", "Map alone, key on its own pages"),
-            ])
+            .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page. In a PDF, odd pages are right-hand ones and even pages left-hand, so the outer and inner sides change over with the page.")
+            .choice_labels(MAP_LAYOUT_LABELS)
             .bool("visible", true)
             .described("Visible", "Whether the map is shown.")
             // The sheet style (map furniture §3): furniture left on `map` follows these.
@@ -354,13 +392,25 @@ pub fn declare(k: &mut Kinds) {
             .choice("hand", HANDS, "clean")
             .described("Hand", "How every title left on Map is drawn: ruled, pen-drawn, or scratched in and gone over twice.")
             .choice_labels(HAND_LABELS)
+            .shaped(super::views::HIDDEN, Shape::list(Shape::Text))
+            .described(
+                "Hidden layers",
+                "In a view of another map, the layers of that map the view doesn't draw.",
+            )
             .reference("palette")
+            .reference(super::views::BASE)
             .check(|map| {
                 let count = |t: &str| map.children().filter(|c| c.type_name() == t).count();
-                match (count("paper"), count("hexgrid")) {
-                    (1, 1) => check_orders(map),
-                    _ => Err("a map has exactly one paper and one hexgrid".into()),
+                let anchors = (count("paper"), count("hexgrid"));
+                if super::views::is_view(map) {
+                    super::views::check(map)?;
+                    if anchors != (0, 0) {
+                        return Err("a view has no paper or hexgrid of its own".into());
+                    }
+                } else if anchors != (1, 1) {
+                    return Err("a map has exactly one paper and one hexgrid".into());
                 }
+                check_orders(map)
             }),
     );
 
@@ -373,8 +423,11 @@ pub fn declare(k: &mut Kinds) {
             .category("background")
             .in_categories(&["maps"])
             .choice("aspect", ASPECTS, DEFAULT_ASPECT)
-            .described("Aspect", "The shape of the sheet, as width to height.")
-            .choice_labels(&[("square", "Square"), ("4:3", "4:3"), ("16:10", "16:10"), ("16:9", "16:9")])
+            .described(
+                "Aspect",
+                "The shape of the sheet, long side to short, turned by Orientation. Long is a strip or a band beside text and Page a whole page; both are drawn with 3 mm of bleed on A5.",
+            )
+            .choice_labels(&[("square", "Square"), ("4:3", "4:3"), ("16:10", "16:10"), ("16:9", "16:9"), ("18:5", "Long"), ("77:108", "Page")])
             .choice("orientation", &["landscape", "portrait"], "landscape")
             .described("Orientation", "Lying down, wider than tall, or standing up, taller than wide. A square has none.")
             .choice_labels(&[("landscape", "Landscape"), ("portrait", "Portrait")])
@@ -545,6 +598,44 @@ pub fn declare(k: &mut Kinds) {
                         "The size of one patch of stronger or weaker ink.",
                     )
                     .unit("px"),
+            )
+            .choice("coordinates", COORDINATES, "none")
+            .described(
+                "Coordinates",
+                "Whether the map prints its hexes' names: in every hex, as letters and numbers on a border round the map, or both. The border covers the map's outer strip and moves nothing.",
+            )
+            .choice_labels(&[
+                ("none", "None"),
+                ("cells", "In every hex"),
+                ("edges", "On the border"),
+                ("both", "Both"),
+            ])
+            .choice("coordinateScheme", COORDINATE_SCHEMES, "chess")
+            .described(
+                "Naming",
+                "How hexes are named: a letter for the column and a number for the row (C4), or two numbers together (0304).",
+            )
+            .choice_labels(&[("chess", "Letter and number (C4)"), ("numeric", "Numbers (0304)")])
+            .int("startColumn", 1..=999, 1)
+            .described(
+                "First column",
+                "The number of the leftmost column; 3 makes it C. A map that carries on from another starts where that one stopped.",
+            )
+            .int("startRow", 1..=999, 1)
+            .described(
+                "First row",
+                "The number of the first row: the top one, or the bottom one when rows count up.",
+            )
+            .choice("rowsFrom", ROWS_FROM, "top")
+            .described(
+                "Count rows from",
+                "Whether row numbers run down the map from the top, or up it from the bottom.",
+            )
+            .choice_labels(&[("top", "Top"), ("bottom", "Bottom")])
+            .int("coordinateEvery", 1..=10, 1)
+            .described(
+                "Label every",
+                "Which columns and rows the border labels: 1 labels each, 5 every fifth. Names in the hexes are all printed.",
             ),
     )
     .max_per_parent(1)
@@ -834,6 +925,45 @@ pub fn declare(k: &mut Kinds) {
             .check(super::hatch::check),
     );
 
+    // Coast (epic 36): the smooth line between the land and sea painted on its source, and the
+    // fills that stop at it, with its ripples, tide lines and cliffs. `coast.rs` derives it.
+    k.kind(
+        layer(COAST.id, COAST.base)
+            .label("Coast")
+            .summary("A smooth coast line over a freeform layer, with land and sea filled right up to it.")
+            .category("painting")
+            .shaped(super::coast::INSIDE, Shape::list(Shape::Text))
+            .described("Land", "The terrains that are dry at high water.")
+            .shaped(super::coast::FLATS, Shape::list(Shape::Text))
+            .described("Flats", "The terrains uncovered at low water. The coast line is then the low-water edge.")
+            .text(super::coast::SEA, "")
+            .described("Sea", "The terrain that fills everything outside the land and flats. Blank: each hex keeps its own.")
+            .text(super::coast::CLIFFS, "")
+            .described("Cliffs", "The terrain that drops to the water: hachures where the coast runs past it. Blank: every shore is a beach.")
+            .float(super::coast::LOOSE, 0.0..=1.0, super::field::LOOSENESS)
+            .described("Looseness", "How loosely the line follows the painted hexes: 0 keeps close to their steps, 1 sweeps past them. A hex’s centre always stays on its own side.")
+            .choice(super::coast::WAVES, super::coast::WAVE_STYLES, "ripple")
+            .described("Waves", "The lines out to sea, following the coast and fading as they go.")
+            .choice_labels(&[("ripple", "Ripples"), ("none", "None")])
+            // the reference goes last: a `.described` after it would land on the value before
+            .reference(super::coast::SOURCE)
+            .check(super::coast::check),
+    );
+
+    // Terrain edge (epic 41): the wall round painted floor, on a pale band over what is outside.
+    // `coast.rs` derives it.
+    k.kind(
+        layer(TERRAIN_EDGE.id, TERRAIN_EDGE.base)
+            .label("Terrain Edge")
+            .summary("A heavy wall round painted floor, on a pale band over whatever is painted outside.")
+            .category("painting")
+            .shaped(super::coast::INSIDE, Shape::list(Shape::Text))
+            .described("Floor", "The terrains inside the wall. The rest of the source layer lies outside it.")
+            // the reference goes last: a `.described` after it would land on the value before
+            .reference(super::coast::SOURCE)
+            .check(super::coast::check),
+    );
+
     // Locations (epic 28, first slice): a layer of named places, each a `location` child listed
     // in the layer's `locations` order. Numbers are resolved by the frame projection.
     k.kind(
@@ -858,6 +988,8 @@ pub fn declare(k: &mut Kinds) {
             .described("Size", "How big the markers and names are; 1 fits a hex.")
             .bool("numbered", true)
             .described("Numbered", "Count this layer's locations in the map's numbering. Off, they keep their names but take no number.")
+            .bool("listed", true)
+            .described("In the Key", "List this layer's places in the map's key. Off, they take no entry and no number, for doors, stairs and furniture.")
             .choice("face", FURNITURE_FACES, "map")
             .described("Face", "The lettering of the names and numbers. Map follows the map's face.")
             .choice_labels(&[("map", "Map")])
@@ -894,6 +1026,11 @@ pub fn declare(k: &mut Kinds) {
                 "Hexes",
                 "Where it is: one hex for a place, several for an area.",
             )
+            .bool("visible", true)
+            .described(
+                "Visible",
+                "Whether the place is drawn. Off, it is gone from the map and the printed key; the other places keep their numbers.",
+            )
             .bool("hidden", false)
             .described(
                 "Hidden",
@@ -914,6 +1051,9 @@ pub fn declare(k: &mut Kinds) {
             .in_categories(&["pages"])
             .text("name", "Page")
             .described("Name", "What you call the page.")
+            .choice("layout", MAP_LAYOUTS, "map-top")
+            .described("Layout", "Where this page's map sits and where its key goes. It starts as the map's own layout when the map is put on the page. In a PDF, odd pages are right-hand ones and even pages left-hand, so the outer and inner sides change over with the page.")
+            .choice_labels(MAP_LAYOUT_LABELS)
             .reference(super::booklet::MAP)
             .check(super::booklet::check_page),
     )
@@ -955,6 +1095,12 @@ pub fn declare(k: &mut Kinds) {
             .described("Accent", "The setting's highlight colour.")
             .colour("background", WHITE)
             .described("Background", "The setting's background colour.")
+            .colour("ink", BLACK)
+            .described("Ink", "The ink of furniture, names and symbols; left unset, the grid line's colour.")
+            .colour("inkOnDark", WHITE)
+            .described("Ink on dark", "The ink over the terrains marked dark; left unset, the background's colour.")
+            .colour("water", BLACK)
+            .described("Water", "The setting's water colour; left unset, that of its first water terrain.")
             .shaped("terrains", Shape::list(terrain()))
             .described("Terrains", "The terrains painted with this setting: each a name, a base type, traits and a colour."),
     )

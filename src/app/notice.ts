@@ -5,6 +5,17 @@ import { createStore, useStore } from '@preset.nz/app-kit/core';
 export interface Notice {
   text: string;
   kind: 'info' | 'error';
+  /** What it is about: the status bar's label. */
+  label: string;
+}
+
+/** A refused command's own words, without the channel's prefix. */
+export function refusalOf(error: unknown): string {
+  const text =
+    error instanceof Error
+      ? error.message
+      : String((error as { message?: unknown })?.message ?? error);
+  return text.replace(/^command payload: /, '');
 }
 
 const current = createStore<Notice | null>(null);
@@ -17,9 +28,9 @@ export const notice = {
   get: current.get,
   subscribe: current.subscribe,
   use: () => useStore(current),
-  show(text: string, kind: Notice['kind'] = 'info') {
+  show(text: string, kind: Notice['kind'] = 'info', label = 'Export') {
     clearTimeout(timer);
-    current.set({ text, kind });
+    current.set({ text, kind, label });
     timer = setTimeout(() => current.set(null), SHOWN_MS[kind]);
   },
   clear() {

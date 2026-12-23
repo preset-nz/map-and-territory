@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { registerExporter } from './canvas-exporter';
 import { attachGestures, type OnPointer } from './canvas-gestures';
 import { createRenderSurface } from './canvas-surface';
+import { useBlankPage } from './selection';
 
 export type { OnPointer, PointerKind } from './canvas-gestures';
 
@@ -13,6 +14,7 @@ export type { OnPointer, PointerKind } from './canvas-gestures';
 export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
   const mirror = useMirror();
   const wrapRef = useRef<HTMLDivElement>(null);
+  const blank = useBlankPage();
   // the latest handler, so a new one doesn't remount the canvas
   const pointerRef = useRef(onPointer);
   pointerRef.current = onPointer;
@@ -37,11 +39,18 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
 
   // Named for the demo script (`scripts/demo`), which finds the canvas by it, and for a screen reader.
   return (
-    <div
-      ref={wrapRef}
-      role="img"
-      aria-label="Map canvas"
-      className="relative h-full w-full overflow-hidden"
-    />
+    <div className="relative h-full w-full">
+      <div
+        ref={wrapRef}
+        role="img"
+        aria-label="Map canvas"
+        className="relative h-full w-full overflow-hidden"
+      />
+      {blank && (
+        <p className="pointer-events-none absolute inset-0 grid place-items-center text-muted-foreground text-sm">
+          Intentionally left blank
+        </p>
+      )}
+    </div>
   );
 }

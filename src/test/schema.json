@@ -81,7 +81,7 @@
         },
         {
           "default": 10.0,
-          "description": "The plain white border around everything on a printed page.",
+          "description": "The plain border around everything on a printed page.",
           "key": "pageMargin",
           "kind": "float",
           "label": "Page margin",
@@ -90,6 +90,13 @@
             40.0
           ],
           "unit": "mm"
+        },
+        {
+          "default": false,
+          "description": "Gives every page of an exported PDF 3 mm extra all round, for a printer to trim off. Off, the page ends at its finished size.",
+          "key": "bleed",
+          "kind": "bool",
+          "label": "Bleed"
         },
         {
           "choice_labels": {
@@ -147,6 +154,20 @@
                         "text"
                       ],
                       [
+                        "baseType",
+                        {
+                          "optional": {
+                            "choice": [
+                              "water",
+                              "plains",
+                              "forest",
+                              "hills",
+                              "mountains"
+                            ]
+                          }
+                        }
+                      ],
+                      [
                         "color",
                         {
                           "optional": "colour"
@@ -162,6 +183,130 @@
               ]
             ]
           }
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "painting",
+      "group": "layer",
+      "label": "Coast",
+      "name": "coast",
+      "refs": [
+        "above",
+        "source"
+      ],
+      "summary": "A smooth coast line over a freeform layer, with land and sea filled right up to it.",
+      "values": [
+        {
+          "default": "Coast",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "default": [],
+          "description": "The terrains that are dry at high water.",
+          "key": "inside",
+          "kind": "shaped",
+          "label": "Land",
+          "shape": {
+            "list": "text"
+          }
+        },
+        {
+          "default": [],
+          "description": "The terrains uncovered at low water. The coast line is then the low-water edge.",
+          "key": "flats",
+          "kind": "shaped",
+          "label": "Flats",
+          "shape": {
+            "list": "text"
+          }
+        },
+        {
+          "default": "",
+          "description": "The terrain that fills everything outside the land and flats. Blank: each hex keeps its own.",
+          "key": "sea",
+          "kind": "text",
+          "label": "Sea"
+        },
+        {
+          "default": "",
+          "description": "The terrain that drops to the water: hachures where the coast runs past it. Blank: every shore is a beach.",
+          "key": "cliffs",
+          "kind": "text",
+          "label": "Cliffs"
+        },
+        {
+          "default": 0.5,
+          "description": "How loosely the line follows the painted hexes: 0 keeps close to their steps, 1 sweeps past them. A hex’s centre always stays on its own side.",
+          "key": "looseness",
+          "kind": "float",
+          "label": "Looseness",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "none": "None",
+            "ripple": "Ripples"
+          },
+          "choices": [
+            "ripple",
+            "none"
+          ],
+          "default": "ripple",
+          "description": "The lines out to sea, following the coast and fading as they go.",
+          "key": "waves",
+          "kind": "choice",
+          "label": "Waves"
         }
       ]
     },
@@ -422,6 +567,7 @@
       "label": "Freeform",
       "name": "freeform",
       "refs": [
+        "above",
         "texture"
       ],
       "summary": "Hexes you paint by hand, each filled with a terrain from the setting.",
@@ -588,6 +734,7 @@
       "label": "Hatch",
       "name": "hatch",
       "refs": [
+        "above",
         "source"
       ],
       "summary": "Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or crosses by terrain.",
@@ -719,6 +866,9 @@
       "group": "layer",
       "label": "Hex Noise",
       "name": "hex-noise",
+      "refs": [
+        "above"
+      ],
       "summary": "Fills hexes from smooth noise, as greys to shape a landmass or as terrain colour.",
       "values": [
         {
@@ -1143,6 +1293,88 @@
           ],
           "soft_max": true,
           "unit": "px"
+        },
+        {
+          "choice_labels": {
+            "both": "Both",
+            "cells": "In every hex",
+            "edges": "On the border",
+            "none": "None"
+          },
+          "choices": [
+            "none",
+            "cells",
+            "edges",
+            "both"
+          ],
+          "default": "none",
+          "description": "Whether the map prints its hexes' names: in every hex, as letters and numbers on a border round the map, or both. The border covers the map's outer strip and moves nothing.",
+          "key": "coordinates",
+          "kind": "choice",
+          "label": "Coordinates"
+        },
+        {
+          "choice_labels": {
+            "chess": "Letter and number (C4)",
+            "numeric": "Numbers (0304)"
+          },
+          "choices": [
+            "chess",
+            "numeric"
+          ],
+          "default": "chess",
+          "description": "How hexes are named: a letter for the column and a number for the row (C4), or two numbers together (0304).",
+          "key": "coordinateScheme",
+          "kind": "choice",
+          "label": "Naming"
+        },
+        {
+          "default": 1,
+          "description": "The number of the leftmost column; 3 makes it C. A map that carries on from another starts where that one stopped.",
+          "key": "startColumn",
+          "kind": "int",
+          "label": "First column",
+          "range": [
+            1.0,
+            999.0
+          ]
+        },
+        {
+          "default": 1,
+          "description": "The number of the first row: the top one, or the bottom one when rows count up.",
+          "key": "startRow",
+          "kind": "int",
+          "label": "First row",
+          "range": [
+            1.0,
+            999.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "bottom": "Bottom",
+            "top": "Top"
+          },
+          "choices": [
+            "top",
+            "bottom"
+          ],
+          "default": "top",
+          "description": "Whether row numbers run down the map from the top, or up it from the bottom.",
+          "key": "rowsFrom",
+          "kind": "choice",
+          "label": "Count rows from"
+        },
+        {
+          "default": 1,
+          "description": "Which columns and rows the border labels: 1 labels each, 5 every fifth. Names in the hexes are all printed.",
+          "key": "coordinateEvery",
+          "kind": "int",
+          "label": "Label every",
+          "range": [
+            1.0,
+            10.0
+          ]
         }
       ]
     },
@@ -1155,6 +1387,7 @@
       "label": "Image",
       "name": "image",
       "refs": [
+        "above",
         "file"
       ],
       "summary": "A picture from a file laid over the map, for stains, paper grain or a scanned drawing.",
@@ -1364,6 +1597,13 @@
           }
         },
         {
+          "default": true,
+          "description": "Whether the place is drawn. Off, it is gone from the map and the printed key; the other places keep their numbers.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
           "default": false,
           "description": "A secret for the map's owner: dashed and faint in the window, left out of an export.",
           "key": "hidden",
@@ -1380,6 +1620,9 @@
       "group": "layer",
       "label": "Locations",
       "name": "locations",
+      "refs": [
+        "above"
+      ],
       "summary": "Named places on the map, numbered for the key: keeps, wells, fords, lairs.",
       "values": [
         {
@@ -1492,6 +1735,13 @@
           "label": "Numbered"
         },
         {
+          "default": true,
+          "description": "List this layer's places in the map's key. Off, they take no entry and no number, for doors, stairs and furniture.",
+          "key": "listed",
+          "kind": "bool",
+          "label": "In the Key"
+        },
+        {
           "choice_labels": {
             "blackletter": "Blackletter",
             "condensed": "Condensed",
@@ -1523,7 +1773,8 @@
       "label": "Map",
       "name": "map",
       "refs": [
-        "palette"
+        "palette",
+        "base"
       ],
       "summary": "One hexmap in the campaign: a paper, a hex grid and the layers between them.",
       "values": [
@@ -1543,8 +1794,11 @@
         },
         {
           "choice_labels": {
+            "map-band": "Map in a band, key below",
             "map-bottom": "Key on top, map below",
             "map-full": "Map alone, key on its own pages",
+            "map-inner": "Map on the inner side, key beside it",
+            "map-outer": "Map on the outer side, key beside it",
             "map-top": "Map on top, key below",
             "map-top-2col": "Map on top, key in two columns",
             "map-top-3col": "Map on top, key in three columns"
@@ -1554,10 +1808,13 @@
             "map-top-2col",
             "map-top-3col",
             "map-bottom",
-            "map-full"
+            "map-full",
+            "map-outer",
+            "map-inner",
+            "map-band"
           ],
           "default": "map-top",
-          "description": "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages.",
+          "description": "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page. In a PDF, odd pages are right-hand ones and even pages left-hand, so the outer and inner sides change over with the page.",
           "key": "layout",
           "kind": "choice",
           "label": "Layout"
@@ -1604,6 +1861,16 @@
           "key": "hand",
           "kind": "choice",
           "label": "Hand"
+        },
+        {
+          "default": [],
+          "description": "In a view of another map, the layers of that map the view doesn't draw.",
+          "key": "hidden",
+          "kind": "shaped",
+          "label": "Hidden layers",
+          "shape": {
+            "list": "text"
+          }
         }
       ]
     },
@@ -1615,6 +1882,9 @@
       "group": "layer",
       "label": "Outline",
       "name": "outline",
+      "refs": [
+        "above"
+      ],
       "summary": "Lines drawn along hex edges, for coasts, borders and roads.",
       "values": [
         {
@@ -1775,6 +2045,33 @@
           "key": "name",
           "kind": "text",
           "label": "Name"
+        },
+        {
+          "choice_labels": {
+            "map-band": "Map in a band, key below",
+            "map-bottom": "Key on top, map below",
+            "map-full": "Map alone, key on its own pages",
+            "map-inner": "Map on the inner side, key beside it",
+            "map-outer": "Map on the outer side, key beside it",
+            "map-top": "Map on top, key below",
+            "map-top-2col": "Map on top, key in two columns",
+            "map-top-3col": "Map on top, key in three columns"
+          },
+          "choices": [
+            "map-top",
+            "map-top-2col",
+            "map-top-3col",
+            "map-bottom",
+            "map-full",
+            "map-outer",
+            "map-inner",
+            "map-band"
+          ],
+          "default": "map-top",
+          "description": "Where this page's map sits and where its key goes. It starts as the map's own layout when the map is put on the page. In a PDF, odd pages are right-hand ones and even pages left-hand, so the outer and inner sides change over with the page.",
+          "key": "layout",
+          "kind": "choice",
+          "label": "Layout"
         }
       ]
     },
@@ -1863,6 +2160,42 @@
           "label": "Background"
         },
         {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The ink of furniture, names and symbols; left unset, the grid line's colour.",
+          "key": "ink",
+          "kind": "colour",
+          "label": "Ink"
+        },
+        {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "description": "The ink over the terrains marked dark; left unset, the background's colour.",
+          "key": "inkOnDark",
+          "kind": "colour",
+          "label": "Ink on dark"
+        },
+        {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "description": "The setting's water colour; left unset, that of its first water terrain.",
+          "key": "water",
+          "kind": "colour",
+          "label": "Water"
+        },
+        {
           "default": [],
           "description": "The terrains painted with this setting: each a name, a base type, traits and a colour.",
           "key": "terrains",
@@ -1925,6 +2258,12 @@
                   {
                     "optional": "text"
                   }
+                ],
+                [
+                  "inkOnDark",
+                  {
+                    "optional": "bool"
+                  }
                 ]
               ]
             }
@@ -1949,17 +2288,21 @@
           "choice_labels": {
             "16:10": "16:10",
             "16:9": "16:9",
+            "18:5": "Long",
             "4:3": "4:3",
+            "77:108": "Page",
             "square": "Square"
           },
           "choices": [
             "square",
             "4:3",
             "16:10",
-            "16:9"
+            "16:9",
+            "18:5",
+            "77:108"
           ],
           "default": "16:10",
-          "description": "The shape of the sheet, as width to height.",
+          "description": "The shape of the sheet, long side to short, turned by Orientation. Long is a strip or a band beside text and Page a whole page; both are drawn with 3 mm of bleed on A5.",
           "key": "aspect",
           "kind": "choice",
           "label": "Aspect"
@@ -2056,6 +2399,80 @@
           "default": "null",
           "key": "preset.state",
           "kind": "text"
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
+      "category": "painting",
+      "group": "layer",
+      "label": "Terrain Edge",
+      "name": "terrain-edge",
+      "refs": [
+        "above",
+        "source"
+      ],
+      "summary": "A heavy wall round painted floor, on a pale band over whatever is painted outside.",
+      "values": [
+        {
+          "default": "Terrain Edge",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "default": [],
+          "description": "The terrains inside the wall. The rest of the source layer lies outside it.",
+          "key": "inside",
+          "kind": "shaped",
+          "label": "Floor",
+          "shape": {
+            "list": "text"
+          }
         }
       ]
     },

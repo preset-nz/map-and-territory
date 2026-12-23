@@ -1,6 +1,7 @@
 // File ▸ Export ▸ Map as PNG… (epic 07 story 4) and Map as PDF… (story 5): choose a file, draw
 // the active map, then write it as a PNG with the sheet's dpi stamped in, or place it in a PDF.
-// Campaign as PDF… (epic 32 story 2) draws every map and writes them as one PDF. Rust lays
+// Campaign as PDF… (epic 32 story 2) draws every map and writes them as one PDF; in a booklet
+// the same item is Booklet as PDF… (story 6), the pages in order. Rust lays
 // the pages out (epic 33 story 3); the flow here only draws and hands over.
 // The steps are injected so the flow is tested without a window; `native.ts` supplies the real ones.
 import { setPngDpi } from './png';
@@ -14,8 +15,11 @@ export interface PdfSheet {
   mapPath: string;
 }
 
-/** Rust lays out each map's page with its key, builds the PDF and writes it. */
-export type WritePdf = (path: string, sheets: PdfSheet[]) => Promise<void>;
+/**
+ * Rust lays out each map's page with its key, builds the PDF and writes it. Returns the key
+ * icons it couldn't use, by path as written: those places are printed with their numbers.
+ */
+export type WritePdf = (path: string, sheets: PdfSheet[]) => Promise<string[]>;
 
 export interface ExportDeps {
   /** The suggested file name's stem: the map's name. */
@@ -56,6 +60,14 @@ function dirOf(path: string | null): string | undefined {
   return cut > 0 ? path.slice(0, cut) : undefined;
 }
 
+/** What to add to the notice when the key's icons `paths` couldn't be used. */
+function unusedIcons(paths: string[]): string {
+  if (paths.length === 0) return '';
+  const names = paths.map((p) => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1));
+  const what = names.length === 1 ? 'the icon' : 'the icons';
+  return ` Could not use ${what} ${names.join(', ')}, so the key has no drawing there.`;
+}
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function exportMap(format: ExportFormat, deps: ExportDeps): Promise<ExportResult> {
@@ -70,12 +82,15 @@ export async function exportMap(format: ExportFormat, deps: ExportDeps): Promise
     }
     if (format === 'pdf' && deps.mapPath !== null) {
       // The PNG goes in as drawn: the PDF places its pixels, so there is no pHYs to stamp.
-      await deps.writePdf(path, [{ png: new Uint8Array(exported.png), mapPath: deps.mapPath }]);
+      const unused = await deps.writePdf(path, [
+        { png: new Uint8Array(exported.png), mapPath: deps.mapPath },
+      ]);
+      const done = exported.clamped
+        ? `Exported PDF. The map was larger than the export limit, so it is below ${exported.dpi} dpi.`
+        : 'Exported PDF.';
       deps.notify(
-        exported.clamped
-          ? `Exported PDF. The map was larger than the export limit, so it is below ${exported.dpi} dpi.`
-          : 'Exported PDF.',
-        exported.clamped ? 'error' : 'info',
+        done + unusedIcons(unused),
+        exported.clamped || unused.length > 0 ? 'error' : 'info',
       );
       return 'saved';
     }
@@ -117,21 +132,90 @@ export async function exportCampaign(deps: CampaignExportDeps): Promise<ExportRe
       deps.notify('Could not export: the campaign has no map to draw.', 'error');
       return 'failed';
     }
-    await deps.writePdf(
+    const unused = await deps.writePdf(
       path,
       maps.map(({ png, mapPath }) => ({ png: new Uint8Array(png), mapPath })),
     );
     const clamped = maps.find((m) => m.clamped);
     const count = maps.length === 1 ? '1 map' : `${maps.length} maps`;
-    deps.notify(
-      clamped
-        ? `Exported ${count} as PDF. A map was larger than the export limit, so it is below ${clamped.dpi} dpi.`
-        : `Exported ${count} as PDF.`,
-      clamped ? 'error' : 'info',
-    );
+    const done = clamped
+      ? `Exported ${count} as PDF. A map was larger than the export limit, so it is below ${clamped.dpi} dpi.`
+      : `Exported ${count} as PDF.`;
+    deps.notify(done + unusedIcons(unused), clamped || unused.length > 0 ? 'error' : 'info');
     return 'saved';
   } catch (e) {
     deps.notify(`Could not export the campaign: ${message(e)}`, 'error');
+    return 'failed';
+  }
+}
+
+/** What Rust says of a booklet it wrote (src-tauri/src/export.rs). */
+export interface BookletReport {
+  pages: number;
+  unusedIcons: string[];
+  /** The names of the maps on no page. */
+  unprinted: string[];
+  /** Pages whose key didn't all fit. */
+  shortKeys: { page: string; places: number; alone: boolean }[];
+}
+
+/** Rust puts the maps on their pages, builds the booklet's PDF and writes it. */
+export type WriteBooklet = (path: string, sheets: PdfSheet[]) => Promise<BookletReport>;
+
+export interface BookletExportDeps extends Omit<CampaignExportDeps, 'writePdf'> {
+  writeBooklet: WriteBooklet;
+}
+
+/** How many left-out maps the notice names before it only counts them. */
+const NAMED_MAPS = 3;
+
+function counted(n: number, what: string): string {
+  return n === 1 ? `1 ${what}` : `${n} ${what}s`;
+}
+
+/** What the booklet's PDF doesn't hold: maps on no page, and places that didn't fit. */
+function leftOut({ unprinted, shortKeys }: BookletReport): string {
+  let out = '';
+  if (unprinted.length > 0) {
+    const are = unprinted.length === 1 ? 'is on no page and isn’t' : 'are on no page and aren’t';
+    const names = unprinted.length > NAMED_MAPS ? '' : `: ${unprinted.join(', ')}`;
+    out += ` ${counted(unprinted.length, 'map')} ${are} printed${names}.`;
+  }
+  const cut = shortKeys.filter((k) => !k.alone);
+  if (cut.length > 0) {
+    const pages = cut.map((k) => `${k.page} (${counted(k.places, 'place')} left out)`);
+    out += ` The key didn’t all fit on ${pages.join(', ')}.`;
+  }
+  const alone = shortKeys.filter((k) => k.alone);
+  if (alone.length > 0) {
+    const pages = alone.map((k) => k.page).join(', ');
+    out += ` No key is printed for ${pages}: a map alone has no room for one.`;
+  }
+  return out;
+}
+
+/** File ▸ Export ▸ Booklet as PDF…: the pages in order, blank ones blank. */
+export async function exportBooklet(deps: BookletExportDeps): Promise<ExportResult> {
+  try {
+    const dir = dirOf(await deps.documentPath());
+    const name = exportFileName(deps.campaignName?.trim() || 'Booklet', 'pdf');
+    const path = await deps.chooseFile(name, dir, 'pdf');
+    if (path === null) return 'cancelled';
+    const maps = await deps.render();
+    const report = await deps.writeBooklet(
+      path,
+      maps.map(({ png, mapPath }) => ({ png: new Uint8Array(png), mapPath })),
+    );
+    const clamped = maps.find((m) => m.clamped);
+    const done = `Exported ${counted(report.pages, 'page')} as PDF.`;
+    const large = clamped
+      ? ` A map was larger than the export limit, so it is below ${clamped.dpi} dpi.`
+      : '';
+    const rest = leftOut(report) + unusedIcons(report.unusedIcons);
+    deps.notify(done + large + rest, large || rest ? 'error' : 'info');
+    return 'saved';
+  } catch (e) {
+    deps.notify(`Could not export the booklet: ${message(e)}`, 'error');
     return 'failed';
   }
 }

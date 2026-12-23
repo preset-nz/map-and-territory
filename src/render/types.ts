@@ -7,13 +7,21 @@ export interface Camera {
 }
 
 export interface PaperSpec {
-  /** The paper in paper px, from the projection (Rust's `print::paper_size`). */
-  size: { w: number; h: number };
+  /** The paper in paper px, from the projection (Rust's `print::paper_size`), with its trim on
+   * the shapes made to be trimmed (`print::paper_trim`). */
+  size: { w: number; h: number; trim?: number };
   color: string;
 }
 
-/** A pass a layer kind declares (`drawOverGrid`): drawn above the grid, not at the layer's place. */
-export type LayerPass = 'over-grid';
+/** The other ink and the terrains it goes over; absent when the setting marks none. */
+export interface Ground {
+  ink: string;
+  marked: string[];
+}
+
+/** A part of a layer its kind draws on its own: what goes above the grid (`drawOverGrid`), or a
+ * coast's fills (`drawFills`) with its line above the marks hatched between them (`drawLine`). */
+export type LayerPass = 'over-grid' | 'fills' | 'line';
 
 export interface SceneLayer<State = unknown> {
   id: string;
@@ -36,6 +44,7 @@ export interface SceneFrame {
   palette: MapPalette;
   /** The paper edge's CSS colour, from the app's design token; none is drawn without it. */
   paperEdge?: string;
+  ground?: Ground;
 }
 
 /** A layer on the wire: `state` is present only when it differs from the last one posted. */
@@ -56,6 +65,7 @@ export interface WireFrame {
   layers: WireLayer[];
   palette?: MapPalette;
   paperEdge?: string;
+  ground?: Ground;
 }
 
 export interface RenderBackend {
@@ -80,6 +90,9 @@ export type RenderMessage =
   | { type: 'render'; frame: WireFrame }
   | { type: 'texture'; id: string; bitmap: ImageBitmap }
   | { type: 'texture-drop'; id: string }
+  /** A place's icon mask (epic 39); a null bitmap says its file can't be read. */
+  | { type: 'icon'; path: string; bitmap: ImageBitmap | null }
+  | { type: 'icon-drop'; path: string }
   | ExportMessage
   | { type: 'exported'; id: number; png: ArrayBuffer }
   | { type: 'export-error'; id: number; message: string }

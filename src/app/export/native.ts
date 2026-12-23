@@ -1,7 +1,7 @@
 // The native half of the export: the Save dialog and the file write, both in Rust
 // (src-tauri/src/export.rs). The webview has no fs plugin and no fs permission.
 import { invoke } from '@tauri-apps/api/core';
-import type { ExportFormat, PdfSheet } from './command';
+import type { BookletReport, ExportFormat, PdfSheet } from './command';
 import type { SheetSize } from './render';
 
 /** The Save dialog, starting in `dir`: the path chosen, or null when cancelled. */
@@ -29,9 +29,22 @@ export function exportSheet(map: string): Promise<SheetSize> {
 /**
  * Has Rust build the PDF from the maps and write it to `path`. The body is the PNGs end to
  * end; the `manifest` header (percent-encoded JSON) lists each one's map path and byte length.
- * Rust lays every page out from the document (src-tauri/src/export.rs).
+ * Rust lays every page out from the document (src-tauri/src/export.rs) and returns the key
+ * icons it couldn't use.
  */
-export async function writeExportPdf(path: string, sheets: PdfSheet[]): Promise<void> {
+export async function writeExportPdf(path: string, sheets: PdfSheet[]): Promise<string[]> {
+  return sendSheets('export_write_pdf', path, sheets);
+}
+
+/**
+ * [`writeExportPdf`] for a booklet: Rust puts the maps on their pages, adds the blank ones and
+ * says what it couldn't print.
+ */
+export function writeExportBooklet(path: string, sheets: PdfSheet[]): Promise<BookletReport> {
+  return sendSheets('export_write_booklet', path, sheets);
+}
+
+function sendSheets<T>(command: string, path: string, sheets: PdfSheet[]): Promise<T> {
   const body = new Uint8Array(sheets.reduce((n, s) => n + s.png.byteLength, 0));
   let at = 0;
   for (const s of sheets) {
@@ -43,7 +56,7 @@ export async function writeExportPdf(path: string, sheets: PdfSheet[]): Promise<
     path: encodeURIComponent(path),
     manifest: encodeURIComponent(JSON.stringify(manifest)),
   };
-  await invoke('export_write_pdf', body, { headers });
+  return invoke<T>(command, body, { headers });
 }
 
 /** The campaign file's path, or null while Untitled. */

@@ -2,15 +2,15 @@
 // selected freeform layer; the other tools arrive with their layers.
 import { useMirror } from '@preset.nz/pom';
 import { useCallback, useEffect, useRef } from 'react';
-import type { PlacedLocation } from '@/layers/adapters/locations';
+import { anchorOf, ICON_SIDE, markerUnit, type PlacedLocation } from '@/layers/adapters/locations';
 import { floodFill } from '@/lib/flood-fill';
 import type { SceneFrame } from '@/render/types';
 import type { OnPointer } from '../canvas-host';
 import { useChannel } from '../document';
 import { type DocRows, outlineLayer } from '../mirror';
 import { gridOf, hitTest, type PointerHit } from '../scene/pointer';
-import { activeMapId, selection } from '../selection';
-import { brush } from './brush';
+import { activeMapId, isForeign, ownLayer, selection } from '../selection';
+import { brush, brushIn } from './brush';
 import { click, cornerAt, openPath, outlineDraft, type StoredPath } from './outline';
 import { createStroke, type Stroke, type StrokeCommand } from './stroke';
 import { tools } from './tools';
@@ -19,9 +19,8 @@ import { tools } from './tools';
 function brushTarget(
   mirror: Pick<DocRows, 'node'>,
 ): { at: string; kind: 'freeform' | 'hatch' } | null {
-  const s = selection.get();
-  if (s.kind !== 'layer') return null;
-  const row = mirror.node(s.id);
+  const id = ownLayer(selection.get(), mirror as DocRows);
+  const row = id ? mirror.node(id) : undefined;
   return row && (row.type === 'freeform' || row.type === 'hatch')
     ? { at: row.path, kind: row.type }
     : null;
@@ -55,8 +54,10 @@ export function fillRegion(
   // the paper is judged whole, whatever the view shows
   const frame = { ...zoomed, camera: { x: 0, y: 0, zoom: 1 } };
   const layer = frame.layers.find((l) => l.id === layerId);
-  const cells = ((layer?.state as { cells?: Record<string, { terrainId?: string }> })?.cells ??
-    {}) as Record<string, { terrainId?: string }>;
+  const cells = ((layer?.state as { cells?: Record<string, CellTerrain> })?.cells ?? {}) as Record<
+    string,
+    CellTerrain
+  >;
   const OFF = '\u0000off-paper';
   const onPaper = (q: number, r: number) => {
     // a hex is on the paper when the pointer at its centre would hit it
@@ -67,12 +68,18 @@ export function fillRegion(
     origin: from,
     mode: 'same-value',
     maxCells: 5000,
-    getCellValue: ({ q, r }) => (onPaper(q, r) ? cells[`${q},${r}`]?.terrainId : OFF),
+    // hexes that draw as one terrain are one region, however old their records are
+    getCellValue: ({ q, r }) => {
+      if (!onPaper(q, r)) return OFF;
+      const cell = cells[`${q},${r}`];
+      return cell && (resolveTerrain(frame.palette, cell)?.id ?? cell.terrainId);
+    },
   });
   return result.cells;
 }
 
 import { toPoint } from '@/lib/hex/layout';
+import { type CellTerrain, resolveTerrain } from '@/palettes/terrain-fill';
 import { paperView } from '@/render/geometry';
 
 /** A hex centre in canvas pixels at zoom 1, or null with no grid. */
@@ -96,7 +103,7 @@ export function locationsTarget(
   selected: ReturnType<typeof selection.get>,
   mapId: string | null,
 ): string | null {
-  if (selected.kind === 'layer') {
+  if (selected.kind === 'layer' && !isForeign(rows as DocRows, selected.id, mapId)) {
     const row = rows.node(selected.id);
     if (row?.type === 'locations') return row.path;
     const parent = row?.parent ? rows.node(row.parent) : undefined;
@@ -110,8 +117,35 @@ export function locationsTarget(
   return null;
 }
 
-/** The place drawn on hex `(q, r)`, topmost first, from the frame the pointer hit. */
-export function locationAt(frame: SceneFrame, hex: { q: number; r: number }): string | null {
+/** The place whose icon covers `point` (paper px): an icon can be bigger than its hex. */
+function iconAt(frame: SceneFrame, point: { x: number; y: number }): string | null {
+  const grid = gridOf(frame);
+  if (!grid) return null;
+  const layout = layoutOf(frame, grid);
+  for (const layer of [...frame.layers].reverse()) {
+    if (layer.type !== 'locations' || !layer.visible) continue;
+    const state = layer.state as { locations?: PlacedLocation[]; size?: number };
+    for (const p of [...(state.locations ?? [])].reverse()) {
+      if (!p.icon || p.hexes.length === 0) continue;
+      const half = (markerUnit(grid.size, state.size ?? 1, p.size) * ICON_SIDE) / 2;
+      const c = anchorOf(p.hexes, layout);
+      if (Math.abs(point.x - c.x) <= half && Math.abs(point.y - c.y) <= half) return p.id;
+    }
+  }
+  return null;
+}
+
+/**
+ * The place under the pointer, from the frame it hit: the one whose icon covers `point`, else
+ * the one drawn on hex `(q, r)`, topmost first.
+ */
+export function locationAt(
+  frame: SceneFrame,
+  hex: { q: number; r: number },
+  point?: { x: number; y: number },
+): string | null {
+  const onIcon = point ? iconAt(frame, point) : null;
+  if (onIcon) return onIcon;
   for (const layer of [...frame.layers].reverse()) {
     if (layer.type !== 'locations' || !layer.visible) continue;
     const places = (layer.state as { locations?: PlacedLocation[] }).locations ?? [];
@@ -127,8 +161,8 @@ export function reshapeTarget(
   rows: Pick<DocRows, 'node'>,
   selected: ReturnType<typeof selection.get>,
 ): string | null {
-  if (selected.kind !== 'layer') return null;
-  const row = rows.node(selected.id);
+  const id = ownLayer(selected, rows as DocRows);
+  const row = id ? rows.node(id) : undefined;
   return row?.type === 'location' ? row.path : null;
 }
 
@@ -223,9 +257,15 @@ export function useToolPointer(): OnPointer {
         if (at) channel.run('locations.hex', { at, q, r }).catch(fail);
         return;
       }
-      const placed = locationAt(frame, hit.hex);
+      const placed = locationAt(frame, hit.hex, hit.point);
       const row = placed ? mirror.node(placed) : undefined;
       if (placed && row?.path) {
+        const mapId = activeMapId(selection.get(), mirror);
+        if (isForeign(mirror, placed, mapId)) {
+          // a base's place, seen from a view: it can be picked, not changed
+          selection.selectLayer(placed, mapId ?? undefined);
+          return;
+        }
         if (tool === 'location-delete') {
           channel.run('edit.delete', { at: row.path }).catch(fail);
           if (selection.get().kind === 'layer' && (selection.get() as { id: string }).id === placed)
@@ -271,8 +311,8 @@ export function useToolPointer(): OnPointer {
         return;
       }
       if (tool === 'outline') {
-        const s = selection.get();
-        const target = s.kind === 'layer' ? outlineLayer(mirror, s.id) : null;
+        const id = ownLayer(selection.get(), mirror);
+        const target = id ? outlineLayer(mirror, id) : null;
         if (!target || (kind !== 'down' && kind !== 'move')) return;
         if (kind === 'down' && e.button !== 0) return;
         outlineEvent(kind, hit, frame, target, (paths) =>
@@ -299,7 +339,7 @@ export function useToolPointer(): OnPointer {
         const layerId = s.kind === 'layer' ? s.id : '';
         const region = fillRegion(frame, layerId, hex);
         if (region.length === 0) return;
-        const terrainId = brush.get();
+        const terrainId = brushIn(frame.palette.terrains, brush.picked());
         channel
           .run('freeform.fill', { at, cells: region.map((c) => ({ ...c, terrainId })) })
           .catch((err) => console.error('[fill]', err));
@@ -316,7 +356,9 @@ export function useToolPointer(): OnPointer {
       }
       if (!stroke.current || !hex) return;
       stroke.current.add(
-        tool === 'paint' && target.kind === 'freeform' ? { ...hex, terrainId: brush.get() } : hex,
+        tool === 'paint' && target.kind === 'freeform'
+          ? { ...hex, terrainId: brushIn(frame.palette.terrains, brush.picked()) ?? undefined }
+          : hex,
       );
     },
     [mirror, channel, locationEvent],

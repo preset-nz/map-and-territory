@@ -1,5 +1,6 @@
-import { noiseTarget, pickedSwatch } from '@/app/inspector/palette-strip';
+import { noiseTarget } from '@/app/inspector/palette-strip';
 import { mapRoles, mapTerrains, type RowSource } from '@/app/scene/frame';
+import { brushIn } from '@/app/tools/brush';
 
 const RED = [1, 0, 0, 1];
 const BLUE = [0, 0, 1, 1];
@@ -77,14 +78,21 @@ describe('the swatch the brush marks', () => {
   );
 
   it('is the one picked, though another shares its base type', () => {
-    expect(pickedSwatch(swatches, { baseType: 'water', id: 'void' })).toBe('void');
+    expect(brushIn(swatches, { baseType: 'water', id: 'void' })).toBe('void');
   });
 
-  it('is the first of the base type when nothing in this palette was picked', () => {
-    expect(pickedSwatch(swatches, { baseType: 'water', id: null })).toBe('acid');
-    // picked in another palette
-    expect(pickedSwatch(swatches, { baseType: 'water', id: 'blood-mires' })).toBe('acid');
-    expect(pickedSwatch(swatches, { baseType: 'hills', id: null })).toBeNull();
+  it('moves to the first of its base type in a palette that lacks it, else the first', () => {
+    expect(brushIn(swatches, { baseType: 'water', id: 'blood-mires' })).toBe('acid');
+    expect(brushIn(swatches, { baseType: 'hills', id: 'iron-graves' })).toBe('acid');
+    const two = mapTerrains(
+      rows([
+        { id: 'acid', baseType: 'water', name: 'Acid Pools', colour: RED },
+        { id: 'scree', baseType: 'hills', name: 'Scree', colour: BLUE },
+      ]),
+      'm',
+    );
+    expect(brushIn(two, { baseType: 'hills', id: 'iron-graves' })).toBe('scree');
+    expect(brushIn([], { baseType: 'hills', id: 'iron-graves' })).toBeNull();
   });
 });
 
@@ -108,9 +116,7 @@ describe('the setting’s other colours', () => {
   });
 
   it('gives the fallback’s grid line when nothing has a setting', () => {
-    expect(mapRoles(rows(), 'm')).toEqual([
-      { key: 'gridLine', label: 'Grid line', fill: '#333333' },
-    ]);
+    expect(mapRoles(rows(), 'm')).toEqual([{ key: 'gridLine', label: 'Grid', fill: '#333333' }]);
   });
 });
 

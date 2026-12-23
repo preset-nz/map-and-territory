@@ -149,3 +149,15 @@ fn a_maps_paper_is_its_drawn_shape_on_a_long_side_of_1200() {
     let mirrored = MapAndTerritory::mirrored(&Derived::of(d.tree())).unwrap();
     assert_eq!(mirrored["papers"][&id], json!({ "w": 1200.0, "h": 1200.0 }));
 }
+
+#[test]
+fn a_maps_grid_ink_is_its_own_colour_or_its_settings_grid_line() {
+    let mut d = doc();
+    let id = d.tree().at(MAP).unwrap().id().to_string();
+    let ink = |d: &Doc| Derived::of(d.tree()).inks[&id].clone();
+    assert_eq!(ink(&d), "#333333");
+    let grid = format!("{MAP}/hexgrid");
+    set(&mut d, &grid, "usePaletteColor", json!(false));
+    set(&mut d, &grid, "color", json!([1.0, 0.0, 0.0, 0.5]));
+    assert_eq!(ink(&d), "#ff000080");
+}

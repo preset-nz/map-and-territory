@@ -475,7 +475,7 @@ fn freeform_page(d: &mut Doc, tmp: &Path) -> Vec<Example> {
     set(d, &t, "opacity", json!(0.6));
 
     let m = map(d, "Texture");
-    let t = terrain(d, &m, |t| t != "plains");
+    let t = terrain(d, &m, |t| t != "bone-fields");
     set(d, &t, "renderMode", json!("texture-fill"));
     with_file(d, tmp, "freeform.set-texture", &t, "teal-lace.jpg");
 
@@ -525,6 +525,102 @@ fn hatch_page(d: &mut Doc, _: &Path) -> Vec<Example> {
             "",
             "hatch-looks",
             "A Hatch layer over a Freeform layer. On the left the Freeform layer shows, with its colour behind the marks. In the middle it is hidden, and the colour is in the marks. On the right it is hidden and Ink is Grid ink: every mark is the grid's colour.",
+        )
+    }]
+}
+
+/// The coast page: one shore as painted hexes and under a Coast layer, two terrains of land.
+fn coast_page(d: &mut Doc, _: &Path) -> Vec<Example> {
+    let shore = |d: &mut Doc, m: &str| {
+        let t = layer(d, m, "freeform", "Terrain");
+        let cells: Vec<Json> = common::terrain_cells()
+            .into_iter()
+            .map(|mut c| {
+                let (q, r) = (c["q"].as_f64().unwrap(), c["r"].as_f64().unwrap());
+                // paper px of this pointy hex, size 40, from the paper's middle
+                let (x, y) = (40.0 * 3f64.sqrt() * (q + r / 2.0), 60.0 * r);
+                let edge = 40.0 + 110.0 * (x / 150.0).sin() + 60.0 * (x / 61.0).sin();
+                let island = (x - 330.0).hypot(y - 250.0) < 75.0;
+                let lake = (x + 290.0).hypot(y + 190.0) < 60.0;
+                c["terrainId"] = json!(if (y < edge && !lake) || island {
+                    if x + y / 2.0 < -40.0 {
+                        "ash-thickets"
+                    } else {
+                        "bone-fields"
+                    }
+                } else {
+                    "blood-mires"
+                });
+                c
+            })
+            .collect();
+        run(d, "freeform.paint", json!({ "at": t, "cells": cells }));
+        t
+    };
+    let painted = map(d, "Painted hexes");
+    shore(d, &painted);
+    let coast = map(d, "Coast");
+    let t = shore(d, &coast);
+    run(d, "coast.add", json!({ "at": t }));
+
+    vec![Example {
+        maps: &["Painted hexes", "Coast"],
+        thumb: Some([0.45, 0.35, 0.4]),
+        ..ex(
+            "coast",
+            "",
+            "coast-before-after",
+            "On the left, land and sea painted on a Freeform layer. On the right, the same hexes under a Coast layer: a smooth line between them, with the land and the sea filled right up to it.",
+        )
+    }]
+}
+
+/// The terrain edge page: two floors with a door and a passage in a sea, as painted hexes and
+/// under a Terrain Edge layer.
+fn terrain_edge_page(d: &mut Doc, _: &Path) -> Vec<Example> {
+    let floors = |d: &mut Doc, m: &str| {
+        let t = layer(d, m, "freeform", "Terrain");
+        set(d, &format!("{m}/hexgrid"), "size", json!(40.0));
+        let cells: Vec<Json> = common::terrain_cells()
+            .into_iter()
+            .map(|mut c| {
+                let (q, r) = (c["q"].as_f64().unwrap(), c["r"].as_f64().unwrap());
+                // paper px of this pointy hex, size 40, from the paper's middle
+                let (x, y) = (40.0 * 3f64.sqrt() * (q + r / 2.0), 60.0 * r);
+                let room = |cx: f64, cy: f64, a: f64, b: f64| {
+                    ((x - cx) / a).powi(2) + ((y - cy) / b).powi(2) < 1.0
+                };
+                let left = room(-290.0, -30.0, 220.0, 250.0);
+                let right = room(240.0, 40.0, 200.0, 220.0);
+                // one hex wide, from room to room, and a door out of the right one
+                let passage = r == 0.0 && (-290.0..240.0).contains(&x);
+                let door = r == 0.0 && (420.0..500.0).contains(&x);
+                c["terrainId"] = json!(if left || right || passage || door {
+                    "bone-fields"
+                } else {
+                    "blood-mires"
+                });
+                c
+            })
+            .collect();
+        run(d, "freeform.paint", json!({ "at": t, "cells": cells }));
+        t
+    };
+    let painted = map(d, "Painted hexes");
+    floors(d, &painted);
+    let edge = map(d, "Terrain edge");
+    set(d, &edge, "hand", json!("drawn"));
+    let t = floors(d, &edge);
+    run(d, "terrain-edge.add", json!({ "at": t }));
+
+    vec![Example {
+        maps: &["Terrain edge", "Painted hexes"],
+        thumb: Some([0.04, 0.08, 0.3]),
+        ..ex(
+            "terrain-edge",
+            "",
+            "terrain-edge-before-after",
+            "On the left, two rooms with a passage and a door one hex wide, under a Terrain Edge layer: a heavy wall round the floor, hachured into a pale band. On the right, the same hexes as painted on the Freeform layer.",
         )
     }]
 }
@@ -649,7 +745,7 @@ fn locations_page(d: &mut Doc, _: &Path) -> Vec<Example> {
     let band = layer(d, &m, "freeform", "Forest");
     let cells: Vec<Json> = (-1..=1)
         .flat_map(|r| {
-            (-12..=12).map(move |q| json!({ "q": q - r / 2, "r": r, "terrainId": "forest" }))
+            (-12..=12).map(move |q| json!({ "q": q - r / 2, "r": r, "terrainId": "ash-thickets" }))
         })
         .collect();
     run(d, "freeform.paint", json!({ "at": band, "cells": cells }));
@@ -736,6 +832,8 @@ const PAGES: &[Page] = &[
     ("hex-noise", hex_noise_page),
     ("freeform", freeform_page),
     ("hatch", hatch_page),
+    ("coast", coast_page),
+    ("terrain-edge", terrain_edge_page),
     ("outline", outline_page),
     ("image", image_page),
     ("locations", locations_page),

@@ -1,0 +1,8 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a coast’s cliffs > fills the strokes in the line’s ink, one wedge each, under the coast line 1`] = `
+[
+  "fill #000 149 wedges: M775.1,425.7 L782.5,448.8 L779.9,424.7 M614.0,288.4 L614.8,303.7 L618.4,288.8 M924.2,592.5 L946.3,600.2 L926.8,587.3",
+  "stroke 2.88",
+]
+`;

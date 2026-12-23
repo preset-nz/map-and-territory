@@ -10,7 +10,13 @@
 // the mark reach, so an overhanging mark gets its own hex's colour, the same whichever order
 // the cells came in. A single function (`renderRect`) draws a rectangle of it from scratch; a
 // full build is a rectangle of the whole raster and a dirty update one around the changed hexes.
+//
+// Where a coast reads the same source (epic 36 story 3), the raster is three of these, one for
+// each of the coast's regions (sea, flats, land: its own and spill hexes under their terrains),
+// put together through the coast's clip paths: a pixel takes the marks of the region it lies in.
+// The marks sit on the paper's lattice, so a line that moves only moves where they are cut.
 
+import { coverageMask, type MaskCurve } from '@/layers/coast-mask';
 import { parseAxialKey } from '@/layers/hex-utils';
 import type { HatchKernel, KernelParams } from '@/lib/hatch-kernel';
 import { toPoint } from '@/lib/hex/layout';
@@ -61,6 +67,21 @@ export interface RasterInput {
   variation?: number;
   /** Seeds the per-mark shade (from the layer's id); the kernel's geometry seed is the style's own. */
   shadeSeed?: number;
+  /** The coast that reads the same source: it decides the hexes and clips them; `cells` is then
+   * not read. */
+  coast?: HatchCoast;
+}
+
+/** What a hatch takes from a coast (`Coast`, `coast.rs`). */
+export interface HatchCoast {
+  /** Changes when anything here does. */
+  key: string;
+  /** The sea's, the flats' and the land's hexes: each region's own and spill, by `q,r`. */
+  regions: [Record<string, RasterCell>, Record<string, RasterCell>, Record<string, RasterCell>];
+  /** The high-water edge: inside it is land. */
+  land: MaskCurve[];
+  /** The low-water edge: inside it and outside `land` are flats, outside it is sea. */
+  low: MaskCurve[];
 }
 
 /** The most a mark's lightness strays at Variation 1, in OKLab L (0.3 of the range: at the default 0.5, a mark is up to 0.15 lighter or darker than the ink). */
@@ -86,6 +107,19 @@ export interface Raster {
   scale: number;
   /** Non-premultiplied RGBA, row-major. */
   rgba: Uint8ClampedArray;
+  /** What a raster under a coast keeps besides its pixels; absent without one. */
+  coast?: CoastParts;
+}
+
+interface CoastParts {
+  /** The coast the pixels were last brought up to. */
+  drawn: HatchCoast;
+  /** Coverage of each pixel by `drawn.land` and `drawn.low`, filled where the raster is drawn. */
+  land: Uint8Array;
+  low: Uint8Array;
+  /** Each region's own raster, unclipped, kept so a moved line costs no hatching. A raster that
+   * is part of the paper holds none, and hatches a rect again when it changes. */
+  regions?: Raster[];
 }
 
 export interface Rect {
@@ -214,6 +248,126 @@ function changedKeys(prev: Record<string, RasterCell>, next: Record<string, Rast
  * rect are not touched and not read.
  */
 export function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, input: RasterInput) {
+  if (!input.coast) return drawCells(kernel, raster, rect, input, collectHexes(input));
+  const area = intersect(rect, extentOf(raster));
+  if (!area) return;
+  const parts = coastParts(raster, input.coast);
+  parts.drawn = input.coast;
+  const land = coverageMask(input.coast.land, input.scale, area);
+  const { low } = input.coast;
+  putMask(parts.land, raster, area, land);
+  // without flats the two edges are one path
+  putMask(
+    parts.low,
+    raster,
+    area,
+    low === input.coast.land ? land : coverageMask(low, input.scale, area),
+  );
+  const regions = regionInputs(input);
+  if (parts.regions) {
+    regions.forEach((r, i) => {
+      drawCells(kernel, parts.regions![i]!, area, r, collectHexes(r));
+    });
+    compose(raster, area, parts.regions);
+  } else {
+    compose(raster, area, scratch(kernel, area, regions, regions.map(collectHexes)));
+  }
+}
+
+const extentOf = (r: Raster): Rect => ({ x: r.x, y: r.y, w: r.w, h: r.h });
+
+function coastParts(raster: Raster, coast: HatchCoast): CoastParts {
+  raster.coast ??= {
+    drawn: coast,
+    land: new Uint8Array(raster.w * raster.h),
+    low: new Uint8Array(raster.w * raster.h),
+  };
+  return raster.coast;
+}
+
+/** The input of each region alone, as a hatch with no coast would take it. */
+const regionInputs = (input: RasterInput): RasterInput[] =>
+  input.coast!.regions.map((cells) => ({ ...input, cells, coast: undefined }));
+
+/** The regions hatched over `area` alone, for a raster that keeps none of its own. */
+function scratch(kernel: HatchKernel, area: Rect, inputs: RasterInput[], hexes: Hex[][]): Raster[] {
+  return inputs.map((input, i) => {
+    const r = allocRaster(input, area);
+    drawCells(kernel, r, area, input, hexes[i]!);
+    return r;
+  });
+}
+
+function putMask(mask: Uint8Array, raster: Raster, area: Rect, values: Uint8Array) {
+  for (let y = 0; y < area.h; y++) {
+    mask.set(
+      values.subarray(y * area.w, (y + 1) * area.w),
+      (area.y + y - raster.y) * raster.w + area.x - raster.x,
+    );
+  }
+}
+
+/**
+ * `area` of a raster under a coast from its regions' rasters: each pixel takes the region it
+ * lies in, and a pixel the line runs through mixes them by how much of it each covers.
+ */
+function compose(raster: Raster, area: Rect, regions: Raster[]) {
+  const { land, low } = raster.coast!;
+  const [sea, flats, dry] = regions as [Raster, Raster, Raster];
+  const out = raster.rgba;
+  for (let y = area.y; y < area.y + area.h; y++) {
+    for (let x = area.x; x < area.x + area.w; x++) {
+      const i = (y - raster.y) * raster.w + x - raster.x;
+      const h = land[i]!;
+      const l = Math.max(h, low[i]!);
+      const one = h === 255 ? dry : l === 0 ? sea : h === 0 && l === 255 ? flats : null;
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      let alpha = 0;
+      if (one) {
+        const j = ((y - one.y) * one.w + x - one.x) * 4;
+        red = one.rgba[j]!;
+        green = one.rgba[j + 1]!;
+        blue = one.rgba[j + 2]!;
+        alpha = one.rgba[j + 3]!;
+      } else {
+        const shares = [255 - l, l - h, h];
+        let ink = 0;
+        for (let n = 0; n < 3; n++) {
+          const from = regions[n]!;
+          const j = ((y - from.y) * from.w + x - from.x) * 4;
+          const a = shares[n]! * from.rgba[j + 3]!;
+          if (a === 0) continue;
+          ink += a;
+          red += a * from.rgba[j]!;
+          green += a * from.rgba[j + 1]!;
+          blue += a * from.rgba[j + 2]!;
+        }
+        if (ink > 0) {
+          red /= ink;
+          green /= ink;
+          blue /= ink;
+          alpha = ink / 255;
+        }
+      }
+      const o = i * 4;
+      out[o] = red;
+      out[o + 1] = green;
+      out[o + 2] = blue;
+      out[o + 3] = alpha;
+    }
+  }
+}
+
+/** The hatching of `input.cells` as `hexes`, over `rect` of `raster`. */
+function drawCells(
+  kernel: HatchKernel,
+  raster: Raster,
+  rect: Rect,
+  input: RasterInput,
+  hexes: Hex[],
+) {
   // `rect` and the raster's own extent are in the paper's raster px at this scale. A raster that
   // is part of the paper (the sharp one) still crops against the whole paper, so every pixel
   // is what the same pixel of the whole-map raster at this scale would be.
@@ -221,8 +375,15 @@ export function renderRect(kernel: HatchKernel, raster: Raster, rect: Rect, inpu
   const whole = paperPx(input);
   const area = intersect(rect, extent);
   if (!area) return;
+  if (hexes.length === 0) {
+    // a coast's region with nothing in it (flats, mostly) costs no more than clearing
+    for (let y = area.y; y < area.y + area.h; y++) {
+      const from = ((y - raster.y) * raster.w + area.x - raster.x) * 4;
+      raster.rgba.fill(0, from, from + area.w * 4);
+    }
+    return;
+  }
   const { scale } = input;
-  const hexes = collectHexes(input);
   const radius = input.hexSize * scale;
   const byStyle = new Map<string, Hex[]>();
   for (const h of hexes) {
@@ -368,6 +529,11 @@ export function buildRaster(kernel: HatchKernel, input: RasterInput): Raster {
   const w = Math.max(1, Math.ceil(input.paper.w * input.scale));
   const h = Math.max(1, Math.ceil(input.paper.h * input.scale));
   const raster = allocRaster(input, { x: 0, y: 0, w, h });
+  if (input.coast) {
+    coastParts(raster, input.coast).regions = input.coast.regions.map(() =>
+      allocRaster(input, { x: 0, y: 0, w, h }),
+    );
+  }
   renderRect(kernel, raster, { x: 0, y: 0, w, h }, input);
   return raster;
 }
@@ -477,31 +643,190 @@ export function updateRaster(
   input: RasterInput,
   within?: Rect,
 ): Rect | null {
+  if (input.coast) return updateCoast(kernel, raster, input, within ?? extentOf(raster));
   const changed = changedKeys(prevCells, input.cells);
   if (changed.length === 0) return null;
-  const origin = { x: input.paper.w / 2, y: input.paper.h / 2 };
-  const layout = { size: input.hexSize, orientation: input.orientation, origin } as const;
-  const radius = input.hexSize * input.scale + 1;
   let box: Rect | null = null;
   for (const k of changed) {
-    const c = toPoint(parseAxialKey(k), layout);
-    const r = hexRect(
-      { key: k, cx: c.x * input.scale, cy: c.y * input.scale, style: '', css: '', ink: [0, 0, 0] },
-      radius,
-    );
+    const r = keyRect(k, input);
     box = box ? union(box, r) : r;
   }
   if (!box) return null;
+  const dirty = intersect(grow(box, dirtyMargin(kernel, input)), within ?? extentOf(raster));
+  if (!dirty) return null;
+  renderRect(kernel, raster, dirty, input);
+  return dirty;
+}
+
+/** The raster px a hex covers. */
+function keyRect(key: string, input: RasterInput): Rect {
+  const origin = { x: input.paper.w / 2, y: input.paper.h / 2 };
+  const layout = { size: input.hexSize, orientation: input.orientation, origin } as const;
+  const c = toPoint(parseAxialKey(key), layout);
+  const centre = { key, cx: c.x * input.scale, cy: c.y * input.scale };
+  return hexRect(
+    { ...centre, style: '', css: '', ink: [0, 0, 0] },
+    input.hexSize * input.scale + 1,
+  );
+}
+
+/** How far round a changed hex its change can be seen, raster px. */
+function dirtyMargin(kernel: HatchKernel, input: RasterInput): number {
   let margin = 0;
   for (const style of Object.values(input.styles)) {
     const p = kernelParams(style, input);
     margin = Math.max(margin, 3 * p.spacing * input.scale + kernel.toneMargin(p, input.scale));
   }
-  const dirty = intersect(
-    grow(box, Math.ceil(margin)),
-    within ?? { x: raster.x, y: raster.y, w: raster.w, h: raster.h },
-  );
-  if (!dirty) return null;
-  renderRect(kernel, raster, dirty, input);
-  return dirty;
+  return Math.ceil(margin);
+}
+
+/** The side of the squares a coast's re-hatch is counted in, raster px. */
+const TILE = 64;
+
+/** Which tiles of the paper's raster are to be drawn again. */
+class Tiles {
+  private rows = new Map<number, Set<number>>();
+  add(x: number, y: number) {
+    const ty = Math.floor(y / TILE);
+    let row = this.rows.get(ty);
+    if (!row) {
+      row = new Set();
+      this.rows.set(ty, row);
+    }
+    row.add(Math.floor(x / TILE));
+  }
+  addRect(r: Rect) {
+    for (let y = Math.floor(r.y / TILE); y <= Math.floor((r.y + r.h - 1) / TILE); y++) {
+      for (let x = Math.floor(r.x / TILE); x <= Math.floor((r.x + r.w - 1) / TILE); x++) {
+        this.add(x * TILE, y * TILE);
+      }
+    }
+  }
+  addAll(other: Tiles) {
+    for (const [y, row] of other.rows) for (const x of row) this.add(x * TILE, y * TILE);
+  }
+  /** As few rects as runs of tiles make, clipped to `within`. */
+  rects(within: Rect): Rect[] {
+    const out: Rect[] = [];
+    // the rect each run of the row above belongs to, by its first and last tile
+    let open = new Map<string, Rect>();
+    let last = Number.NaN;
+    for (const y of [...this.rows.keys()].sort((a, b) => a - b)) {
+      if (y !== last + 1) open = new Map();
+      last = y;
+      const next = new Map<string, Rect>();
+      const xs = [...this.rows.get(y)!].sort((a, b) => a - b);
+      for (let i = 0; i < xs.length; i++) {
+        const from = xs[i]!;
+        while (xs[i + 1] === xs[i]! + 1) i++;
+        const run = `${from}:${xs[i]!}`;
+        const above = open.get(run);
+        if (above) above.h += TILE;
+        const rect = above ?? {
+          x: from * TILE,
+          y: y * TILE,
+          w: (xs[i]! - from + 1) * TILE,
+          h: TILE,
+        };
+        if (!above) out.push(rect);
+        next.set(run, rect);
+      }
+      open = next;
+    }
+    return out.map((r) => intersect(r, within)).filter((r): r is Rect => r !== null);
+  }
+}
+
+const samePath = (a: MaskCurve[], b: MaskCurve[]) =>
+  a === b ||
+  (a.length === b.length &&
+    a.every((c, i) => {
+      const d = b[i]!.points;
+      return c.points.length === d.length && c.points.every((v, k) => v === d[k]);
+    }));
+
+/** Copies `next`, the cover of `area`, into the raster's `mask`, noting the tiles that moved. */
+function takeMask(mask: Uint8Array, next: Uint8Array, raster: Raster, area: Rect, dirty: Tiles) {
+  // most of a mask is unchanged, so where both line up it is compared four pixels at a time
+  const whole = area.w === raster.w;
+  const words = whole ? Math.floor(next.length / 4) : 0;
+  const base = (area.y - raster.y) * raster.w + area.x - raster.x;
+  const take = (n: number) => {
+    const v = next[n]!;
+    const to = whole ? base + n : base + Math.floor(n / area.w) * raster.w + (n % area.w);
+    if (mask[to] === v) return;
+    mask[to] = v;
+    dirty.add(area.x + (n % area.w), area.y + Math.floor(n / area.w));
+  };
+  if (words > 0 && base % 4 === 0) {
+    const a = new Uint32Array(mask.buffer, base, words);
+    const b = new Uint32Array(next.buffer, 0, words);
+    for (let i = 0; i < words; i++) {
+      if (a[i] === b[i]) continue;
+      for (let k = 0; k < 4; k++) take(4 * i + k);
+    }
+    for (let n = 4 * words; n < next.length; n++) take(n);
+  } else {
+    for (let n = 0; n < next.length; n++) take(n);
+  }
+}
+
+/**
+ * A raster under a coast brought up to `input`. Two things can change it, and each dirties its
+ * own tiles: a region's hexes (hatched again round each changed hex), and the line (only the
+ * pixels whose cover changed, put together again from the regions as they are). Returns a box
+ * round everything drawn again, or null.
+ */
+function updateCoast(
+  kernel: HatchKernel,
+  raster: Raster,
+  input: RasterInput,
+  within: Rect,
+): Rect | null {
+  const parts = raster.coast;
+  // nothing drawn yet: whatever draws it first takes the coast as it then is
+  if (!parts || within.w <= 0 || within.h <= 0) return null;
+  const was = parts.drawn;
+  const now = input.coast!;
+  if (was === now) return null;
+  parts.drawn = now;
+
+  const margin = dirtyMargin(kernel, input);
+  const hatched = now.regions.map((cells, i) => {
+    const tiles = new Tiles();
+    for (const k of changedKeys(was.regions[i]!, cells)) {
+      const r = intersect(grow(keyRect(k, input), margin), within);
+      if (r) tiles.addRect(r);
+    }
+    return tiles;
+  });
+
+  const all = new Tiles();
+  for (const tiles of hatched) all.addAll(tiles);
+  let land: Uint8Array | undefined;
+  for (const side of ['land', 'low'] as const) {
+    if (samePath(was[side], now[side])) continue;
+    const next =
+      side === 'low' && land && now.low === now.land
+        ? land
+        : coverageMask(now[side], input.scale, within);
+    if (side === 'land') land = next;
+    takeMask(parts[side], next, raster, within, all);
+  }
+
+  const rects = all.rects(within);
+  if (rects.length === 0) return null;
+  const inputs = regionInputs(input);
+  const hexes = inputs.map(collectHexes);
+  if (parts.regions) {
+    hatched.forEach((tiles, i) => {
+      for (const r of tiles.rects(within)) {
+        drawCells(kernel, parts.regions![i]!, r, inputs[i]!, hexes[i]!);
+      }
+    });
+    for (const r of rects) compose(raster, r, parts.regions);
+  } else {
+    for (const r of rects) compose(raster, r, scratch(kernel, r, inputs, hexes));
+  }
+  return rects.reduce(union);
 }

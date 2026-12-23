@@ -5,8 +5,9 @@ import { type Binding, useTextFocus } from '@preset.nz/app-kit/core';
 import { Icons } from '@preset.nz/ux-kit';
 import { createElement, useMemo } from 'react';
 import { useRun } from '../document';
-import { ADD_LAYERS, HATCH_ADD, HATCH_DISCONNECT } from '../kinds';
+import { ADD_LAYERS, COAST_ADD, HATCH_ADD, HATCH_DISCONNECT, TERRAIN_EDGE_ADD } from '../kinds';
 import { MAPS_PATH } from '../scene/frame';
+import { useViewMode } from '../view/mode';
 import { LOCATION_TOOLS, TOOL_COMMANDS, type ToolId, tools } from './tools';
 
 const ICONS: Record<ToolId, keyof typeof Icons> = {
@@ -27,13 +28,15 @@ export function useToolBindings(): Record<string, Binding> {
   const active = tools.use();
   const typing = useTextFocus();
   const run = useRun();
+  // nothing is painted in Booklet mode
+  const painting = useViewMode() === 'map';
   return useMemo(() => {
     const out: Record<string, Binding> = {};
     for (const [id, tool] of Object.entries(TOOL_COMMANDS)) {
       out[id] = {
         icon: icon(ICONS[tool]),
         pressed: active === tool,
-        enabled: !typing,
+        enabled: painting && !typing,
         run: () => tools.set(tool),
       };
     }
@@ -43,12 +46,12 @@ export function useToolBindings(): Record<string, Binding> {
       run: () => run('node.add', { parent: MAPS_PATH, type: 'map' }),
     };
     return out;
-  }, [active, typing, run]);
+  }, [active, typing, run, painting]);
 }
 
 /** Icons for the Layer menu's adds, merged over their scene bindings. */
 export const LAYER_ICONS: Record<string, React.ReactNode> = Object.fromEntries(
-  [...ADD_LAYERS, HATCH_ADD, HATCH_DISCONNECT].flatMap((a) =>
+  [...ADD_LAYERS, HATCH_ADD, COAST_ADD, TERRAIN_EDGE_ADD, HATCH_DISCONNECT].flatMap((a) =>
     a.icon ? [[a.command, icon(a.icon)]] : [],
   ),
 );

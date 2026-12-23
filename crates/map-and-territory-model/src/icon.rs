@@ -17,6 +17,8 @@ use super::texture::{image_size, MAX_BYTES, MAX_SIDE};
 
 /// The mask's long side, in pixels.
 pub const MASK_SIDE: u32 = 512;
+/// The ink a pixel needs to hold back the flood of [`Mask::insides`].
+const HALF: u8 = 128;
 /// Most elements in an SVG, and most shapes it may draw once its references are expanded.
 const MAX_PARTS: usize = 20_000;
 /// Most clip paths and masks: a chain of them is followed by recursion.
@@ -34,6 +36,44 @@ pub struct Mask {
 }
 
 impl Mask {
+    /// The closed insides of the drawing: all of the mask but what a flood from its edge
+    /// reaches through pixels under half ink, moving side to side and never corner to corner,
+    /// so a thin slanted line still holds. A shape that isn't closed encloses nothing but
+    /// its own ink. An unlisted layer fills this with paper under the ink, so no grid line
+    /// shows through a bed.
+    pub fn insides(&self) -> Mask {
+        let (w, h) = (self.width as usize, self.height as usize);
+        let mut alpha = vec![u8::MAX; w * h];
+        let mut next: Vec<usize> = (0..w)
+            .flat_map(|x| [x, (h - 1) * w + x])
+            .chain((0..h).flat_map(|y| [y * w, y * w + w - 1]))
+            .collect();
+        while let Some(i) = next.pop() {
+            if alpha[i] == 0 || self.alpha[i] >= HALF {
+                continue;
+            }
+            alpha[i] = 0;
+            let (x, y) = (i % w, i / w);
+            if x > 0 {
+                next.push(i - 1);
+            }
+            if x + 1 < w {
+                next.push(i + 1);
+            }
+            if y > 0 {
+                next.push(i - w);
+            }
+            if y + 1 < h {
+                next.push(i + w);
+            }
+        }
+        Mask {
+            width: self.width,
+            height: self.height,
+            alpha,
+        }
+    }
+
     /// The mask as a PNG, black with the mask as its alpha, for a webview to decode.
     pub fn to_png(&self) -> Result<Vec<u8>, String> {
         let rgba: Vec<u8> = self.alpha.iter().flat_map(|&a| [0, 0, 0, a]).collect();

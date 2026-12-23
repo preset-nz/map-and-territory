@@ -1,5 +1,13 @@
 import { Icons, SidePanel, SidePanelContent, StatusBar } from '@preset.nz/ux-kit';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 const DEFAULT_PANEL = { open: true, width: 260 };
 
@@ -62,12 +70,31 @@ export function useFooterHeight(name: string) {
   return { height, setHeight: (h: number) => setHeight(Math.max(MIN_FOOTER, Math.round(h))) };
 }
 
+/** Lets what is in the footer ask for height while it needs it, without moving the saved one. */
+const FooterFloor = createContext<(px: number) => void>(() => {});
+
+/** Keeps the footer at least `px` high while `active`; a drag of its edge overrules it. */
+export function useFooterFloor(active: boolean, px: number) {
+  const setFloor = useContext(FooterFloor);
+  useEffect(() => {
+    if (!active) return;
+    setFloor(px);
+    return () => setFloor(0);
+  }, [active, px, setFloor]);
+}
+
 /**
  * Under the inspector, outside its scroll: a footer whose top edge drags its height, so the
  * palette strip can grow (Georg, 2026-10-28). Arrow keys on the edge step it by 16 px.
  */
 function InspectorFooter({ children }: { children: ReactNode }) {
-  const { height, setHeight } = useFooterHeight('palette-strip');
+  const saved = useFooterHeight('palette-strip');
+  const [floor, setFloor] = useState(0);
+  const height = Math.max(saved.height, floor);
+  const setHeight = (h: number) => {
+    setFloor(0);
+    saved.setHeight(h);
+  };
   const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
@@ -90,7 +117,8 @@ function InspectorFooter({ children }: { children: ReactNode }) {
   };
   return (
     <div
-      className="relative flex shrink-0 flex-col border-sidebar-border border-t"
+      // it never takes the whole panel from the inspector
+      className="relative flex max-h-[75%] shrink-0 flex-col border-sidebar-border border-t"
       style={{ height }}
     >
       {/* biome-ignore lint/a11y/useSemanticElements: a focusable, keyboard-operable splitter (WAI-ARIA window splitter); <hr> is not focusable */}
@@ -104,7 +132,9 @@ function InspectorFooter({ children }: { children: ReactNode }) {
         onKeyDown={onKey}
         className="absolute inset-x-0 -top-0.5 z-10 h-1 cursor-row-resize touch-none hover:bg-primary/30 focus-visible:bg-primary/40 focus-visible:outline-none"
       />
-      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <FooterFloor value={setFloor}>{children}</FooterFloor>
+      </div>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { hexPath, parseAxialKey } from '@/layers/hex-utils';
 import type { LayerAdapter } from '@/layers/types';
 import { fnv1a } from '@/lib/fnv';
 import { corners, toPoint } from '@/lib/hex/layout';
-import { resolveTerrainFill } from '@/palettes/terrain-fill';
+import { resolveCellFill } from '@/palettes/terrain-fill';
 import type { MapPalette } from '@/palettes/types';
 
 type FreeformRenderMode = 'paint' | 'texture-fill';
@@ -11,6 +11,7 @@ type TextureOverlayMode = 'normal' | 'overlay' | 'screen' | 'multiply';
 
 export interface FreeformCell {
   terrainId?: string;
+  baseType?: string;
   color?: string; // explicit override
   /** A hatch layer's source gives a hex its own tone (shading from a noise layer). */
   tone?: number;
@@ -23,6 +24,8 @@ export interface FreeformState {
   brushColor?: string; // if set, overrides terrain color when painting new cells
   fillMode?: 'auto' | 'same-value' | 'empty-only';
   renderMode: FreeformRenderMode;
+  /** A coast draws this layer's fill to its line (epic 36): no hexes are filled here. */
+  coasted?: boolean;
   /** The image's path as written (epic 18); the bitmap arrives through `env.textures`. */
   texture?: string;
   textureFillInvert: boolean;
@@ -40,7 +43,7 @@ interface PathSink {
   closePath(): void;
 }
 
-function traceHexPath(
+export function traceHexPath(
   target: PathSink,
   center: { x: number; y: number },
   layout: { size: number; orientation: 'pointy' | 'flat' },
@@ -60,11 +63,11 @@ function traceHexPath(
 
 function colorForCell(palette: MapPalette | undefined, cell: FreeformCell): string {
   if (cell.color) return cell.color;
-  return resolveTerrainFill(palette, cell.terrainId);
+  return resolveCellFill(palette, cell);
 }
 
 /**
- * A key for painted cells: every cell's place, terrain, colour and tone, in key order so equal content
+ * A key for painted cells: every cell's place, terrain, base type, colour and tone, in key order so equal content
  * gives one key. The host memoises a key per state object, so this runs once per edit.
  */
 export function cellsKey(cells: Record<string, FreeformCell>): string {
@@ -72,8 +75,8 @@ export function cellsKey(cells: Record<string, FreeformCell>): string {
   const hash = fnv1a(
     entries.flatMap(([k, c]) =>
       c.tone === undefined
-        ? [k, c.terrainId ?? '', c.color ?? '']
-        : [k, c.terrainId ?? '', c.color ?? '', String(c.tone)],
+        ? [k, c.terrainId ?? '', c.baseType ?? '', c.color ?? '']
+        : [k, c.terrainId ?? '', c.baseType ?? '', c.color ?? '', String(c.tone)],
     ),
   );
   return `${entries.length}:${hash}`;
@@ -170,6 +173,7 @@ export const FreeformAdapter: LayerAdapter<FreeformState> = {
       return;
     }
 
+    if (state.coasted) return;
     ctx.save();
     for (const [key, cell] of Object.entries(state.cells)) {
       const axial = parseAxialKey(key);
@@ -192,7 +196,7 @@ export const FreeformAdapter: LayerAdapter<FreeformState> = {
     const rotation = state.textureRotation.toFixed(2);
     const tiling = state.textureTiling;
     const overlay = state.textureOverlayMode;
-    return `freeform:${cells}:${state.opacity}:${mode}:${overlay}:${textureId}:${invert}:${offsetX}:${offsetY}:${scale}:${rotation}:${tiling}`;
+    return `freeform:${cells}:${state.opacity}:${mode}:${overlay}:${textureId}:${invert}:${offsetX}:${offsetY}:${scale}:${rotation}:${tiling}:${state.coasted ? 1 : 0}`;
   },
 };
 

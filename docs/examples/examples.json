@@ -155,6 +155,28 @@
     }
   },
   {
+    "caption": "On the left, land and sea painted on a Freeform layer. On the right, the same hexes under a Coast layer: a smooth line between them, with the land and the sea filled right up to it.",
+    "image": "coast-before-after",
+    "maps": ["Painted hexes", "Coast"],
+    "page": "coast",
+    "thumb": {
+      "w": 0.4,
+      "x": 0.45,
+      "y": 0.35
+    }
+  },
+  {
+    "caption": "On the left, two rooms with a passage and a door one hex wide, under a Terrain Edge layer: a heavy wall round the floor, hachured into a pale band. On the right, the same hexes as painted on the Freeform layer.",
+    "image": "terrain-edge-before-after",
+    "maps": ["Terrain edge", "Painted hexes"],
+    "page": "terrain-edge",
+    "thumb": {
+      "w": 0.3,
+      "x": 0.04,
+      "y": 0.08
+    }
+  },
+  {
     "caption": "Three layers with Stroke pattern Solid, Dashed and Dotted, Stroke width 3; the Dotted one also at Roughness 1.",
     "image": "outline-patterns",
     "map": "Patterns",

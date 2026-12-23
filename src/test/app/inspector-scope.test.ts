@@ -1,6 +1,6 @@
 import type { Channel, Mirror } from '@preset.nz/pom';
 import { describe, expect, it, vi } from 'vitest';
-import { scopeOf } from '@/app/inspector/inspector';
+import { scopeOf, showsLayout } from '@/app/inspector/inspector';
 
 const values = [{ key: 'renderMode', kind: 'choice', choices: ['paint', 'texture-fill'] }];
 
@@ -260,5 +260,41 @@ describe("the hatch layer's Source field", () => {
     run.mockClear();
     await scope.write?.('source', '__none__', { id: 'hd' }, { mirror, channel });
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the layout field (epic 32 story 4b)', () => {
+  it('is a map’s while it is on no page, and a page’s while it has a map', () => {
+    expect(showsLayout('map', undefined)).toBe(true);
+    expect(showsLayout('map', 'map-full')).toBe(false);
+    expect(showsLayout('page', 'map-full')).toBe(true);
+    expect(showsLayout('page', undefined)).toBe(false);
+    expect(showsLayout('freeform', undefined)).toBe(true);
+  });
+
+  it('reads an old page’s as the one it prints with, and writes it on the page', () => {
+    const channel = { run: vi.fn(async () => 'nothing') } as unknown as Channel;
+    const mirror = {
+      node: () => ({
+        id: 'p',
+        type: 'page',
+        path: '/pages/page',
+        values: { layout: 'map-top' },
+        refs: { map: { node: 'm' } },
+      }),
+      projection: { placed: { m: 'map-bottom' } },
+    } as unknown as Mirror;
+    const scope = scopeOf(
+      'page',
+      [{ key: 'layout', kind: 'choice', choices: ['map-top', 'map-bottom'] }],
+      ['map'],
+    );
+    expect(scope.read({ id: 'p' }, { channel, mirror })).toMatchObject({ layout: 'map-bottom' });
+    scope.write?.('layout', 'map-top', { id: 'p' }, { channel, mirror });
+    expect(channel.run).toHaveBeenLastCalledWith('value.set', {
+      at: '/pages/page',
+      key: 'layout',
+      value: 'map-top',
+    });
   });
 });

@@ -127,20 +127,75 @@ impl DocumentHost {
 
     /// The mask of the icon a location's `icon` names, as a PNG (black, the shape in its
     /// alpha) for the webview to decode. The path is as written, and the file is checked
-    /// again, as for [`Self::texture_bytes`].
-    pub fn icon_bytes(&self, file: &str) -> Result<Vec<u8>, String> {
+    /// again, as for [`Self::texture_bytes`]. `inside` asks for the drawing's closed
+    /// insides in its place.
+    pub fn icon_bytes(&self, file: &str, inside: bool) -> Result<Vec<u8>, String> {
         let path = self
             .pom
             .read(|d| map_and_territory_model::texture::resolve(d.path(), file))
             .ok_or_else(|| "save the campaign first, or use the icon's full path".to_string())?;
-        map_and_territory_model::icon::mask_file(&path)?.to_png()
+        let mask = map_and_territory_model::icon::mask_file(&path)?;
+        if inside {
+            mask.insides().to_png()
+        } else {
+            mask.to_png()
+        }
     }
 
     /// The map at `map` laid out on the campaign's page, for an export; None when there is no
-    /// map there.
+    /// map there. Without the key's icons, which don't move the map.
     pub fn sheet(&self, map: &str) -> Option<map_and_territory_model::print::Sheet> {
         self.pom
-            .read(|d| map_and_territory_model::print::sheet(d, map))
+            .read(|d| map_and_territory_model::print::sheet(d, map, 1))
+    }
+
+    /// The booklet's pages as they print, and the names of the maps on no page.
+    pub fn booklet(
+        &self,
+        icons: &map_and_territory_model::print::Icons,
+    ) -> (
+        Vec<map_and_territory_model::print::BookletPage>,
+        Vec<String>,
+    ) {
+        use map_and_territory_model::print::{booklet_pages, unprinted};
+        self.pom.read(|d| (booklet_pages(d, icons), unprinted(d)))
+    }
+
+    /// The booklet's page at `page` as it prints, or None when there is no page there.
+    pub fn booklet_page(
+        &self,
+        page: &str,
+        icons: &map_and_territory_model::print::Icons,
+    ) -> Option<map_and_territory_model::print::BookletPage> {
+        self.pom
+            .read(|d| map_and_territory_model::print::page_sheet(d, page, icons))
+    }
+
+    /// [`Self::sheet`] as PDF page `number`, with the masks of the icons its key prints.
+    pub fn sheet_with(
+        &self,
+        map: &str,
+        icons: &map_and_territory_model::print::Icons,
+        number: usize,
+    ) -> Option<map_and_territory_model::print::Sheet> {
+        self.pom
+            .read(|d| map_and_territory_model::print::sheet_with(d, map, icons, number))
+    }
+
+    /// The icons the key of the map at `map` prints: each path as written, with where it is
+    /// on disk (None for a relative one in a campaign that has no file yet).
+    pub fn key_icons(&self, map: &str) -> Vec<(String, Option<std::path::PathBuf>)> {
+        self.pom.read(|d| {
+            map_and_territory_model::locations::key(d, map)
+                .iter()
+                .flat_map(|key| key.printable())
+                .filter_map(|e| e.icon.clone())
+                .map(|file| {
+                    let on_disk = map_and_territory_model::texture::resolve(d.path(), &file);
+                    (file, on_disk)
+                })
+                .collect()
+        })
     }
 
     /// Runs `edit.undo` or `edit.redo` through the host, so the commit reaches the webview's

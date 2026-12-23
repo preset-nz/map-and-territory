@@ -2,7 +2,8 @@
 //! It takes hex sets and knows nothing about what they mean.
 //!
 //! The set's hex steps are taken out before any distance is measured: each boundary is a loop
-//! through the midpoints of its hex edges, and each loop is low-passed along its length. A blur
+//! round its hexes, and each loop is low-passed along its length. How much of the steps is
+//! taken out is the line's looseness (`outline_of`). A blur
 //! of the raster can't do this. The zigzag of a hex boundary repeats every three radii, so a
 //! blur wide enough to flatten it also removes a one-hex island or channel. A loop's two
 //! longest modes are always kept, so a loop can round off but never vanish, and two sides of a
@@ -32,10 +33,41 @@ pub const STEP: f64 = 3.0;
 const MARGIN: f64 = 2.0;
 /// Loops are traced this many radii past the raster, so where they close is never seen.
 const BEYOND: f64 = 6.0;
-/// The wavelength at which a loop's detail is halved, in hex radii. The worst hex zigzag is
-/// about 3.5 radii long along the loop, so it keeps a twentieth; a bay four hexes across is
-/// kept whole.
-const CUT: f64 = 4.75;
+/// A wall's lumps and the knots on them, as (wavelength, amplitude) in hex radii.
+const LUMP: (f64, f64) = (1.7, 0.22);
+const KNOT: (f64, f64) = (0.7, 0.07);
+/// The looseness of a line nobody has set: the middle of the slider.
+pub const LOOSENESS: f64 = 0.5;
+/// The low pass's `cut` at looseness 0, the default and 1: the wavelength at which a loop's
+/// detail is halved, in hex radii. The worst hex zigzag is about 3.5 radii long along the loop,
+/// so at the default it keeps a twentieth, and a bay four hexes across is kept whole.
+const CUTS: [f64; 3] = [TIGHT_CUT, DEFAULT_CUT, LOOSE_CUT];
+const TIGHT_CUT: f64 = 1.5;
+const DEFAULT_CUT: f64 = 4.75;
+const LOOSE_CUT: f64 = 9.5;
+
+/// What a looseness, 0 to 1, does to a loop before it is measured from: how far its hex corners
+/// are pulled in (0, the painted outline itself; 1, the loop through the midpoints of its hex
+/// edges), and the low pass's cut in hex radii.
+///
+/// - 0 to the default: the corners come in and the cut grows from one that only softens a
+///   corner to one that takes the hex steps out.
+/// - The default to 1: the loop stays through the midpoints and the cut doubles, which lets go
+///   of single hexes and then of small bays. Hex centres still hold the line (`keep_centres`).
+///
+/// Both run evenly with the slider, so there are no jumps between.
+fn outline_of(looseness: f64) -> (f64, f64) {
+    let l = looseness.clamp(0.0, 1.0);
+    let [tight, middle, loose] = CUTS;
+    if l <= LOOSENESS {
+        let u = l / LOOSENESS;
+        (u, tight + (middle - tight) * u)
+    } else {
+        let u = (l - LOOSENESS) / (1.0 - LOOSENESS);
+        (1.0, middle + (loose - middle) * u)
+    }
+}
+
 /// How sharply the low pass turns at `CUT`. Sharper rings beside headlands; softer either
 /// keeps the zigzag or rounds off the bays.
 const ORDER: i32 = 8;
@@ -50,7 +82,7 @@ const CLEAR: f64 = 0.25;
 const TOLERANCE: f64 = 0.25;
 
 /// The six neighbours in turning order, so `i` and `i + 1` share a corner.
-const NEIGHBOURS: [(i64, i64); 6] = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)];
+pub(crate) const NEIGHBOURS: [(i64, i64); 6] = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)];
 
 /// The hex grid on its paper. Paper px, the origin at the paper's top left and the grid's at
 /// its centre, as the window lays hexes out.
@@ -161,17 +193,37 @@ pub struct Field {
     origin: (f64, f64),
     cols: usize,
     rows: usize,
+    /// Paper px between samples: `STEP`, or twice it once `halved`.
+    step: f64,
     values: Vec<f32>,
 }
 
 impl Field {
     /// The field round `set`. A hex off the paper and not in the set takes the class of its
     /// nearest hex on the paper, so a set painted to the edge runs off the sheet. The same
-    /// input gives the same field; `seed` only moves the wobble.
-    pub fn of(grid: Grid, set: &Hexes, hand: Hand, seed: &str) -> Self {
-        let (mut field, hexes) = Self::smooth(grid, set);
+    /// input gives the same field; `seed` only moves the wobble, and `looseness` is how far
+    /// the line runs from the hex steps (`outline_of`).
+    pub fn of(grid: Grid, set: &Hexes, hand: Hand, seed: &str, looseness: f64) -> Self {
+        let (mut field, hexes) = Self::smooth(grid, set, looseness);
         field.add(&wobble(&field, hand, seed));
-        field.keep_centres(grid, &hexes);
+        field.keep_centres(grid, &hexes, looseness);
+        field
+    }
+
+    /// As [`Field::of`], lumped like a wall of laid stone: the drawn and scratched hands also
+    /// push the line in and out by parts of a hex. A clean one stays as smooth as `of`.
+    pub fn walled(grid: Grid, set: &Hexes, hand: Hand, seed: &str, looseness: f64) -> Self {
+        let (mut field, hexes) = Self::smooth(grid, set, looseness);
+        field.add(&wobble(&field, hand, seed));
+        let s = grid.size;
+        let lumps = match hand {
+            Hand::Clean => vec![],
+            Hand::Drawn | Hand::Scratched => {
+                vec![(LUMP.0 * s, LUMP.1 * s), (KNOT.0 * s, KNOT.1 * s)]
+            }
+        };
+        field.add(&noise_of(&field, &lumps, &format!("{seed}:stone")));
+        field.keep_centres(grid, &hexes, looseness);
         field
     }
 
@@ -183,18 +235,28 @@ impl Field {
         fringe: &Hexes,
         hand: Hand,
         seed: &str,
+        looseness: f64,
     ) -> (Self, Self) {
-        let (mut inner, hexes) = Self::smooth(grid, core);
+        let union =
+            (!fringe.is_subset(core)).then(|| -> Hexes { core.union(fringe).copied().collect() });
+        // the two sets are measured side by side: it is most of the work
+        let (core_field, union_field) = std::thread::scope(|s| {
+            let beside = union
+                .as_ref()
+                .map(|u| s.spawn(move || Self::smooth(grid, u, looseness)));
+            let first = Self::smooth(grid, core, looseness);
+            (first, beside.map(joined))
+        });
+        let (mut inner, hexes) = core_field;
         let noise = wobble(&inner, hand, seed);
         inner.add(&noise);
-        inner.keep_centres(grid, &hexes);
-        if fringe.is_subset(core) {
+        inner.keep_centres(grid, &hexes, looseness);
+        let Some((mut outer, hexes)) = union_field else {
             return (inner.clone(), inner);
-        }
-        let union: Hexes = core.union(fringe).copied().collect();
-        let (mut outer, hexes) = Self::smooth(grid, &union);
+        };
         outer.add(&noise);
-        outer.keep_centres(grid, &hexes);
+        outer.keep_centres(grid, &hexes, looseness);
+        inner.join(&outer, grid, fringe.difference(core));
         // loops are smoothed one set at a time, so where the two run together they can
         // differ by a hair either way
         for (i, o) in inner.values.iter_mut().zip(&outer.values) {
@@ -204,18 +266,20 @@ impl Field {
     }
 
     /// The distance to the set's smoothed loops, and the hexes they were traced from.
-    fn smooth(grid: Grid, set: &Hexes) -> (Self, Classes) {
+    fn smooth(grid: Grid, set: &Hexes, looseness: f64) -> (Self, Classes) {
         let margin = MARGIN * 3f64.sqrt() * grid.size;
         let mut field = Self {
             origin: (-margin, -margin),
             cols: ((grid.paper.0 + 2.0 * margin) / STEP).ceil() as usize + 1,
             rows: ((grid.paper.1 + 2.0 * margin) / STEP).ceil() as usize + 1,
+            step: STEP,
             values: Vec::new(),
         };
         let hexes = Classes::of(grid, set, margin + BEYOND * grid.size);
         let mut segments = Vec::new();
-        for ring in hexes.loops(grid) {
-            let ring = low_pass(&resample(&ring, SPACING * grid.size), CUT * grid.size);
+        let (pulled, cut) = outline_of(looseness);
+        for ring in hexes.loops(grid, pulled) {
+            let ring = low_pass(&resample(&ring, SPACING * grid.size), cut * grid.size);
             for i in 0..ring.len() {
                 segments.push((ring[i], ring[(i + 1) % ring.len()]));
             }
@@ -224,16 +288,18 @@ impl Field {
         (field, hexes)
     }
 
-    /// Holds every hex centre on its own side, `CLEAR` from the line. A centre that isn't gets
+    /// Holds every hex centre on its own side, `CLEAR` from the line, and a little more above
+    /// the default looseness, where the pushes are the steepest. A centre that isn't gets
     /// a round, level-topped push that fades to nothing before the next centre: about three
     /// radii across and far gentler than the field itself, so a line bends past the centre
     /// without a bump.
-    fn keep_centres(&mut self, grid: Grid, hexes: &Classes) {
+    fn keep_centres(&mut self, grid: Grid, hexes: &Classes, looseness: f64) {
         // neighbouring centres are √3 radii apart; stopping short of that, one push never
         // moves another centre
         let reach = (3f64.sqrt() * grid.size - 1.5 * STEP).max(grid.size);
         let bump = |d: f64| (1.0 - (d / reach).powi(2)).max(0.0).powi(2);
-        let clear = CLEAR * grid.size;
+        let over = ((looseness - LOOSENESS) / (1.0 - LOOSENESS)).clamp(0.0, 1.0);
+        let clear = (CLEAR + 0.05 * over) * grid.size;
         let (far_x, far_y) = self.position(self.cols - 1, self.rows - 1);
         for (hex, inside) in hexes.iter() {
             let (x, y) = grid.centre(hex);
@@ -273,6 +339,36 @@ impl Field {
         }
     }
 
+    /// Makes this field the same as `outer` away from the `fringe`, where both sets have the
+    /// same edge. Each loop is smoothed as a whole, so the flats at one end of a shore shift
+    /// the other end's line, and more the looser it is: the land would stop short of the coast
+    /// line.
+    fn join<'a>(&mut self, outer: &Self, grid: Grid, fringe: impl Iterator<Item = &'a (i64, i64)>) {
+        // kept apart within `near` of a fringe hex's centre, joined beyond `away`; `away` is
+        // well inside the rings a spill hex looks through for its terrain
+        let (near, away) = (2.5 * grid.size, 4.5 * grid.size);
+        let mut apart = vec![0.0f64; self.values.len()];
+        for &h in fringe {
+            let (x, y) = grid.centre(h);
+            let span = |v: f64, o: f64, n: usize| {
+                let lo = ((v - away - o) / STEP).floor().max(0.0) as usize;
+                let hi = ((v + away - o) / STEP).ceil().max(0.0) as usize;
+                lo..n.min(hi + 1)
+            };
+            for r in span(y, self.origin.1, self.rows) {
+                for c in span(x, self.origin.0, self.cols) {
+                    let (px, py) = self.position(c, r);
+                    let t = ((away - (px - x).hypot(py - y)) / (away - near)).clamp(0.0, 1.0);
+                    let at = &mut apart[r * self.cols + c];
+                    *at = at.max(t * t * (3.0 - 2.0 * t));
+                }
+            }
+        }
+        for ((i, o), apart) in self.values.iter_mut().zip(&outer.values).zip(apart) {
+            *i += (f64::from(*o - *i) * (1.0 - apart)) as f32;
+        }
+    }
+
     fn add(&mut self, other: &[f32]) {
         for (v, o) in self.values.iter_mut().zip(other) {
             *v += o;
@@ -286,8 +382,8 @@ impl Field {
     /// Where a sample is, in paper px.
     pub fn position(&self, col: usize, row: usize) -> (f64, f64) {
         (
-            self.origin.0 + col as f64 * STEP,
-            self.origin.1 + row as f64 * STEP,
+            self.origin.0 + col as f64 * self.step,
+            self.origin.1 + row as f64 * self.step,
         )
     }
 
@@ -297,8 +393,8 @@ impl Field {
 
     /// The field at a point of the paper, between samples; clamped to the raster.
     pub fn at(&self, x: f64, y: f64) -> f64 {
-        let fx = ((x - self.origin.0) / STEP).clamp(0.0, (self.cols - 1) as f64);
-        let fy = ((y - self.origin.1) / STEP).clamp(0.0, (self.rows - 1) as f64);
+        let fx = ((x - self.origin.0) / self.step).clamp(0.0, (self.cols - 1) as f64);
+        let fy = ((y - self.origin.1) / self.step).clamp(0.0, (self.rows - 1) as f64);
         let (c, r) = (
             (fx as usize).min(self.cols - 2),
             (fy as usize).min(self.rows - 2),
@@ -325,6 +421,41 @@ impl Field {
         }
     }
 
+    /// Every other sample: a quarter of the work for a line that needs no finer, as the ones
+    /// well off the edge don't.
+    pub fn halved(&self) -> Self {
+        let (cols, rows) = (self.cols.div_ceil(2), self.rows.div_ceil(2));
+        Self {
+            cols,
+            rows,
+            step: self.step * 2.0,
+            values: (0..cols * rows)
+                .map(|i| self.sample(2 * (i % cols), 2 * (i / cols)))
+                .collect(),
+            ..*self
+        }
+    }
+
+    /// The true distance to `line`, negative inside it, on this field's raster. A field's own
+    /// values are bent wherever a hex's centre pushed them, which shows in a line far from the
+    /// edge and not in the edge itself.
+    pub fn from_line(&self, line: &[Path]) -> Self {
+        let mut segments = Vec::new();
+        for path in line {
+            let p: Vec<Point> = path
+                .points
+                .chunks(2)
+                .map(|c| (f64::from(c[0]), f64::from(c[1])))
+                .collect();
+            let sides = if path.closed { p.len() } else { p.len() - 1 };
+            segments.extend((0..sides).map(|i| (p[i], p[(i + 1) % p.len()])));
+        }
+        Self {
+            values: self.distances(&segments),
+            ..*self
+        }
+    }
+
     /// Distance to the nearest of `segments` at every sample, negative where a ray to the left
     /// crosses them an odd number of times.
     fn distances(&self, segments: &[(Point, Point)]) -> Vec<f32> {
@@ -343,7 +474,7 @@ impl Field {
         };
         // exact beside the lines
         for (s, &(a, b)) in segments.iter().enumerate() {
-            let cell = |v: f64, o: f64| (v - o) / STEP;
+            let cell = |v: f64, o: f64| (v - o) / self.step;
             let (x0, x1) = (cell(a.0, self.origin.0), cell(b.0, self.origin.0));
             let (y0, y1) = (cell(a.1, self.origin.1), cell(b.1, self.origin.1));
             let span = |lo: f64, hi: f64, n: usize| {
@@ -363,7 +494,7 @@ impl Field {
             let first = (y0.min(y1).ceil()).max(0.0) as usize;
             let mut r = first;
             while r < rows && (r as f64) < y0.max(y1) {
-                let y = self.origin.1 + r as f64 * STEP;
+                let y = self.origin.1 + r as f64 * self.step;
                 crossings[r].push(a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1));
                 r += 1;
             }
@@ -405,7 +536,7 @@ impl Field {
             row.sort_by(f64::total_cmp);
             let mut passed = 0;
             for c in 0..cols {
-                let x = self.origin.0 + c as f64 * STEP;
+                let x = self.origin.0 + c as f64 * self.step;
                 while passed < row.len() && row[passed] < x {
                     passed += 1;
                 }
@@ -443,7 +574,7 @@ impl Field {
             } else {
                 r += t;
             }
-            (self.origin.0 + c * STEP, self.origin.1 + r * STEP)
+            (self.origin.0 + c * self.step, self.origin.1 + r * self.step)
         };
         // each crossing joins at most two others
         let mut links = vec![[usize::MAX; 2]; 2 * w * h];
@@ -524,13 +655,25 @@ impl Field {
     }
 }
 
+/// What a thread measuring a field made.
+pub(crate) fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    thread
+        .join()
+        .unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
 type Point = (f64, f64);
 
 /// The wobble at every sample of `field`'s raster: seeded noise in paper space, so a line
 /// wanders the same wherever and whenever it is drawn.
 fn wobble(field: &Field, hand: Hand, seed: &str) -> Vec<f32> {
+    noise_of(field, hand.octaves(), seed)
+}
+
+/// Noise at every sample, of octaves as (wavelength, amplitude) in paper px.
+fn noise_of(field: &Field, octaves: &[(f64, f64)], seed: &str) -> Vec<f32> {
     let mut out = vec![0.0; field.values.len()];
-    for (octave, &(wavelength, amplitude)) in hand.octaves().iter().enumerate() {
+    for (octave, &(wavelength, amplitude)) in octaves.iter().enumerate() {
         let noise = Perlin::new(&format!("{seed}:{octave}"));
         for (i, v) in out.iter_mut().enumerate() {
             let (x, y) = field.position(i % field.cols, i / field.cols);
@@ -542,7 +685,7 @@ fn wobble(field: &Field, hand: Hand, seed: &str) -> Vec<f32> {
 }
 
 /// Which hexes count as in the set, over the box of hexes within `reach` of the paper.
-struct Classes {
+pub(crate) struct Classes {
     q0: i64,
     r0: i64,
     nq: usize,
@@ -550,7 +693,18 @@ struct Classes {
 }
 
 impl Classes {
-    fn of(grid: Grid, set: &Hexes, reach: f64) -> Self {
+    /// The class rule. The hex of `set` that puts `h` in the set: `h` itself, or for a hex off
+    /// the paper, its nearest hex on it, so a set painted to the edge runs off the sheet.
+    pub(crate) fn stand_in(grid: Grid, set: &Hexes, h: (i64, i64)) -> Option<(i64, i64)> {
+        if set.contains(&h) {
+            return Some(h);
+        }
+        (!grid.on_paper(h))
+            .then(|| grid.nearest_on_paper(h))
+            .filter(|n| set.contains(n))
+    }
+
+    pub(crate) fn of(grid: Grid, set: &Hexes, reach: f64) -> Self {
         let (w, h) = grid.paper;
         let corners = [
             (-reach, -reach),
@@ -574,9 +728,7 @@ impl Classes {
             let n = out.hex(i);
             let (x, y) = grid.centre(n);
             let near = (-reach..=w + reach).contains(&x) && (-reach..=h + reach).contains(&y);
-            out.inside[i] = near
-                && (set.contains(&n)
-                    || (!grid.on_paper(n) && set.contains(&grid.nearest_on_paper(n))));
+            out.inside[i] = near && Self::stand_in(grid, set, n).is_some();
         }
         out
     }
@@ -596,17 +748,20 @@ impl Classes {
         (q < self.nq && r * self.nq + q < self.inside.len()).then(|| r * self.nq + q)
     }
 
-    fn contains(&self, h: (i64, i64)) -> bool {
+    pub(crate) fn contains(&self, h: (i64, i64)) -> bool {
         self.index(h).is_some_and(|i| self.inside[i])
     }
 
-    fn iter(&self) -> impl Iterator<Item = ((i64, i64), bool)> + '_ {
+    /// Every hex of the box, and whether it is in the set.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = ((i64, i64), bool)> + '_ {
         (0..self.inside.len()).map(|i| (self.hex(i), self.inside[i]))
     }
 
-    /// The boundaries as closed loops through the midpoints of the hex edges. Hexes meet three
-    /// at a corner, so loops never touch.
-    fn loops(&self, grid: Grid) -> Vec<Vec<Point>> {
+    /// The boundaries as closed loops through the midpoints of the hex edges and, between each
+    /// two, the corner they share, `pulled` of the way to the straight line between them: 0 is
+    /// the painted outline, and 1 leaves the corners out. Hexes meet three at a corner, so
+    /// loops never touch.
+    fn loops(&self, grid: Grid, pulled: f64) -> Vec<Vec<Point>> {
         let step = |n: (i64, i64), d: usize| (n.0 + NEIGHBOURS[d].0, n.1 + NEIGHBOURS[d].1);
         let mut done = vec![false; self.inside.len() * 6];
         let mut out = Vec::new();
@@ -617,12 +772,16 @@ impl Classes {
                     continue;
                 }
                 let mut ring = Vec::new();
+                // the corner after each midpoint
+                let mut corners = Vec::new();
                 while let Some(j) = self.index(at).filter(|&j| !done[j * 6 + side]) {
                     done[j * 6 + side] = true;
                     let (a, b) = (grid.centre(at), grid.centre(step(at, side)));
                     ring.push(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
                     // turn about the corner this edge shares with the next
                     let next = step(at, (side + 1) % 6);
+                    let c = grid.centre(next);
+                    corners.push(((a.0 + b.0 + c.0) / 3.0, (a.1 + b.1 + c.1) / 3.0));
                     if self.contains(next) {
                         at = next;
                         side = (side + 5) % 6;
@@ -631,12 +790,30 @@ impl Classes {
                     }
                 }
                 if ring.len() > 2 {
+                    if pulled < 1.0 {
+                        ring = with_corners(&ring, &corners, pulled);
+                    }
                     out.push(ring);
                 }
             }
         }
         out
     }
+}
+
+/// `ring`'s points with `corners[i]` after `ring[i]`, `pulled` of the way to the middle of
+/// `ring[i]` and the next.
+fn with_corners(ring: &[Point], corners: &[Point], pulled: f64) -> Vec<Point> {
+    (0..ring.len())
+        .flat_map(|i| {
+            let (a, b, c) = (ring[i], ring[(i + 1) % ring.len()], corners[i]);
+            let mix = |c: f64, m: f64| c + (m - c) * pulled;
+            [
+                a,
+                (mix(c.0, (a.0 + b.0) / 2.0), mix(c.1, (a.1 + b.1) / 2.0)),
+            ]
+        })
+        .collect()
 }
 
 /// A closed loop's points again, evenly spaced about `spacing` apart.

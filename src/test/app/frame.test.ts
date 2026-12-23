@@ -7,6 +7,7 @@ import {
   type RowSource,
 } from '@/app/scene/frame';
 import { DefaultPalette } from '@/palettes/defaults';
+import { layerKey } from '@/render/keys';
 
 const schema: FrameSchema = {
   types: [
@@ -117,8 +118,10 @@ describe('frame from the mirror', () => {
     const viaCampaign = doc({ campaign: { refs: { palette: { node: 't1' } } } });
     const p = b.build(source(viaCampaign), 'm1', SIZE, 1).palette;
     expect(p?.grid.line).toBe('#ff0000');
-    expect(p?.terrain.forest).toEqual({ fill: '#003300', label: 'Dead Wood' });
-    expect(p?.terrain.water).toEqual(DefaultPalette.terrain.water);
+    expect(p?.terrains).toEqual([
+      { id: '0', baseType: 'forest', fill: '#003300', label: 'Dead Wood' },
+      { id: '1', baseType: 'forest', fill: '#ffffff', label: 'Second' },
+    ]);
 
     const own = doc({
       campaign: { refs: { palette: { node: 'missing' } } },
@@ -156,5 +159,131 @@ describe('active map', () => {
     expect(mapToFollow([under('/maps/map'), under('/maps/map-2')], rows, 'm1')).toBeNull();
     expect(mapToFollow([under('/themes/doom')], rows, 'm1')).toBeNull();
     expect(mapToFollow([], rows, 'm1')).toBeNull();
+  });
+});
+
+describe('the hexes’ names on the grid’s state', () => {
+  const names = (key: string) => ({ key, q: [0], r: [0], name: ['C4'], anchor: 0.62, inset: 0 });
+  const projected = (key: string) => ({
+    papers: { m1: { w: 1200, h: 900 } },
+    coordinates: { m1: names(key) },
+    inks: { m1: '#000000' },
+  });
+  const rows = (coordinates: string) =>
+    doc({
+      g1: { values: { size: 24, color: [0, 0, 0, 1], visible: true, coordinates } },
+      m1: { values: { face: 'serif' } },
+    });
+  const grid = (b: ReturnType<typeof createFrameBuilder>, s: RowSource) =>
+    b.build(s, 'm1', SIZE, 1)!.layers.find((l) => l.type === 'hexgrid')!.state as Record<
+      string,
+      unknown
+    >;
+
+  it('carries the projection’s own names with the map’s face and the grid’s ink', () => {
+    const projection = projected('k1');
+    const state = grid(createFrameBuilder(schema), source(rows('cells'), projection));
+    expect(state.names).toBe(projection.coordinates.m1);
+    expect(state.face).toBe('serif');
+    expect(state.ink).toBe('#000000');
+  });
+
+  it('carries nothing when the map prints none', () => {
+    const state = grid(createFrameBuilder(schema), source(rows('none'), projected('k1')));
+    expect(state).not.toHaveProperty('names');
+    expect(state).not.toHaveProperty('face');
+  });
+
+  it('keeps the state and the names while they hold, across commits and pans', () => {
+    const builder = createFrameBuilder(schema);
+    const r = rows('cells');
+    const first = grid(builder, source(r, projected('k1')));
+    // a later commit mirrors an equal copy of the names
+    expect(grid(builder, source(r, projected('k1')))).toBe(first);
+    // the grid's row edited, the names as they were: a new state holding the same names
+    const edited = { ...r, g1: { ...r.g1!, values: { ...r.g1!.values } } };
+    const second = grid(builder, source(edited, projected('k1')));
+    expect(second).not.toBe(first);
+    expect(second.names).toBe(first.names);
+    expect(grid(builder, source(edited, projected('k2'))).names).not.toBe(first.names);
+  });
+});
+
+describe('the border on the frame', () => {
+  const border = { neat: 24, size: 12, columns: [], rows: [] };
+  const names = { key: 'k', q: [0], r: [0], name: ['C4'], anchor: 0.62, inset: 0, border };
+  const projection = {
+    papers: { m1: { w: 1200, h: 900 } },
+    coordinates: { m1: names },
+    inks: { m1: '#000000' },
+  };
+  const rows = (coordinates: string, visible = true) =>
+    doc({
+      m1: {
+        orders: { layers: ['p1', 'l1', 'g1'], furniture: ['title'] },
+        values: { face: 'serif' },
+      },
+      l1: { id: 'l1', type: 'locations', path: '/maps/map/places', values: {}, orders: {} },
+      g1: {
+        values: { size: 24, color: [0, 0, 0, 1], visible, coordinates, opacity: 0.5 },
+      },
+      title: { id: 'title', type: 'title', path: '/maps/map/title', values: {} },
+    });
+  const build = (coordinates: string, visible = true) =>
+    createFrameBuilder(schema).build(
+      source(rows(coordinates, visible), projection),
+      'm1',
+      SIZE,
+      1,
+    )!;
+  const entries = (coordinates: string) =>
+    build(coordinates).layers.map((l) => `${l.id}${l.pass ? `:${l.pass}` : ''}`);
+  const of = (coordinates: string, id: string, pass?: string) =>
+    build(coordinates).layers.find((l) => l.id === id && l.pass === pass)!.state as Record<
+      string,
+      unknown
+    >;
+
+  it('is a pass over the map, under the places’ marks and the furniture', () => {
+    const plain = ['p1', 'l1', 'g1', 'l1:over-grid', 'title'];
+    expect(entries('none')).toEqual(plain);
+    expect(entries('cells')).toEqual(plain);
+    const bordered = ['p1', 'l1', 'g1', 'g1:over-grid', 'l1:over-grid', 'title'];
+    expect(entries('edges')).toEqual(bordered);
+    expect(entries('both')).toEqual(bordered);
+  });
+
+  it('carries names for the hexes and the border as Coordinates asks', () => {
+    expect(of('edges', 'g1')).not.toHaveProperty('names');
+    expect(of('cells', 'g1')).not.toHaveProperty('border');
+    expect(of('both', 'g1').names).toBe(names);
+    expect(of('edges', 'g1').border).toEqual({
+      ...border,
+      key: 'k',
+      inset: 0,
+      face: 'serif',
+      ink: '#000000',
+      paper: '#ffffff',
+    });
+  });
+
+  it('is paper at full strength, whatever the grid’s opacity', () => {
+    expect(of('edges', 'g1', 'over-grid')).toMatchObject({ opacity: 1, blend: 'normal' });
+    expect(of('edges', 'g1')).toMatchObject({ opacity: 0.5 });
+  });
+
+  it('keeps the furniture and the places’ names inside it, only while it shows', () => {
+    expect(of('edges', 'title')).toMatchObject({ clear: 32 });
+    expect(of('edges', 'l1')).toMatchObject({ trim: 24 });
+    for (const state of [build('cells'), build('edges', false)]) {
+      const get = (id: string) => state.layers.find((l) => l.id === id)!.state;
+      expect(get('title')).not.toHaveProperty('clear');
+      expect(get('l1')).not.toHaveProperty('trim');
+    }
+  });
+
+  it('changes the grid’s key with every choice', () => {
+    const keys = ['none', 'cells', 'edges', 'both'].map((c) => layerKey('hexgrid', of(c, 'g1')));
+    expect(new Set(keys).size).toBe(4);
   });
 });

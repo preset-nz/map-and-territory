@@ -4,7 +4,8 @@
 //!
 //! The style table is keyed by palette node id, then terrain id, because the cascade from a
 //! map to its palette is the webview's (`palette.rs`). Each palette's table also holds the five
-//! base types as keys: a painted cell still carries a base type until epic 26.
+//! base types as keys: with no palette they are the terrains, and `plains` marks a cell the
+//! webview can't resolve to a terrain (`resolveTerrain`).
 
 use std::collections::BTreeMap;
 
@@ -13,11 +14,13 @@ use rhizome_pom::{payload, Commands, Document, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
+use super::coast;
 use super::commands::add_layer;
 use super::freeform::{chunk_name, locate, CHUNKS};
 use super::kinds::{BASE_TYPES, HATCH};
 use super::noise;
-use super::palette::TerrainState;
+use super::palette::{base_type_of, terrains_of};
+use super::views;
 use super::voxels;
 use super::MapAndTerritory;
 
@@ -41,15 +44,27 @@ pub fn check(n: &Node<'_>) -> Result<(), String> {
     if !matches!(source.type_name(), "freeform" | "hex-noise") {
         return Err("a hatch layer hatches a freeform or hex noise layer".into());
     }
-    match (source.parent(), n.parent()) {
-        (Some(a), Some(b)) if a.id() == b.id() => Ok(()),
-        _ => Err("a hatch layer and its source are on the same map".into()),
+    in_reach(n, &source)
+}
+
+fn in_reach(hatch: &Node<'_>, source: &Node<'_>) -> Result<(), String> {
+    match hatch.parent() {
+        Some(map) if views::reads(&map, source) => Ok(()),
+        _ => Err("a hatch layer reads a layer of its own map or of a map it is a view of".into()),
     }
 }
 
 #[derive(Deserialize)]
 struct AtArgs {
     at: String,
+}
+
+/// What an add takes: the source layer, and the view it was chosen in (`views::map_for`).
+#[derive(Deserialize)]
+pub(crate) struct AddArgs {
+    pub(crate) at: String,
+    #[serde(default)]
+    pub(crate) view: Option<String>,
 }
 
 /// Whether a layer is one a hatch layer can be given as a source: a freeform layer, or a Hex
@@ -62,10 +77,6 @@ fn can_source(n: &Node<'_>) -> bool {
 /// nothing a hatch layer's own chunks could hold in its place.
 fn is_shading(n: &Node<'_>) -> bool {
     n.type_name() == "hex-noise" && !noise::is_paint(n)
-}
-
-fn is_source(d: &Doc, at: &str) -> bool {
-    d.tree().at(at).is_some_and(|n| can_source(&n))
 }
 
 #[derive(Deserialize)]
@@ -170,7 +181,12 @@ fn chunks_of(tree: &Tree, source: &Node<'_>) -> Vec<(String, Value)> {
         return Vec::new();
     };
     let cells = noise::derive(noise::inputs_of(source, &map));
-    let voxel = serde_json::json!({ "terrainId": noise::terrain_of(tree, source, &map) });
+    let id = noise::terrain_of(tree, source, &map);
+    // the voxel `freeform.paint` would store; no base type only when the palette has no terrain
+    let voxel = match base_type_of(tree, &map, &id) {
+        Some(base) => serde_json::json!({ "terrainId": id, "baseType": base }),
+        None => serde_json::json!({ "terrainId": id }),
+    };
     let mut grids: BTreeMap<(i64, i64), voxels::Grid> = BTreeMap::new();
     for (&q, &r) in cells.q.iter().zip(&cells.r) {
         let (chunk, slot) = locate(i64::from(q), i64::from(r));
@@ -251,10 +267,7 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
             .ok_or_else(|| {
                 "a hatch layer hatches a freeform layer or a hex noise layer".to_string()
             })?;
-        match (source.parent(), layer.parent()) {
-            (Some(x), Some(y)) if x.id() == y.id() => Ok(()),
-            _ => Err("a hatch layer and its source are on the same map".into()),
-        }
+        in_reach(&layer, &source)
     }
     c.add(
         "hatch.link",
@@ -284,8 +297,8 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
     );
 }
 
-/// `hatch.add { at }`: a hatch layer straight above the freeform (or Hex Noise) layer
-/// at `at`, with it as the source, in one edit.
+/// `hatch.add { at, view? }`: a hatch layer straight above the freeform (or Hex Noise) layer
+/// at `at`, with it as the source, in one edit. With `view`, it goes in that view.
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
     declare_brush(c, "hatch.exclude", "Erase Hatch", true);
     declare_brush(c, "hatch.include", "Paint Hatch", false);
@@ -294,22 +307,30 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
     c.add(
         "hatch.add",
         |_| "Add Hatch Layer".into(),
-        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| is_source(d, &a.at)),
+        |d: &Doc, p: &Json| {
+            payload::<AddArgs>(p).is_ok_and(|a| {
+                d.tree().at(a.at.as_str()).is_some_and(|n| {
+                    can_source(&n) && views::map_for(d.tree(), &n, a.view.as_deref()).is_some()
+                })
+            })
+        },
         |d: &mut Doc, p: &Json| {
-            let a: AtArgs = payload(p)?;
+            let a: AddArgs = payload(p)?;
             let source = d
                 .tree()
                 .at(a.at.as_str())
                 .filter(can_source)
                 .ok_or_else(|| rhizome_pom::Error::Payload(format!("{} can't be hatched", a.at)))?;
-            let map = source
-                .parent()
-                .map(|m| m.path().to_string())
-                .ok_or_else(|| rhizome_pom::Error::Payload("a layer has a map".into()))?;
+            let map = views::map_for(d.tree(), &source, a.view.as_deref())
+                .ok_or_else(|| rhizome_pom::Error::Payload("that map can't read it".into()))?;
             let source_id = source.id();
+            // a coast over the source fills it, so the marks go on top of the coast
+            let above =
+                coast::over(&map, source_id).map_or_else(|| a.at.clone(), |l| l.path().to_string());
+            let map = map.path().to_string();
             Ok(Outcome::from(
                 d.edit("Add Hatch Layer", |tx| {
-                    let layer = add_layer(tx, &map, &HATCH, None, Some(a.at.clone()))?;
+                    let layer = add_layer(tx, &map, &HATCH, None, Some(above))?;
                     tx.set_ref(layer, SOURCE, Ref::here(source_id))
                 })?
                 .1,
@@ -419,7 +440,7 @@ pub fn shading_style() -> HatchStyle {
 }
 
 /// Every palette's styles: palette node id, then terrain id. The five base types and `SHADING` are keys too,
-/// with no offset, for cells that carry a base type. The key `""` holds the base types alone,
+/// the base types with no offset. The key `""` holds the base types alone,
 /// for a map that follows no palette node (the code fallback).
 pub fn styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>> {
     let mut all = palette_styles(tree);
@@ -440,14 +461,8 @@ fn palette_styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>>
         .into_iter()
         .filter(|n| n.type_name() == "palette")
         .map(|p| {
-            let terrains: Vec<TerrainState> = match p.value("terrains") {
-                Some(rhizome_core::Value::Shaped(j)) => {
-                    serde_json::from_value(j).unwrap_or_default()
-                }
-                _ => Vec::new(),
-            };
             let mut table = base_styles();
-            for t in terrains {
+            for t in terrains_of(&p) {
                 let style = style_for(&t.id, &t.base_type);
                 table.insert(t.id, style);
             }
