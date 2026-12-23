@@ -83,7 +83,7 @@ struct Floor {
 const KEYED: [Floor; 4] = [
     Floor {
         name: "The lamp",
-        at: (87.0, 87.0),
+        at: (87.0, 52.0),
         description: "It shines back along the beach, not out to sea. From up here you can see the group’s own tracks, and a second set beside them.",
     },
     Floor {
@@ -93,12 +93,12 @@ const KEYED: [Floor; 4] = [
     },
     Floor {
         name: "The door",
-        at: (87.0, 635.0),
+        at: (87.0, 618.0),
         description: "Barricaded from the inside, with furniture that is too big for the stairs.",
     },
     Floor {
         name: "Below the door",
-        at: (87.0, 947.0),
+        at: (87.0, 912.0),
         description: "The stairs go on down. The sea fills this floor, and it drains only on a long ebb.",
     },
 ];

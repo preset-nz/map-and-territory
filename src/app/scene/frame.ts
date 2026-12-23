@@ -10,8 +10,13 @@ import {
 } from '@/layers/adapters/coast';
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
-import type { HexFloor, HexNames } from '@/layers/adapters/hexgrid';
-import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
+import type { HexFloor, HexIcons, HexNames } from '@/layers/adapters/hexgrid';
+import {
+  type LocationMarker,
+  type LocationsState,
+  markerUnit,
+  type PlacedLocation,
+} from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
 import type { HatchCoast, RasterCell } from '@/layers/hatch-raster';
@@ -527,18 +532,41 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return floor;
   };
 
+  // by map: the icons on it, the same object while none of them moves
+  const hexIcons = new Map<string, HexIcons>();
+  const iconsOver = (
+    mapId: string,
+    hexSize: number,
+    layers: readonly LocationsState[],
+  ): HexIcons | undefined => {
+    const placed = layers.flatMap((l) =>
+      l.locations.flatMap(({ icon, hexes, size }) =>
+        icon && hexes.length > 0 ? [{ icon, hexes, unit: markerUnit(hexSize, l.size, size) }] : [],
+      ),
+    );
+    if (placed.length === 0) return undefined;
+    const key = JSON.stringify(placed);
+    const held = hexIcons.get(mapId);
+    if (held?.key === key) return held;
+    const icons = { key, placed };
+    hexIcons.set(mapId, icons);
+    return icons;
+  };
+
   const hexgridState = (
     row: FrameRow,
     map: FrameRow,
     ink: string,
     carried: HexNames | undefined,
     floor: HexFloor | undefined,
+    over: () => HexIcons | undefined,
   ): Record<string, unknown> => {
     const named = namedState(row, map, ink, carried);
-    if (!floor) return named;
+    const icons = named.names ? over() : undefined;
+    if (!floor && !icons) return named;
     const known = flooredStates.get(named);
-    if (known?.floor === floor) return known;
-    const state = { ...named, floor };
+    if (known && known.floor === floor && known.icons === icons) return known;
+    const state = { ...named, ...(floor ? { floor } : {}), ...(icons ? { icons } : {}) };
     flooredStates.set(named, state);
     return state;
   };
@@ -784,21 +812,27 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       // which edge draws a source, and in what shape, is this map's own answer
       const shapes = derived.viewCoast?.[map.id] ?? derived.coast;
       const read = new Set(Object.values(shapes ?? {}).map((c) => c.source));
+      const placesOn = (row: FrameRow) => {
+        const { numbers } = derived;
+        const whole = locationsState(rows, row, map, numbers, ink, paperColour, paperSize.trim);
+        return print ? withoutHiddenPlaces(whole) : whole;
+      };
+      const icons = () =>
+        iconsOver(
+          map.id,
+          stateOf(gridRow).size as number,
+          order.flatMap((id) => {
+            const row = rows.node(id);
+            if (row?.type !== 'locations' || row.values?.visible === false) return [];
+            return [placesOn(row) as unknown as LocationsState];
+          }),
+        );
       for (const id of order) {
         const row = rows.node(id);
         if (!row) continue;
         if (row.type === 'locations') {
-          const whole = locationsState(
-            rows,
-            row,
-            map,
-            derived.numbers,
-            ink,
-            paperColour,
-            paperSize.trim,
-          );
           // built once: both entries (the areas and the over-grid marks) share this object
-          const state = print ? withoutHiddenPlaces(whole) : whole;
+          const state = placesOn(row);
           const visible = state.visible !== false;
           const entry: SceneLayer = { id, type: row.type, visible, state };
           layers.push(entry);
@@ -819,6 +853,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                     ink,
                     derived.coordinates?.[map.id],
                     hexFloor(rows, map.id, order, shapes),
+                    icons,
                   )
                 : row.type === 'hex-noise'
                   ? noiseState(row, derived.noise?.[row.id])

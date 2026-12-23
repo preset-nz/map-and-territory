@@ -1,4 +1,6 @@
 import { type CoastFloor, trace } from '@/layers/adapters/coast';
+import { iconSize } from '@/layers/adapters/location-icon';
+import { anchorOf, ICON_SIDE } from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import {
   type Edge,
@@ -22,6 +24,7 @@ import { hexTiles } from '@/layers/hex-utils';
 import { applyInkMask, getInkMask, type InkParams, makeSurface } from '@/layers/ink-noise';
 import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { toPoint } from '@/lib/hex/layout';
+import type { Axial } from '@/lib/hex/types';
 import { faceFont } from '@/render/faces';
 
 export type { HexOrientation };
@@ -53,6 +56,16 @@ export interface HexgridState {
   ink?: string;
   /** While the map has a terrain edge: where the lines and the names are kept to. */
   floor?: HexFloor;
+  /** The icons standing on the map: a name one of them touches is left out. */
+  icons?: HexIcons;
+}
+
+/** The place icons over a map's grid, as the frame gathers them; with `names` only. */
+export interface HexIcons {
+  /** Changes whenever an icon's file, hexes or size does. */
+  key: string;
+  /** `unit` is the place's `markerUnit`, in paper px. */
+  placed: { icon: string; hexes: Axial[]; unit: number }[];
 }
 
 /** The union of the floors of a map's terrain edges, as the frame gathers it (epic 41). */
@@ -153,6 +166,15 @@ function drawNames(
   // each floor hex, and how far its name moves to clear the wall
   const floored =
     floor && new Map(floor.q.map((q, i) => [`${q},${floor.r[i]}`, [floor.dx[i]!, floor.dy[i]!]]));
+  // the icons don't shift with a misregistered grid
+  const still = { ...layout, origin: { x: env.size.w / 2, y: env.size.h / 2 } };
+  const boxes = (state.icons?.placed ?? []).flatMap(({ icon, hexes, unit }) => {
+    const mask = env.icons?.get(icon);
+    if (!mask) return [];
+    const c = anchorOf(hexes, still);
+    const { w, h } = iconSize(mask, unit * ICON_SIDE);
+    return [{ x: c.x - w / 2, y: c.y - h / 2, w, h }];
+  });
   const widths = new Map<string, number>();
   const widthOf = (piece: string) => {
     let width = widths.get(piece);
@@ -191,6 +213,15 @@ function drawNames(
       left + half * 2 > env.size.w - inset ||
       y < inset + px / 2 ||
       y > env.size.h - inset - px / 2
+    ) {
+      continue;
+    }
+    // half a name beside a bed, or one between two stairs, reads as neither
+    if (
+      boxes.some(
+        (b) =>
+          left < b.x + b.w && left + half * 2 > b.x && y - px / 2 < b.y + b.h && y + px / 2 > b.y,
+      )
     ) {
       continue;
     }
@@ -405,7 +436,8 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
     const colorKey = s.usePaletteColor ? 'palette' : s.color;
     const names = s.names ? `:${s.names.key}:${s.face}:${s.ink}` : '';
     const floor = s.floor ? `:floor:${s.floor.key}` : '';
-    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}${names}${floor}`;
+    const icons = s.icons ? `:icons:${s.icons.key}` : '';
+    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}${names}${floor}${icons}`;
   },
 };
 

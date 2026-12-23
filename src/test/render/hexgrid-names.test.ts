@@ -196,6 +196,19 @@ describe('the names in the hexes', () => {
     expect(key(named({ floor: { ...floor, key: 'floor-2' } }))).not.toBe(key(named({ floor })));
   });
 
+  it('leaves out a name an icon stands on, once the icon is there', () => {
+    // a tall icon in hex (0, 0), as the stairs are: 24 px high, 12 wide
+    const icons = { key: 'i', placed: [{ icon: 'stairs.svg', hexes: [{ q: 0, r: 0 }], unit: 20 }] };
+    const mask = { width: 256, height: 512 } as ImageBitmap;
+    const e = env({ icons: new Map([['stairs.svg', mask]]) });
+    const s = named({ names: { ...names, anchor: 0.3 }, icons });
+    expect(draw(s, e).texts.map((t) => t.text)).toEqual(['D4', 'B5']);
+    expect(draw(s).texts).toHaveLength(3);
+    const key = (g: HexgridState) => HexgridAdapter.getInvalidationKey(g);
+    expect(key(s)).not.toBe(key({ ...s, icons: undefined }));
+    expect(key(s)).not.toBe(key({ ...s, icons: { ...icons, key: 'j' } }));
+  });
+
   it('keys on the names, the face and the ink', () => {
     const key = (s: HexgridState) => HexgridAdapter.getInvalidationKey(s);
     const base = key(named());

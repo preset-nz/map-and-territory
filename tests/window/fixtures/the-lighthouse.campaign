@@ -724,7 +724,7 @@
         "hexes": [
           {
             "q": -3,
-            "r": -13
+            "r": -14
           }
         ],
         "name": "The lamp"
@@ -753,7 +753,7 @@
         "description": "Barricaded from the inside, with furniture that is too big for the stairs.",
         "hexes": [
           {
-            "q": -2,
+            "q": -3,
             "r": 2
           }
         ],
@@ -768,8 +768,8 @@
         "description": "The stairs go on down. The sea fills this floor, and it drains only on a long ebb.",
         "hexes": [
           {
-            "q": -3,
-            "r": 12
+            "q": -2,
+            "r": 10
           }
         ],
         "name": "Below the door"
