@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**", "**/*.json", "*.ts", "!src/index.css", "!src/components/ui", "!assets"]
+    "includes": [
+      "src/**",
+      "**/*.json",
+      "*.ts",
+      "!src/index.css",
+      "!src/components/ui",
+      "!src/test/schema.json",
+      "!assets"
+    ]
   },
   "formatter": {
     "enabled": true,

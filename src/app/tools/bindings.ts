@@ -5,6 +5,7 @@ import { type Binding, useTextFocus } from '@preset.nz/app-kit/core';
 import { Icons } from '@preset.nz/ux-kit';
 import { createElement, useMemo } from 'react';
 import { useRun } from '../document';
+import { ADD_LAYERS, HATCH_ADD, HATCH_DISCONNECT } from '../kinds';
 import { MAPS_PATH } from '../scene/frame';
 import { LOCATION_TOOLS, TOOL_COMMANDS, type ToolId, tools } from './tools';
 
@@ -46,15 +47,11 @@ export function useToolBindings(): Record<string, Binding> {
 }
 
 /** Icons for the Layer menu's adds, merged over their scene bindings. */
-export const LAYER_ICONS: Record<string, React.ReactNode> = {
-  'layer.add-hex-noise': icon('Waveform'),
-  'layer.add-freeform': icon('PaintBrushBroad'),
-  'layer.add-outline': icon('Polygon'),
-  'layer.add-image': icon('Image'),
-  'layer.add-locations': icon('MapPinArea'),
-  'layer.add-hatch': icon('Hash'),
-  'layer.disconnect-hatch': icon('LinkBreak'),
-};
+export const LAYER_ICONS: Record<string, React.ReactNode> = Object.fromEntries(
+  [...ADD_LAYERS, HATCH_ADD, HATCH_DISCONNECT].flatMap((a) =>
+    a.icon ? [[a.command, icon(a.icon)]] : [],
+  ),
+);
 
 /** The panel toggles at the toolbar's ends (ux-patterns, Side panels); the right one is mirrored. */
 export const PANEL_ICONS = {
@@ -72,13 +69,7 @@ export const TOOLBAR = {
   leading: ['view.toggle-left-panel'],
   groups: [
     ['map-new'],
-    [
-      'layer.add-hex-noise',
-      'layer.add-freeform',
-      'layer.add-outline',
-      'layer.add-image',
-      'layer.add-locations',
-    ],
+    ADD_LAYERS.filter((a) => a.toolbar).map((a) => a.command),
     [
       ...Object.keys(TOOL_COMMANDS).filter((id) => !LOCATION_TOOLS.includes(id)),
       { id: 'tool.locations', label: 'Location Tools', items: LOCATION_TOOLS },

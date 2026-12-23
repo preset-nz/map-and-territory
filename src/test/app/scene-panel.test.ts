@@ -23,6 +23,7 @@ import {
   type TreeRow,
 } from '@/app/scene/tree';
 import { activeMapId, selection } from '@/app/selection';
+import schema from '../schema.json';
 
 const row = (id: string, path: string, type: string, extra: Partial<Row> = {}): Row => ({
   id,
@@ -104,6 +105,7 @@ const withTitles = (): Row[] =>
 
 function source(rows: Row[]) {
   return {
+    schema,
     node: (id: string) => rows.find((r) => r.id === id),
     nodeAt: (p: string) => rows.find((r) => r.path === p),
   };
@@ -112,8 +114,8 @@ function source(rows: Row[]) {
 describe('scene tree logic', () => {
   it('names rows by their name value, or their kind', () => {
     const rows = doc();
-    expect(displayName(rows[0])).toBe('Westmarch');
-    expect(displayName(rows[3])).toBe('Paper');
+    expect(displayName(rows[0], schema)).toBe('Westmarch');
+    expect(displayName(rows[3], schema)).toBe('Paper');
   });
 
   it('lists layers top first', () => {
@@ -127,8 +129,8 @@ describe('scene tree logic', () => {
 
   it('names a title by its name and offers it what a layer has', () => {
     const t = withTitles().find((r) => r.id === 't1') as Row;
-    expect(displayName(t)).toBe('Title 01');
-    expect(displayName({ ...t, values: {} })).toBe('Title');
+    expect(displayName(t, schema)).toBe('Title 01');
+    expect(displayName({ ...t, values: {} }, schema)).toBe('Title');
     expect(actionsFor(t)).toEqual({ rename: true, visible: true, duplicate: true, delete: true });
   });
 
@@ -290,7 +292,7 @@ describe('the scene panel', () => {
       view: async (): Promise<View> => ({
         seq: 0,
         generation: 0,
-        schema: { categories: [], types: [] },
+        schema: schema as View['schema'],
         rows,
       }),
       status: async () => ({
@@ -413,6 +415,17 @@ describe('the scene panel', () => {
   it('has no Hatching section without a hatch layer', async () => {
     const { view } = await start(doc());
     expect(view.queryByRole('group', { name: 'Hatching' })).toBeNull();
+  });
+
+  it('clears the selection when the context menu deletes, as the menu’s Delete does', async () => {
+    const { view, ran } = await start(doc());
+    fireEvent.contextMenu(view.getByText('Freeform 01'));
+    expect(selection.get()).toEqual({ kind: 'layer', id: 'f' });
+    await act(async () => {
+      fireEvent.click(await view.findByRole('menuitem', { name: 'Delete' }));
+    });
+    expect(ran).toEqual([{ id: 'edit.delete', payload: { at: '/maps/map/freeform' } }]);
+    expect(selection.get()).toEqual({ kind: 'none' });
   });
 
   it('lists the campaign, its map and the layers top first, and selects on click', async () => {

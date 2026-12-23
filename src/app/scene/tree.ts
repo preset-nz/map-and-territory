@@ -1,4 +1,5 @@
 // What the scene panel shows and offers for each node: pure, so it is tested without React.
+import { ANCHORS, type KindSchema, kindTitle, NOT_DUPLICABLE, UNTITLED_ROWS } from '../kinds';
 
 /** The part of a mirror row the panel reads. */
 export interface TreeRow {
@@ -30,29 +31,11 @@ export function mapsOffPages(
   return maps.filter((m) => !on.has(m));
 }
 
-const TITLES: Record<string, string> = {
-  campaign: 'Campaign',
-  map: 'Map',
-  paper: 'Paper',
-  hexgrid: 'Hex Grid',
-  'hex-noise': 'Hex Noise',
-  freeform: 'Freeform',
-  outline: 'Outline',
-  hatch: 'Hatch',
-  page: 'Page',
-  title: 'Title',
-  compass: 'Compass',
-};
-
-/** Furniture kinds: in the map's `furniture`, drawn after `layers` (map furniture §1). */
-export const FURNITURE_KINDS = new Set(['title', 'compass']);
-
-const ANCHORS = new Set(['paper', 'hexgrid']);
-
 /** The row's `name`, or its kind's title when it has none (paper has none). */
-export function displayName(row: TreeRow): string {
+export function displayName(row: TreeRow, schema: KindSchema): string {
   const name = row.values?.name;
-  return typeof name === 'string' && name.trim() !== '' ? name : (TITLES[row.type] ?? row.type);
+  if (typeof name === 'string' && name.trim() !== '') return name;
+  return UNTITLED_ROWS.has(row.type) ? row.type : kindTitle(schema, row.type);
 }
 
 /**
@@ -60,9 +43,13 @@ export function displayName(row: TreeRow): string {
  * tooltip, `null` when the layer is not hatching an existing node (a disconnected layer, or one
  * whose source was deleted). The layer list keeps it flat; the Hatching section shows the link.
  */
-export function hatchLink(row: TreeRow, source: TreeRow | undefined): { title: string } | null {
+export function hatchLink(
+  row: TreeRow,
+  source: TreeRow | undefined,
+  schema: KindSchema,
+): { title: string } | null {
   if (row.type !== 'hatch' || !row.refs?.source?.node || !source) return null;
-  return { title: `Hatches ${displayName(source)}` };
+  return { title: `Hatches ${displayName(source, schema)}` };
 }
 
 /** How the Hatching section nests: each hatch with its source, or each source with its hatches. */
@@ -161,8 +148,7 @@ export function actionsFor(row: TreeRow): RowActions {
   if (row.type === 'campaign') return { rename: true, duplicate: false, delete: false };
   // a location is listed in its layer's order, which a duplicate wouldn't join (epic 28); a
   // page's copy wouldn't join `pages` either, and its map is on one page only (epic 32)
-  if (row.type === 'location' || row.type === 'page')
-    return { rename: true, duplicate: false, delete: true };
+  if (NOT_DUPLICABLE.has(row.type)) return { rename: true, duplicate: false, delete: true };
   const anchor = ANCHORS.has(row.type);
   return {
     rename: 'name' in (row.values ?? {}),

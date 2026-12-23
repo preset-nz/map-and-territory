@@ -2,14 +2,27 @@
 // and forwards them here because only the webview knows what is selected.
 import type { Binding } from '@preset.nz/app-kit/core';
 import { useMirror } from '@preset.nz/pom';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useChannel, useRun } from '../document';
+import {
+  ADD_LAYERS,
+  ANCHORS,
+  HATCH_ADD,
+  HATCH_DISCONNECT,
+  isFurniture,
+  type KindSchema,
+  kindTitle,
+  NAMED_IN_MENU,
+} from '../kinds';
 import { activeMapId, type Selected, selection } from '../selection';
 import { CAMPAIGN_PATH, type RowSource } from './frame';
 import { dropOrderChordRepeats } from './key-repeat';
-import { FURNITURE_KINDS, isBooklet, type TreeRow } from './tree';
+import { isBooklet, type TreeRow } from './tree';
 
-type Rows = { node(id: string): (TreeRow & { parent?: string | null }) | undefined } & RowSource;
+type Rows = {
+  node(id: string): (TreeRow & { parent?: string | null }) | undefined;
+  readonly schema: KindSchema;
+} & RowSource;
 
 export interface SceneCommandState {
   /** The selected node's path and title, when something deletable or duplicable is selected. */
@@ -24,15 +37,6 @@ export interface SceneCommandState {
   layerPath: string | null;
   canMove: { forward: boolean; backward: boolean };
 }
-
-const ANCHORS = new Set(['paper', 'hexgrid']);
-const KIND_TITLE: Record<string, string> = {
-  map: 'Map',
-  page: 'Page',
-  campaign: 'Campaign',
-  title: 'Title',
-  compass: 'Compass',
-};
 
 /** What the selection allows, read from the document rows. Pure, for tests. */
 export function sceneCommandState(selected: Selected, rows: Rows): SceneCommandState {
@@ -55,11 +59,12 @@ export function sceneCommandState(selected: Selected, rows: Rows): SceneCommandS
     forward = i >= 1 && i < layers.length - 2;
     backward = i > 1;
   }
+  const title = row && NAMED_IN_MENU.has(row.type) ? kindTitle(rows.schema, row.type) : 'Layer';
   return {
-    target: row ? { path: row.path, title: KIND_TITLE[row.type] ?? 'Layer', anchor } : null,
+    target: row ? { path: row.path, title, anchor } : null,
     mapPath: map?.path ?? null,
     layerPath:
-      isLayer && row.type !== 'hexgrid' && !FURNITURE_KINDS.has(row.type) ? row.path : null,
+      isLayer && row.type !== 'hexgrid' && !isFurniture(rows.schema, row.type) ? row.path : null,
     canMove: { forward, backward },
   };
 }
@@ -100,10 +105,26 @@ export function useCommandEnabled(id: string, payload: unknown | null): boolean 
   return enabled;
 }
 
+/**
+ * Delete, for the menu's Edit ▸ Delete and the scene panel's context menu: the selection goes
+ * with the node.
+ */
+export function useDelete(): (at: string) => void {
+  const run = useRun();
+  return useCallback(
+    (at: string) => {
+      run('edit.delete', { at });
+      selection.clear();
+    },
+    [run],
+  );
+}
+
 /** The bindings for Edit's Duplicate and Delete, the Layer menu and the moves. */
 export function useSceneBindings(): Record<string, Binding> {
   const mirror = useMirror();
   const run = useRun();
+  const remove = useDelete();
   useEffect(() => dropOrderChordRepeats(), []);
   const subscribe = (f: () => void) => {
     const a = mirror.subscribe(f);
@@ -120,10 +141,10 @@ export function useSceneBindings(): Record<string, Binding> {
     void version;
     return sceneCommandState(selected, mirror as unknown as Rows).layerPath;
   }, [selected, version, mirror]);
-  const hatchEnabled = useCommandEnabled('hatch.add', layerPath ? { at: layerPath } : null);
+  const hatchEnabled = useCommandEnabled(HATCH_ADD.runs, layerPath ? { at: layerPath } : null);
   // enabled by Rust: the selected layer is a hatch layer whose source resolves
   const disconnectEnabled = useCommandEnabled(
-    'hatch.disconnect',
+    HATCH_DISCONNECT.runs,
     layerPath ? { at: layerPath } : null,
   );
   return useMemo(() => {
@@ -131,8 +152,11 @@ export function useSceneBindings(): Record<string, Binding> {
     const s = sceneCommandState(selected, mirror as unknown as Rows);
     const at = s.target?.path;
     const editable = s.target !== null && !s.target.anchor;
+    // furniture always lands on top of the map's `furniture`, whatever is selected
     const add = (type: string) => () => {
-      if (s.mapPath) run('node.add', { parent: s.mapPath, type, above: s.layerPath ?? undefined });
+      if (!s.mapPath) return;
+      const above = isFurniture(mirror.schema, type) ? undefined : (s.layerPath ?? undefined);
+      run('node.add', { parent: s.mapPath, type, ...(above ? { above } : {}) });
     };
     const move = (id: string, can: boolean): Binding => ({
       enabled: can,
@@ -147,43 +171,28 @@ export function useSceneBindings(): Record<string, Binding> {
       'edit.delete': {
         label: editable ? `Delete ${s.target?.title}` : 'Delete',
         enabled: editable,
-        run: () => {
-          if (!at) return;
-          run('edit.delete', { at });
-          selection.clear();
-        },
+        run: () => at && remove(at),
       },
       'pages.add': {
         enabled: isBooklet(mirror.nodeAt(CAMPAIGN_PATH) as TreeRow | undefined),
         run: () => run('pages.add', {}),
       },
-      'layer.add-hex-noise': { enabled: s.mapPath !== null, run: add('hex-noise') },
-      'layer.add-freeform': { enabled: s.mapPath !== null, run: add('freeform') },
-      'layer.add-outline': { enabled: s.mapPath !== null, run: add('outline') },
-      'layer.add-image': { enabled: s.mapPath !== null, run: add('image') },
-      'layer.add-locations': { enabled: s.mapPath !== null, run: add('locations') },
+      ...Object.fromEntries(
+        ADD_LAYERS.map((a) => [a.command, { enabled: s.mapPath !== null, run: add(a.kind) }]),
+      ),
       // enabled by Rust (`hatch.add`'s enabled closure): a freeform layer is selected
-      'layer.add-hatch': {
+      [HATCH_ADD.command]: {
         enabled: hatchEnabled,
-        run: () => s.layerPath && run('hatch.add', { at: s.layerPath }),
+        run: () => s.layerPath && run(HATCH_ADD.runs, { at: s.layerPath }),
       },
-      'layer.disconnect-hatch': {
+      [HATCH_DISCONNECT.command]: {
         enabled: disconnectEnabled,
-        run: () => s.layerPath && run('hatch.disconnect', { at: s.layerPath }),
-      },
-      // furniture always lands on top of the map's `furniture`, whatever is selected
-      'layer.add-title': {
-        enabled: s.mapPath !== null,
-        run: () => s.mapPath && run('node.add', { parent: s.mapPath, type: 'title' }),
-      },
-      'layer.add-compass': {
-        enabled: s.mapPath !== null,
-        run: () => s.mapPath && run('node.add', { parent: s.mapPath, type: 'compass' }),
+        run: () => s.layerPath && run(HATCH_DISCONNECT.runs, { at: s.layerPath }),
       },
       'edit.move-earlier': move('edit.move-earlier', s.canMove.forward),
       'edit.move-later': move('edit.move-later', s.canMove.backward),
       'edit.move-to-front': move('edit.move-to-front', s.canMove.forward),
       'edit.move-to-back': move('edit.move-to-back', s.canMove.backward),
     };
-  }, [selected, version, mirror, run, hatchEnabled, disconnectEnabled]);
+  }, [selected, version, mirror, run, remove, hatchEnabled, disconnectEnabled]);
 }
