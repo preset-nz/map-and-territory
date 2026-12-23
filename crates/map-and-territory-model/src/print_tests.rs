@@ -20,6 +20,7 @@ fn page(size: PageSize, landscape: bool, margin_mm: f64) -> PageSpec {
         size,
         landscape,
         margin_mm,
+        bleed: false,
     }
 }
 
@@ -512,7 +513,7 @@ fn set(d: &mut Doc, at: &str, key: &str, value: serde_json::Value) {
 #[test]
 fn a_fresh_document_lays_out_a_16_10_map_at_the_top_of_an_a5_page() {
     let d = doc();
-    let s = sheet(&d, MAP).unwrap();
+    let s = sheet(&d, MAP, 1).unwrap();
     near(s.page.0, mm_to_pt(148.0));
     let [x, y, w, h] = map_mm(&s);
     near(x, 10.0);
@@ -520,8 +521,8 @@ fn a_fresh_document_lays_out_a_16_10_map_at_the_top_of_an_a5_page() {
     near(w, 128.0);
     near(h, 80.0);
     assert!(s.key.is_empty());
-    assert!(sheet(&d, "/maps/nope").is_none());
-    assert!(sheet(&d, CAMPAIGN).is_none(), "not a map");
+    assert!(sheet(&d, "/maps/nope", 1).is_none());
+    assert!(sheet(&d, CAMPAIGN, 1).is_none(), "not a map");
 }
 
 #[test]
@@ -535,7 +536,7 @@ fn the_page_the_paper_and_the_layout_come_from_the_document() {
     set(&mut d, MAP, "layout", json!("map-bottom"));
     let spec = PageSpec::read(&d);
     assert_eq!(spec, page(PageSize::A4, true, 2.0));
-    let s = sheet(&d, MAP).unwrap();
+    let s = sheet(&d, MAP, 1).unwrap();
     // a square on landscape A4 with a 2 mm margin fills the height, so the layout's place makes no difference
     let [x, y, w, h] = map_mm(&s);
     near(w, 206.0);
@@ -549,14 +550,14 @@ fn a_portrait_paper_turns_the_aspect_over() {
     let mut d = doc();
     let paper = format!("{MAP}/paper");
     set(&mut d, &paper, "orientation", json!("portrait"));
-    let s = sheet(&d, MAP).unwrap();
+    let s = sheet(&d, MAP, 1).unwrap();
     // 10:16 on A5 inside 10 mm margins (128 x 190): height-limited, 118.75 wide
     let [_, _, w, h] = map_mm(&s);
     near(w / h, 0.625);
     near(h, 190.0);
     for aspect in ASPECTS {
         set(&mut d, &paper, "aspect", json!(aspect));
-        assert!(sheet(&d, MAP).is_some());
+        assert!(sheet(&d, MAP, 1).is_some());
     }
 }
 
@@ -575,7 +576,7 @@ fn the_maps_key_is_laid_out_without_its_hidden_places() {
     }
     let chapel = d.tree().at(&layer).unwrap().order("locations")[1].path();
     set(&mut d, &chapel.to_string(), "hidden", json!(true));
-    let s = sheet(&d, MAP).unwrap();
+    let s = sheet(&d, MAP, 1).unwrap();
     let texts: Vec<String> = s
         .key
         .iter()
@@ -612,10 +613,10 @@ fn a_places_icon_reaches_the_sheet_by_the_path_as_written() {
     let key = super::locations::key(&d, MAP).unwrap();
     assert_eq!(key.entries[0].icon.as_deref(), Some(file.as_str()));
     // without its mask the number prints; with it, the icon
-    let plain = sheet(&d, MAP).unwrap();
+    let plain = sheet(&d, MAP, 1).unwrap();
     assert!(plain.icons.is_empty() && plain.key[0].icons.is_empty());
     let icons = Icons::from([(file, mask_of(256, 512))]);
-    let s = sheet_with(&d, MAP, &icons).unwrap();
+    let s = sheet_with(&d, MAP, &icons, 1).unwrap();
     assert_eq!(s.key[0].icons.len(), 1);
     assert!(!s.key[0].runs.iter().any(|r| r.text == "1"));
     assert_eq!(s.map, plain.map);
@@ -727,7 +728,7 @@ fn a_new_shape_on_a_very_long_side_lays_out_on_the_page() {
         set(&mut d, &paper, "orientation", json!(orientation));
         for layout in MAP_LAYOUTS {
             set(&mut d, MAP, "layout", json!(layout));
-            let s = sheet(&d, MAP).unwrap();
+            let s = sheet(&d, MAP, 1).unwrap();
             let [x, y, w, h] = map_mm(&s);
             near(w / h, ratio);
             if s.bled {
@@ -935,6 +936,66 @@ fn the_key_stands_14_pt_from_the_map_and_never_on_it() {
     assert_eq!(columns_of(&s.key[1]), 2);
 }
 
+/// A PDF's even pages are left ones: outer is their left, and the key takes the other side.
+#[test]
+fn outer_and_inner_change_sides_with_the_page() {
+    let mut d = doc();
+    let paper = format!("{MAP}/paper");
+    set(&mut d, &paper, "aspect", json!("18:5"));
+    set(&mut d, &paper, "orientation", json!("portrait"));
+    d.run("node.add", &json!({ "parent": MAP, "type": "locations" }))
+        .unwrap();
+    for q in 0..3 {
+        d.run(
+            "locations.add",
+            &json!({ "at": format!("{MAP}/locations"), "q": q, "r": 0, "name": format!("Place {q}") }),
+        )
+        .unwrap();
+    }
+    for (layout, right_on_odd) in [("map-outer", true), ("map-inner", false)] {
+        set(&mut d, MAP, "layout", json!(layout));
+        for number in 1..=4 {
+            let s = sheet(&d, MAP, number).unwrap();
+            let right = (number % 2 == 1) == right_on_odd;
+            let [x, _, w, _] = map_mm(&s);
+            near(x, if right { 148.0 + 3.0 - 60.0 } else { -3.0 });
+            near(w, 60.0);
+            let key = s.key[0].runs[0].x;
+            if right {
+                near(key, mm_to_pt(10.0));
+            } else {
+                near(key, s.map.x + s.map.w + 14.0);
+            }
+            key_is_clear(&s, 10.0);
+        }
+    }
+}
+
+#[test]
+fn only_the_side_layouts_turn_on_a_left_page() {
+    for name in MAP_LAYOUTS {
+        let layout = MapLayout::parse(name).unwrap();
+        assert_eq!(layout.on_page(1), layout);
+        let turned = match layout {
+            MapLayout::Outer => MapLayout::Inner,
+            MapLayout::Inner => MapLayout::Outer,
+            other => other,
+        };
+        assert_eq!(layout.on_page(2), turned);
+    }
+}
+
+#[test]
+fn a_campaign_has_no_bleed_until_it_says_so() {
+    let mut d = doc();
+    assert!(!PageSpec::read(&d).bleed);
+    assert_eq!(sheet(&d, MAP, 1).unwrap().bleed, 0.0);
+    set(&mut d, "/campaign/campaign", "bleed", json!(true));
+    near(sheet(&d, MAP, 1).unwrap().bleed, mm_to_pt(3.0));
+    set(&mut d, "/campaign/campaign", "pageSize", json!("a4"));
+    near(sheet(&d, MAP, 1).unwrap().bleed, mm_to_pt(3.0));
+}
+
 /// The layouts from before are where they were (e5ae314), for every shape.
 #[test]
 fn the_older_layouts_are_unmoved_by_a_shapes_cut() {
@@ -986,12 +1047,12 @@ fn the_pages_take_the_papers_colour_and_the_grids_ink() {
     let grid = format!("{MAP}/hexgrid");
     set(&mut d, &grid, "usePaletteColor", json!(false));
     set(&mut d, &grid, "color", json!([0.0, 0.0, 0.4, 1.0]));
-    let s = sheet(&d, MAP).unwrap();
+    let s = sheet(&d, MAP, 1).unwrap();
     assert_eq!(s.inks.ground, [0.9, 0.9, 0.8]);
     assert_eq!(s.inks.ink, [0.0, 0.0, 0.4]);
     // following the setting, its grid line
     set(&mut d, &grid, "usePaletteColor", json!(true));
-    assert_eq!(sheet(&d, MAP).unwrap().inks.ink, [0.2; 3]);
+    assert_eq!(sheet(&d, MAP, 1).unwrap().inks.ink, [0.2; 3]);
 }
 
 /// A changed aspect leaves the paint where it is: hexes are kept by q and r from the middle.

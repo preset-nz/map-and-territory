@@ -94,6 +94,17 @@ impl MapLayout {
         }
     }
 
+    /// The layout as a right page would set it, for a map on PDF page `number` (from 1): odd
+    /// pages are right ones, and on an even, left one the outer side is where a right page's
+    /// inner side is.
+    pub fn on_page(self, number: usize) -> Self {
+        match self {
+            Self::Outer if number.is_multiple_of(2) => Self::Inner,
+            Self::Inner if number.is_multiple_of(2) => Self::Outer,
+            other => other,
+        }
+    }
+
     fn align(self) -> Align {
         match self {
             Self::Top(_) | Self::Outer | Self::Inner | Self::Band => Align::Top,
@@ -142,6 +153,8 @@ pub struct PageSpec {
     pub landscape: bool,
     /// On all four sides, in mm.
     pub margin_mm: f64,
+    /// Whether the PDF's pages carry [`BLEED_MM`] all round, to be trimmed off.
+    pub bleed: bool,
 }
 
 impl Default for PageSpec {
@@ -150,6 +163,7 @@ impl Default for PageSpec {
             size: PageSize::parse(DEFAULT_PAGE_SIZE).unwrap_or(PageSize::A5),
             landscape: DEFAULT_PAGE_ORIENTATION == "landscape",
             margin_mm: DEFAULT_PAGE_MARGIN_MM,
+            bleed: false,
         }
     }
 }
@@ -188,9 +202,15 @@ impl PageSpec {
                 page.margin_mm = m;
             }
         }
+        if let Some(Value::Bool(b)) = campaign.value("bleed") {
+            page.bleed = b;
+        }
         page
     }
 }
+
+/// The bleed round a PDF page that has one, on every page size.
+const BLEED_MM: f64 = 3.0;
 
 /// A rectangle in points from the page's top-left.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -411,6 +431,15 @@ pub struct Sheet {
     pub inks: Inks,
     /// The map runs off the page's edges, so it has no rule round it.
     pub bled: bool,
+    /// How far the PDF's pages run past the trim on all four sides, in points; 0 with no bleed.
+    pub bleed: f64,
+}
+
+impl Sheet {
+    /// How many PDF pages it takes: the map's and those its key runs on to.
+    pub fn pages(&self) -> usize {
+        1 + self.key.iter().filter(|p| !p.on_map_page).count()
+    }
 }
 
 // The key's sizes, in points.
@@ -714,9 +743,10 @@ fn key_pages(
 /// Lays a map of `shape` out on `page` by `layout`, with its `key`, black on white.
 ///
 /// The map keeps its shape. In the side and band layouts it has [`BESIDE_SHARE`] of the page's
-/// width or height inside the margins and the key has the rest; every sheet is a right page, so
-/// outer is the right. A shape that bleeds ([`Shape::bleeds`]) instead runs past the page by
-/// its trim (`paper_trim`), so the trim lands on the page's edge: 3 mm on A5, 4.2 on A4.
+/// width or height inside the margins and the key has the rest. The page is taken to be a right
+/// one, so outer is the right; [`MapLayout::on_page`] turns the layout for a left one. A shape
+/// that bleeds ([`Shape::bleeds`]) instead runs past the page by its trim (`paper_trim`), so
+/// the trim lands on the page's edge: 3 mm on A5, 4.2 on A4.
 ///
 /// In the other layouts the map is as wide as the page inside the margins, at the top margin,
 /// the bottom one or centred, by the layout; if that is taller than the page inside the
@@ -877,6 +907,7 @@ pub fn lay_out_with(
         icons,
         inks: Inks::default(),
         bled,
+        bleed: if page.bleed { mm_to_pt(BLEED_MM) } else { 0.0 },
     }
 }
 
@@ -930,6 +961,13 @@ pub const PAPER_LONG_SIDE: f64 = 1200.0;
 pub struct PaperSize {
     pub w: f64,
     pub h: f64,
+    /// [`paper_trim`], left out where there is none.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub trim: f64,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// A map's paper in paper px, from its drawn shape alone: [`PAPER_LONG_SIDE`] on the long side.
@@ -938,13 +976,16 @@ pub struct PaperSize {
 pub fn paper_size(paper: Option<&Node<'_>>) -> PaperSize {
     let (aw, ah) = drawn(paper);
     let (aw, ah) = (f64::from(aw), f64::from(ah));
+    let trim = paper_trim(paper);
     if aw >= ah {
         PaperSize {
+            trim,
             w: PAPER_LONG_SIDE,
             h: (PAPER_LONG_SIDE * ah) / aw,
         }
     } else {
         PaperSize {
+            trim,
             w: (PAPER_LONG_SIDE * aw) / ah,
             h: PAPER_LONG_SIDE,
         }
@@ -965,13 +1006,14 @@ pub fn paper_trim(paper: Option<&Node<'_>>) -> f64 {
     }
 }
 
-/// The map at `map_path` on the campaign's page, or None when there is no map there.
-pub fn sheet(d: &Doc, map_path: &str) -> Option<Sheet> {
-    sheet_with(d, map_path, &Icons::new())
+/// The map at `map_path` on the campaign's page, as PDF page `number` (from 1), or None when
+/// there is no map there.
+pub fn sheet(d: &Doc, map_path: &str, number: usize) -> Option<Sheet> {
+    sheet_with(d, map_path, &Icons::new(), number)
 }
 
 /// [`sheet`], with the icons its key prints.
-pub fn sheet_with(d: &Doc, map_path: &str, icons: &Icons) -> Option<Sheet> {
+pub fn sheet_with(d: &Doc, map_path: &str, icons: &Icons, number: usize) -> Option<Sheet> {
     let map = d.tree().at(map_path).filter(|n| n.type_name() == "map")?;
     let paper = paper_of(&map);
     let layout = match map.value("layout") {
@@ -984,7 +1026,7 @@ pub fn sheet_with(d: &Doc, map_path: &str, icons: &Icons) -> Option<Sheet> {
         ..lay_out_with(
             PageSpec::read(d),
             Shape::of(paper.as_ref()),
-            layout,
+            layout.on_page(number),
             key.as_ref(),
             icons,
         )

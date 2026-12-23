@@ -44,6 +44,8 @@ export interface LocationsState {
   face: string;
   ink: string;
   paper: string;
+  /** The paper's trim in paper px, on the shapes made to be trimmed. */
+  trim?: number;
 }
 
 /** Sizes as fractions of the hex size, so the markers grow with the grid. */
@@ -119,7 +121,8 @@ function styledText(
     const w = textWidth(ctx, text);
     // the letters' size, not the font string's leading weight, sets the label's height
     const h = px;
-    const left = ctx.textAlign === 'center' ? x - w / 2 : x;
+    const before = { center: w / 2, right: w }[ctx.textAlign as string] ?? 0;
+    const left = x - before;
     ctx.fillStyle = paper;
     const box = h * LABEL_HEIGHT;
     ctx.fillRect(left - s * PAD, y - box / 2, w + s * PAD * 2, box);
@@ -320,25 +323,26 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
       if (state.showLabels && loc.name) {
         // a point's name sits beside its marker; an area's is centred, under the marker
         const beside = !area && (loc.marker !== 'none' || !!loc.icon);
-        const x = beside ? c.x + reach + s * NAME_GAP : c.x;
-        ctx.textAlign = beside ? 'left' : 'center';
+        const note = loc.note?.trim();
+        const name = caps ? loc.name.toUpperCase() : loc.name;
+        const gap = reach + s * NAME_GAP;
+        // the other side, when the trim would cut the name on this one and there is room
+        let left = false;
+        if (beside && state.trim) {
+          ctx.font = faceFont(face, s * NOTE_SIZE);
+          const noteWidth = note ? textWidth(ctx, note) : 0;
+          ctx.font = faceFont(face, s * NAME_SIZE);
+          const width = Math.max(textWidth(ctx, name), noteWidth);
+          left = c.x + gap + width > env.size.w - state.trim && c.x - gap - width >= state.trim;
+        }
+        const x = beside ? (left ? c.x - gap : c.x + gap) : c.x;
+        ctx.textAlign = beside ? (left ? 'right' : 'left') : 'center';
         ctx.textBaseline = 'middle';
         const style = state.labelStyle;
         ctx.font = faceFont(face, s * NAME_SIZE);
-        const note = loc.note?.trim();
         const middle = area && below > 0 ? c.y + below + s * NAME_SIZE * UNDER_MARKER : c.y;
         const y = note ? middle - s * NAME_SIZE * NAME_RISE : middle;
-        styledText(
-          ctx,
-          caps ? loc.name.toUpperCase() : loc.name,
-          x,
-          y,
-          s * NAME_SIZE,
-          style,
-          s,
-          paper,
-          ink,
-        );
+        styledText(ctx, name, x, y, s * NAME_SIZE, style, s, paper, ink);
         if (note) {
           ctx.font = faceFont(face, s * NOTE_SIZE);
           styledText(
@@ -367,6 +371,7 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
       s.face,
       s.ink,
       s.paper,
+      s.trim,
     ]);
   },
 };
