@@ -63,21 +63,19 @@ pub const ROWS: i64 = 13;
 pub const C0: i64 = COLS / 2;
 pub const R0: i64 = (ROWS / 2) & !1;
 
-/// The examples page's terrain field: which Doom Forge terrain a drawing point holds. A cell
-/// holds a terrain's base type, as the brush paints it, and the palette colours it: water is
-/// Blood Mires, plains Bone Fields, forest Ash Thickets, hills Iron Graves, mountains Doom Crags.
+/// The examples page's terrain field: which Doom Forge terrain a drawing point holds, by id.
 pub fn terrain_at(x: f64, y: f64) -> &'static str {
     let v = (x * 0.011).sin() + (y * 0.016).cos() + 0.6 * ((x - y) * 0.006).sin();
     if v < -1.1 {
-        "water"
+        "blood-mires"
     } else if v < 0.3 {
-        "plains"
+        "bone-fields"
     } else if v < 1.0 {
-        "forest"
+        "ash-thickets"
     } else if v < 1.6 {
-        "hills"
+        "iron-graves"
     } else {
-        "mountains"
+        "doom-crags"
     }
 }
 

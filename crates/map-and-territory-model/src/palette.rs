@@ -3,11 +3,12 @@
 //! 2025 settings are the kind's POM preset catalogue. Resolving the cascade (map, then
 //! campaign, then the code fallback) is the webview's.
 
-use rhizome_core::{Edit, Node, NodeId, Ref, Value};
+use rhizome_core::{Edit, Node, NodeId, Ref, Tree, Value};
 use rhizome_pom::{payload, Aggregate, Commands, Document, Error, Outcome, PresetRef, Report};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
+use super::kinds::BASE_TYPES;
 use super::settings_2025::{Setting, SETTINGS};
 use super::MapAndTerritory;
 
@@ -92,6 +93,33 @@ fn setting_named(name: &str) -> Option<&'static Setting> {
     SETTINGS.iter().find(|s| s.name == name)
 }
 
+/// The palette a map draws with, by the cascade: the map's own `palette` reference, else the
+/// campaign's.
+pub(crate) fn palette_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {
+    map.resolve(REF)
+        .or_else(|| tree.at(super::CAMPAIGN)?.resolve(REF))
+}
+
+/// A `palette` node's terrains, in palette order.
+pub(crate) fn terrains_of(palette: &Node<'_>) -> Vec<TerrainState> {
+    match palette.value("terrains") {
+        Some(Value::Shaped(j)) => serde_json::from_value(j).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// The base type of the terrain `id` on `map`, or `None` when its palette lacks the id. With no
+/// palette at all (the code fallback) the terrains are the five base types.
+pub(crate) fn base_type_of(tree: &Tree, map: &Node<'_>, id: &str) -> Option<String> {
+    match palette_of(tree, map) {
+        Some(p) => terrains_of(&p)
+            .into_iter()
+            .find(|t| t.id == id)
+            .map(|t| t.base_type),
+        None => BASE_TYPES.contains(&id).then(|| id.to_string()),
+    }
+}
+
 fn colour_of(n: &Node<'_>, key: &str) -> [f64; 4] {
     match n.value(key) {
         Some(Value::Colour(c)) => c,
@@ -148,10 +176,7 @@ impl Aggregate for PaletteAggregate {
     type State = PaletteState;
 
     fn get(&self, n: Node<'_>) -> PaletteState {
-        let terrains = match n.value("terrains") {
-            Some(Value::Shaped(j)) => serde_json::from_value(j).unwrap_or_default(),
-            _ => Vec::new(),
-        };
+        let terrains = terrains_of(&n);
         PaletteState {
             name: text_of(&n, "name"),
             description: text_of(&n, "description"),

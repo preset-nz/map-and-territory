@@ -475,7 +475,7 @@ fn freeform_page(d: &mut Doc, tmp: &Path) -> Vec<Example> {
     set(d, &t, "opacity", json!(0.6));
 
     let m = map(d, "Texture");
-    let t = terrain(d, &m, |t| t != "plains");
+    let t = terrain(d, &m, |t| t != "bone-fields");
     set(d, &t, "renderMode", json!("texture-fill"));
     with_file(d, tmp, "freeform.set-texture", &t, "teal-lace.jpg");
 
@@ -649,7 +649,7 @@ fn locations_page(d: &mut Doc, _: &Path) -> Vec<Example> {
     let band = layer(d, &m, "freeform", "Forest");
     let cells: Vec<Json> = (-1..=1)
         .flat_map(|r| {
-            (-12..=12).map(move |q| json!({ "q": q - r / 2, "r": r, "terrainId": "forest" }))
+            (-12..=12).map(move |q| json!({ "q": q - r / 2, "r": r, "terrainId": "ash-thickets" }))
         })
         .collect();
     run(d, "freeform.paint", json!({ "at": band, "cells": cells }));

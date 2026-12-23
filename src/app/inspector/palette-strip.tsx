@@ -13,14 +13,7 @@ import {
   type TerrainSwatch,
 } from '../scene/frame';
 import { type Selected, selection, useActiveMapId } from '../selection';
-import { type BrushTerrain, brush } from '../tools/brush';
-
-/** The swatch the brush paints with: the one picked, else the first of the brush's base type. */
-export function pickedSwatch(swatches: TerrainSwatch[], picked: BrushTerrain): string | null {
-  const own = picked.id ? swatches.find((s) => s.id === picked.id) : undefined;
-  if (own && own.baseType === picked.baseType) return own.id;
-  return swatches.find((s) => s.baseType === picked.baseType)?.id ?? null;
-}
+import { brush, brushIn } from '../tools/brush';
 
 /**
  * The hex noise layer the strip picks for, when one is selected: its path and the swatch it
@@ -65,9 +58,9 @@ export function PaletteStrip() {
   const roles = mapRoles(mirror, mapId);
   const name = mapPaletteName(mirror, mapId) ?? 'Default';
   const noise = noiseTarget(selected, mirror, swatches);
-  const current = noise ? noise.id : pickedSwatch(swatches, picked);
+  const current = noise ? noise.id : brushIn(swatches, picked);
   const pick = (s: TerrainSwatch) => {
-    if (!noise) return brush.set(s.baseType, s.id);
+    if (!noise) return brush.set(s);
     // named "Set Terrain" by rhizome, from the value's label
     channel
       .run('value.set', { at: noise.path, key: 'terrain', value: s.id })

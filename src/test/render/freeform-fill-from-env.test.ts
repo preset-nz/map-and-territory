@@ -25,10 +25,7 @@ describe('freeform adapter fill', () => {
   it('draws the terrain fill from the palette the host gives it', () => {
     const palette: MapPalette = {
       ...DefaultPalette,
-      terrain: {
-        ...DefaultPalette.terrain,
-        forest: { ...DefaultPalette.terrain.forest, fill: '#123456' },
-      },
+      terrains: [{ id: 'forest', baseType: 'forest', fill: '#123456' }],
     };
     const env: RenderEnv = {
       zoom: 1,

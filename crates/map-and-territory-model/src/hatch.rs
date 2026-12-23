@@ -4,7 +4,8 @@
 //!
 //! The style table is keyed by palette node id, then terrain id, because the cascade from a
 //! map to its palette is the webview's (`palette.rs`). Each palette's table also holds the five
-//! base types as keys: a painted cell still carries a base type until epic 26.
+//! base types as keys: with no palette they are the terrains, and `plains` marks a cell the
+//! webview can't resolve to a terrain (`resolveTerrain`).
 
 use std::collections::BTreeMap;
 
@@ -17,7 +18,7 @@ use super::commands::add_layer;
 use super::freeform::{chunk_name, locate, CHUNKS};
 use super::kinds::{BASE_TYPES, HATCH};
 use super::noise;
-use super::palette::TerrainState;
+use super::palette::{base_type_of, terrains_of};
 use super::voxels;
 use super::MapAndTerritory;
 
@@ -170,7 +171,12 @@ fn chunks_of(tree: &Tree, source: &Node<'_>) -> Vec<(String, Value)> {
         return Vec::new();
     };
     let cells = noise::derive(noise::inputs_of(source, &map));
-    let voxel = serde_json::json!({ "terrainId": noise::terrain_of(tree, source, &map) });
+    let id = noise::terrain_of(tree, source, &map);
+    // the voxel `freeform.paint` would store; no base type only when the palette has no terrain
+    let voxel = match base_type_of(tree, &map, &id) {
+        Some(base) => serde_json::json!({ "terrainId": id, "baseType": base }),
+        None => serde_json::json!({ "terrainId": id }),
+    };
     let mut grids: BTreeMap<(i64, i64), voxels::Grid> = BTreeMap::new();
     for (&q, &r) in cells.q.iter().zip(&cells.r) {
         let (chunk, slot) = locate(i64::from(q), i64::from(r));
@@ -419,7 +425,7 @@ pub fn shading_style() -> HatchStyle {
 }
 
 /// Every palette's styles: palette node id, then terrain id. The five base types and `SHADING` are keys too,
-/// with no offset, for cells that carry a base type. The key `""` holds the base types alone,
+/// the base types with no offset. The key `""` holds the base types alone,
 /// for a map that follows no palette node (the code fallback).
 pub fn styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>> {
     let mut all = palette_styles(tree);
@@ -440,14 +446,8 @@ fn palette_styles(tree: &Tree) -> BTreeMap<String, BTreeMap<String, HatchStyle>>
         .into_iter()
         .filter(|n| n.type_name() == "palette")
         .map(|p| {
-            let terrains: Vec<TerrainState> = match p.value("terrains") {
-                Some(rhizome_core::Value::Shaped(j)) => {
-                    serde_json::from_value(j).unwrap_or_default()
-                }
-                _ => Vec::new(),
-            };
             let mut table = base_styles();
-            for t in terrains {
+            for t in terrains_of(&p) {
                 let style = style_for(&t.id, &t.base_type);
                 table.insert(t.id, style);
             }

@@ -27,9 +27,14 @@ use serde_json::{json, Value as Json};
 
 type Doc = Document<MapAndTerritory>;
 
-/// Doom Forge's terrains by base type, one each. Cells hold a base type until epic 26, so
-/// painting the five paints every terrain of the palette.
-const TERRAINS: [&str; 5] = ["water", "plains", "forest", "hills", "mountains"];
+/// Doom Forge's terrains, one of each base type.
+const TERRAINS: [&str; 5] = [
+    "blood-mires",
+    "bone-fields",
+    "ash-thickets",
+    "iron-graves",
+    "doom-crags",
+];
 /// Each terrain's band: this many columns wide, over these rows.
 const BAND: i64 = 4;
 const ROWS: std::ops::RangeInclusive<i64> = -6..=6;

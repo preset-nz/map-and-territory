@@ -17,7 +17,7 @@ use serde::Serialize;
 
 use super::hatch;
 use super::kinds::BASE_TYPES;
-use super::palette::TerrainState;
+use super::palette::{palette_of, terrains_of};
 use super::print;
 
 /// The tiling reaches this many hexes past the paper's edge (`hexTiles` default).
@@ -116,13 +116,6 @@ pub fn is_paint(layer: &Node<'_>) -> bool {
     matches!(layer.value("mode"), Some(Value::Choice(c)) if c == "paint")
 }
 
-/// The setting a map draws with, by the cascade: the map's own `palette` reference, else the
-/// campaign's.
-fn palette_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {
-    map.resolve(super::palette::REF)
-        .or_else(|| tree.at(super::CAMPAIGN)?.resolve(super::palette::REF))
-}
-
 /// The terrain id a Hex Noise layer paints: its `terrain` when the map's setting has it, else
 /// the setting's first. With no setting at all (the code fallback) the terrains are the five base
 /// types. The one place this is resolved: the projection carries it (`HexNoise::terrain`) and
@@ -139,10 +132,7 @@ pub fn terrain_of(tree: &Tree, layer: &Node<'_>, map: &Node<'_>) -> String {
             BASE_TYPES[0].to_string()
         };
     };
-    let terrains: Vec<TerrainState> = match palette.value("terrains") {
-        Some(Value::Shaped(j)) => serde_json::from_value(j).unwrap_or_default(),
-        _ => Vec::new(),
-    };
+    let terrains = terrains_of(&palette);
     terrains
         .iter()
         .find(|t| t.id == want)

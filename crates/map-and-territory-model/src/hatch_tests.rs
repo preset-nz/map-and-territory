@@ -353,7 +353,7 @@ fn hatched() -> Doc {
 fn paint(d: &mut Doc, hexes: &[(i64, i64)]) {
     let cells: Vec<Json> = hexes
         .iter()
-        .map(|&(q, r)| json!({ "q": q, "r": r, "terrainId": "forest" }))
+        .map(|&(q, r)| json!({ "q": q, "r": r, "terrainId": "ash-thickets" }))
         .collect();
     run(
         d,
@@ -366,7 +366,7 @@ fn paint(d: &mut Doc, hexes: &[(i64, i64)]) {
 fn hexes(hs: &[(i64, i64)]) -> Json {
     json!(hs
         .iter()
-        .map(|&(q, r)| json!({ "q": q, "r": r, "terrainId": "forest" }))
+        .map(|&(q, r)| json!({ "q": q, "r": r, "terrainId": "ash-thickets" }))
         .collect::<Vec<_>>())
 }
 
@@ -603,8 +603,8 @@ fn painted() -> Doc {
         &mut d,
         "freeform.paint",
         json!({ "at": FREEFORM, "cells": [
-            { "q": 2, "r": 2, "terrainId": "water", "color": [0.1, 0.2, 0.3, 1.0] },
-            { "q": -5, "r": -17, "terrainId": "hills" },
+            { "q": 2, "r": 2, "terrainId": "blood-mires", "color": [0.1, 0.2, 0.3, 1.0] },
+            { "q": -5, "r": -17, "terrainId": "iron-graves" },
         ]}),
     )
     .unwrap();
@@ -945,6 +945,14 @@ fn held(d: &Doc, layer: &str) -> std::collections::BTreeMap<(i64, i64), String> 
     out
 }
 
+/// Each voxel of a layer's own chunks names its terrain's base type, as a painted one does.
+fn every_voxel_has_a_base_type(d: &Doc, layer: &str) -> bool {
+    chunk_names(d, layer).iter().all(|name| {
+        let grid = super::voxels::decode(&chunk_voxels(d, layer, name).unwrap()).unwrap();
+        grid.iter().flatten().all(|v| v["baseType"].is_string())
+    })
+}
+
 fn covered(d: &Doc) -> (std::collections::BTreeSet<(i64, i64)>, String) {
     let id = d.tree().at(NOISE).unwrap().id().to_string();
     let n = &d.projection().noise[&id];
@@ -1083,6 +1091,7 @@ fn disconnect_from_noise_copies_its_hexes_in_the_resolved_terrain() {
         cells
     );
     assert!(copy.values().all(|t| *t == second));
+    assert!(every_voxel_has_a_base_type(&d, HATCH));
     assert_eq!(d.tree().undo_label(), Some("Disconnect Hatch Layer"));
     d.undo().unwrap();
     assert!(linked(&d));

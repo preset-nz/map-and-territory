@@ -18,6 +18,7 @@ const LAYER: &str = "/maps/map/freeform";
 
 fn doc() -> Doc {
     let mut d = Document::new_with_ids(MemoryStore::default(), IdSource::sequential()).unwrap();
+    add_terrains(&mut d);
     run(
         &mut d,
         "node.add",
@@ -31,6 +32,36 @@ fn doc() -> Doc {
     )
     .unwrap();
     d
+}
+
+/// Short ids for the tests to paint, beside the seeded theme's own.
+fn add_terrains(d: &mut Doc) {
+    let theme = "/themes/doom-forge";
+    let Some(Value::Shaped(Json::Array(mut terrains))) =
+        d.tree().at(theme).unwrap().value("terrains")
+    else {
+        panic!("{theme} has no terrains");
+    };
+    for (id, base) in [
+        ("a", "water"),
+        ("b", "plains"),
+        ("c", "forest"),
+        ("d", "hills"),
+        ("t", "mountains"),
+        ("z", "plains"),
+        ("x", "water"),
+        ("grass", "plains"),
+        ("water", "water"),
+        ("forest", "forest"),
+        ("hills", "hills"),
+    ] {
+        let colour = [0.0, 0.0, 0.0, 1.0];
+        terrains.push(json!(
+            { "id": id, "baseType": base, "traits": [], "name": id, "colour": colour }
+        ));
+    }
+    let args = json!({ "at": theme, "key": "terrains", "value": terrains });
+    run(d, "value.set", args).unwrap();
 }
 
 fn run(d: &mut Doc, id: &str, p: Json) -> rhizome_pom::Result<Outcome> {
@@ -126,9 +157,47 @@ fn paint_adds_a_chunk_with_the_voxel_in_its_slot() {
     assert_eq!(chunks(&d), ["0_0"]);
     let v = voxels(&d, "0_0");
     assert_eq!(v.len(), CHUNK_CELLS);
-    assert_eq!(v[2 * 16 + 3], json!({ "terrainId": "bone-fields" }));
+    assert_eq!(
+        v[2 * 16 + 3],
+        json!({ "terrainId": "bone-fields", "baseType": "plains" })
+    );
     assert_eq!(painted(&d, "0_0"), 1);
     assert_eq!(d.tree().undo_label(), Some("Paint"));
+}
+
+#[test]
+fn a_cell_stores_the_palettes_base_type_not_the_payloads() {
+    let mut d = doc();
+    let c = json!({ "q": 0, "r": 0, "terrainId": "blood-mires", "baseType": "hills" });
+    paint(&mut d, vec![c]).unwrap();
+    assert_eq!(
+        voxels(&d, "0_0")[0],
+        json!({ "terrainId": "blood-mires", "baseType": "water" })
+    );
+}
+
+#[test]
+fn a_terrain_the_palette_lacks_is_refused_whole() {
+    let mut d = doc();
+    let e = paint(&mut d, vec![cell(0, 0, "a"), cell(1, 0, "brine")]).unwrap_err();
+    assert!(e.to_string().contains("no terrain `brine`"), "{e}");
+    assert!(chunks(&d).is_empty());
+}
+
+#[test]
+fn with_no_palette_the_terrains_are_the_base_types() {
+    let mut d = doc();
+    for at in ["/campaign/campaign", MAP] {
+        let node = d.tree().at(at).unwrap().id();
+        d.edit("Unfollow", |tx| tx.clear_ref(node, "palette"))
+            .unwrap();
+    }
+    paint(&mut d, vec![cell(0, 0, "hills")]).unwrap();
+    assert_eq!(
+        voxels(&d, "0_0")[0],
+        json!({ "terrainId": "hills", "baseType": "hills" })
+    );
+    assert!(paint(&mut d, vec![cell(1, 0, "blood-mires")]).is_err());
 }
 
 #[test]
@@ -140,7 +209,10 @@ fn painting_the_same_block_reuses_the_chunk() {
     assert_eq!(painted(&d, "0_0"), 3);
     // painting a painted hex replaces it
     paint(&mut d, vec![cell(0, 0, "z")]).unwrap();
-    assert_eq!(voxels(&d, "0_0")[0], json!({ "terrainId": "z" }));
+    assert_eq!(
+        voxels(&d, "0_0")[0],
+        json!({ "terrainId": "z", "baseType": "plains" })
+    );
     assert_eq!(painted(&d, "0_0"), 3);
 }
 
@@ -151,7 +223,7 @@ fn a_colour_override_is_kept() {
     paint(&mut d, vec![c]).unwrap();
     assert_eq!(
         voxels(&d, "0_0")[17],
-        json!({ "terrainId": "t", "color": [1.0, 0.5, 0.0, 1.0] })
+        json!({ "terrainId": "t", "baseType": "mountains", "color": [1.0, 0.5, 0.0, 1.0] })
     );
     // an out-of-range colour is refused whole
     let bad = json!({ "q": 2, "r": 2, "terrainId": "t", "color": [2.0, 0.0, 0.0, 1.0] });
@@ -173,10 +245,22 @@ fn negative_coordinates_make_negative_chunk_names() {
     )
     .unwrap();
     assert_eq!(chunks(&d), ["-1_-1", "-1_0", "-2_3", "1_-1"]);
-    assert_eq!(voxels(&d, "-1_-1")[255], json!({ "terrainId": "a" }));
-    assert_eq!(voxels(&d, "-1_0")[48], json!({ "terrainId": "b" }));
-    assert_eq!(voxels(&d, "-2_3")[47], json!({ "terrainId": "c" }));
-    assert_eq!(voxels(&d, "1_-1")[240], json!({ "terrainId": "d" }));
+    assert_eq!(
+        voxels(&d, "-1_-1")[255],
+        json!({ "terrainId": "a", "baseType": "water" })
+    );
+    assert_eq!(
+        voxels(&d, "-1_0")[48],
+        json!({ "terrainId": "b", "baseType": "plains" })
+    );
+    assert_eq!(
+        voxels(&d, "-2_3")[47],
+        json!({ "terrainId": "c", "baseType": "forest" })
+    );
+    assert_eq!(
+        voxels(&d, "1_-1")[240],
+        json!({ "terrainId": "d", "baseType": "hills" })
+    );
 }
 
 #[test]
@@ -211,13 +295,13 @@ fn the_stored_value_is_the_canonical_encoding() {
     .unwrap();
     assert_eq!(
         raw(&d, "0_0"),
-        json!({ "palette": [{ "terrainId": "a" }, { "terrainId": "b" }], "cells": "1*2 0 2 0*252" })
+        json!({ "palette": [{ "terrainId": "a", "baseType": "water" }, { "terrainId": "b", "baseType": "plains" }], "cells": "1*2 0 2 0*252" })
     );
     // painting over keeps it canonical: b replaced by a merges the runs and drops b
     paint(&mut d, vec![cell(2, 0, "a"), cell(3, 0, "a")]).unwrap();
     assert_eq!(
         raw(&d, "0_0"),
-        json!({ "palette": [{ "terrainId": "a" }], "cells": "1*4 0*252" })
+        json!({ "palette": [{ "terrainId": "a", "baseType": "water" }], "cells": "1*4 0*252" })
     );
 }
 
@@ -232,7 +316,7 @@ fn erasing_part_of_a_chunk_prunes_the_palette() {
     erase(&mut d, vec![[0, 0]]).unwrap();
     assert_eq!(
         raw(&d, "0_0"),
-        json!({ "palette": [{ "terrainId": "b" }, { "terrainId": "c" }], "cells": "0 1 2 0*253" })
+        json!({ "palette": [{ "terrainId": "b", "baseType": "plains" }, { "terrainId": "c", "baseType": "forest" }], "cells": "0 1 2 0*253" })
     );
     // the last two go: the chunk goes with them
     erase(&mut d, vec![[1, 0], [2, 0]]).unwrap();
@@ -407,7 +491,7 @@ fn duplicating_a_layer_carries_its_chunks() {
         Some(Value::Shaped(v)) => decode(&v).unwrap(),
         other => panic!("{other:?}"),
     };
-    assert_eq!(v[0], Some(json!({ "terrainId": "a" })));
+    assert_eq!(v[0], Some(json!({ "terrainId": "a", "baseType": "water" })));
     // painting the copy leaves the original alone
     run(
         &mut d,
@@ -451,7 +535,9 @@ fn a_stroke_inside_a_gesture_is_one_undo_step() {
 
     let (token, _) = h.begin("Paint").unwrap();
     for frame in 0..3 {
-        let cells: Vec<Json> = (0..4).map(|i| cell(frame * 10 + i, 0, "a")).collect();
+        let cells: Vec<Json> = (0..4)
+            .map(|i| cell(frame * 10 + i, 0, "bone-fields"))
+            .collect();
         h_run(&h, "freeform.paint", json!({ "at": LAYER, "cells": cells }));
     }
     h.end(token).unwrap();
