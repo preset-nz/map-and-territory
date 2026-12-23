@@ -27,6 +27,8 @@ pub use derived::Derived;
 #[cfg(test)]
 mod booklet_tests;
 #[cfg(test)]
+mod commands_tests;
+#[cfg(test)]
 mod compass_tests;
 #[cfg(test)]
 mod derived_tests;

@@ -11,7 +11,7 @@ Key points
   - the paper view (`paperView`, `geometry.ts`): the paper's screen rect and the fit that scales its size in paper px (from the projection, `print::paper_size` in Rust) into it.
   - the hex grid's size and orientation (`gridEnv`, `grid-env.ts`) for adapters that align to the grid.
 - The Paper adapter draws the paper fill; the backend draws only a simple paper outline, in the colour the frame carries (`paperEdge`, resolved by `src/app/scene/paper-edge.ts`).
-- The canvas element and its bitmap keep the screen's size and the wrapper clips them (`src/app/canvas-buffer.ts`): the window resizing never stretches or clears the picture. The worker sets the bitmap's size only in the task that draws.
+- The canvas element and its bitmap keep the screen's size and the wrapper clips them (`src/app/canvas-buffer.ts`, `canvas-surface.ts`): the window resizing never stretches or clears the picture. The worker sets the bitmap's size only in the task that draws.
 - Shared by adapters: `faces.ts` (every canvas `font` string), `hand.ts` (drawing by hand), `furniture.ts` (anchors and insets), `measure.ts` (text widths).
 
 Worker
