@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useChannel, useRun } from '../document';
 import { activeMapId, type Selected, selection } from '../selection';
 import { CAMPAIGN_PATH, type RowSource } from './frame';
+import { dropOrderChordRepeats } from './key-repeat';
 import { FURNITURE_KINDS, isBooklet, type TreeRow } from './tree';
 
 type Rows = { node(id: string): (TreeRow & { parent?: string | null }) | undefined } & RowSource;
@@ -103,6 +104,7 @@ export function useCommandEnabled(id: string, payload: unknown | null): boolean 
 export function useSceneBindings(): Record<string, Binding> {
   const mirror = useMirror();
   const run = useRun();
+  useEffect(() => dropOrderChordRepeats(), []);
   const subscribe = (f: () => void) => {
     const a = mirror.subscribe(f);
     const b = selection.subscribe(f);

@@ -257,6 +257,27 @@ fn moves_reorder_within_the_anchors() {
 }
 
 #[test]
+fn each_move_is_one_undo_step() {
+    let mut d = doc_with_map();
+    add(&mut d, "hex-noise");
+    let middle = add(&mut d, "hex-noise");
+    add(&mut d, "hex-noise");
+    add(&mut d, "outline");
+    let before = stack(&d);
+    for id in [
+        "edit.move-earlier",
+        "edit.move-later",
+        "edit.move-to-front",
+        "edit.move-to-back",
+    ] {
+        mv(&mut d, id, &middle).unwrap();
+        assert_ne!(stack(&d), before, "{id}");
+        d.undo().unwrap();
+        assert_eq!(stack(&d), before, "{id}");
+    }
+}
+
+#[test]
 fn moves_are_refused_at_the_anchors() {
     let mut d = doc_with_map();
     let a = add(&mut d, "hex-noise");
