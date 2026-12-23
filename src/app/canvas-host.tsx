@@ -4,8 +4,10 @@ import { useEffect, useRef } from 'react';
 import { paperView } from '@/render/geometry';
 import RenderService from '@/render/service';
 import type { SceneFrame } from '@/render/types';
+import { bufferFor, sizeCanvas } from './canvas-buffer';
 import { exportFrame, type MapExporter, mapExporter, setMapExporter } from './export/render';
 import { createFrameBuilder, type FrameBuilder } from './scene/frame';
+import { onThemeChange, paperEdgeColour } from './scene/paper-edge';
 import { hitTest, type PointerHit } from './scene/pointer';
 import { tauriTextureLoader } from './scene/textures';
 import { activeMapId, selection } from './selection';
@@ -40,7 +42,8 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
     // A canvas transfers to a worker once. StrictMode runs this effect twice in
     // development, so each run makes its own canvas rather than reusing a JSX one.
     const canvas = document.createElement('canvas');
-    canvas.className = 'absolute inset-0 h-full w-full';
+    // its size comes from `canvas-buffer.ts`, never from the wrapper's
+    canvas.className = 'absolute top-0 left-0 max-w-none';
     wrap.appendChild(canvas);
     const svc = new RenderService();
     // The launch splash gives way once the map has drawn its first real frame (a no-op after
@@ -56,6 +59,8 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
     let schema = mirror.schema;
     let builder: FrameBuilder = createFrameBuilder(schema);
     let lastSize = { w: 0, h: 0, dpr: 0 };
+    let buffer: { w: number; h: number } | null = null;
+    let paperEdge = paperEdgeColour();
     let lastFrame: SceneFrame | null = null;
     // the last frame sent to the renderer, so a map or paper that goes away clears the canvas once
     let drawn: SceneFrame | null = null;
@@ -65,7 +70,9 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
       if (size.w < 1 || size.h < 1) return;
       const dpr = window.devicePixelRatio || 1;
       if (size.w !== lastSize.w || size.h !== lastSize.h || dpr !== lastSize.dpr) {
-        svc.resize(size, dpr);
+        buffer = bufferFor(buffer, size, { w: window.screen.width, h: window.screen.height });
+        sizeCanvas(canvas, buffer, dpr);
+        svc.resize(buffer);
         lastSize = { ...size, dpr };
       }
       if (mirror.schema !== schema) {
@@ -75,6 +82,7 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
       lastFrame = builder.build(mirror, activeMapId(selection.get(), mirror), size, dpr, {
         preview: outlineDraft.get(),
         camera: camera.get(),
+        paperEdge,
       });
       if (!lastFrame) {
         // no map (or no paper yet): the canvas is cleared and nothing else, no paper edge.
@@ -119,6 +127,10 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
     const unselect = selection.subscribe(draw);
     const undraft = outlineDraft.subscribe(draw);
     const uncamera = camera.subscribe(draw);
+    const untheme = onThemeChange(() => {
+      paperEdge = paperEdgeColour();
+      draw();
+    });
     draw();
 
     // A texture file that was missing is tried again when the window regains focus, so putting
@@ -207,6 +219,7 @@ export function CanvasHost({ onPointer }: { onPointer?: OnPointer }) {
       unselect();
       undraft();
       uncamera();
+      untheme();
       observer.disconnect();
       if (mapExporter() === exporter) setMapExporter(null);
       svc.destroy();

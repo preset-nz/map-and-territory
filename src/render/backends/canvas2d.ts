@@ -1,15 +1,13 @@
 import { getLayerType } from '@/layers/registry';
 import type { RenderEnv } from '@/layers/types';
 import { layerComposite } from '@/render/composite';
-import { paperView, visiblePaper } from '@/render/geometry';
+import { bitmapSize, paperView, visiblePaper } from '@/render/geometry';
 import { gridEnv } from '@/render/grid-env';
 import { PrefixPlanner } from '@/render/prefixCache';
 import type { RenderBackend, SceneFrame } from '@/render/types';
 
 export class Canvas2DBackend implements RenderBackend {
   private ctx: (CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) | null = null;
-  private pixelRatio = 1;
-  private domCanvas: HTMLCanvasElement | null = null;
   // where a layer with opacity or a blend mode is drawn before it is composited
   private scratch: OffscreenCanvas | null = null;
   // the composite of the layers below the one being edited, so a stroke redraws only from there up
@@ -26,18 +24,9 @@ export class Canvas2DBackend implements RenderBackend {
   // bumped when a texture or the faces arrive: the planner redraws from layer 0 on a change
   private resources = 0;
 
-  // Overloads to satisfy RenderBackend and also support main-thread HTMLCanvasElement
-  init(canvas: OffscreenCanvas, pixelRatio: number): void;
-  init(canvas: HTMLCanvasElement, pixelRatio: number): void;
-  init(canvas: OffscreenCanvas | HTMLCanvasElement, pixelRatio: number) {
-    this.pixelRatio = Math.max(1, pixelRatio || 1);
-    if (typeof (canvas as HTMLCanvasElement).getContext === 'function') {
-      this.domCanvas = canvas as HTMLCanvasElement;
-      this.ctx = this.domCanvas.getContext('2d');
-    } else {
-      this.domCanvas = null;
-      this.ctx = (canvas as OffscreenCanvas).getContext('2d');
-    }
+  // the bitmap's size is the worker's to set, never the backend's: setting it clears the canvas
+  init(canvas: OffscreenCanvas | HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d') as typeof this.ctx;
 
     // Reset canvas context state to ensure clean slate
     if (this.ctx) {
@@ -54,16 +43,6 @@ export class Canvas2DBackend implements RenderBackend {
       this.ctx.shadowOffsetY = 10;
       this.ctx.shadowBlur = 0;
       this.ctx.shadowColor = 'rgba(0, 0, 0, 0)';
-    }
-  }
-
-  resize(size: { w: number; h: number }, pixelRatio: number) {
-    this.pixelRatio = Math.max(1, pixelRatio || 1);
-    // If we are driving a DOM canvas, update its bitmap size here.
-    if (this.domCanvas && this.ctx) {
-      const dpr = this.pixelRatio;
-      this.domCanvas.width = Math.max(1, Math.floor(size.w * dpr));
-      this.domCanvas.height = Math.max(1, Math.floor(size.h * dpr));
     }
   }
 
@@ -90,9 +69,16 @@ export class Canvas2DBackend implements RenderBackend {
     if (!ctx) return;
     const { w: cw, h: ch } = frame.size;
     const dpr = frame.pixelRatio || 1;
-    // Clear in device pixels with identity transform
+    // Clear in device pixels with identity transform: the whole bitmap, which may be larger
+    // than the view, or a bigger view's picture would show again when the window grows
+    const device = bitmapSize(frame.size, dpr);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, Math.floor(cw * dpr), Math.floor(ch * dpr));
+    ctx.clearRect(
+      0,
+      0,
+      Math.max(ctx.canvas?.width || 0, device.w),
+      Math.max(ctx.canvas?.height || 0, device.h),
+    );
     // No map: the frame has no layers (a map always has its paper and grid), so the canvas
     // stays empty, with no paper edge.
     if (frame.layers.length === 0) return;
@@ -128,6 +114,7 @@ export class Canvas2DBackend implements RenderBackend {
       visible: visiblePaper(view.size, frame.camera),
       settled: this.settled,
       requestRedraw: this.requestRedraw,
+      device,
     };
 
     const plan = this.useCache
@@ -141,24 +128,25 @@ export class Canvas2DBackend implements RenderBackend {
     }
 
     const first = this.prefix ? plan.reuse : 0;
-    const device = { w: Math.max(1, Math.floor(cw * dpr)), h: Math.max(1, Math.floor(ch * dpr)) };
     this.drawLayers(ctx, frame, envLocal, device, first, plan.snapshotAt, () => {
       if (!this.scratch) this.scratch = new OffscreenCanvas(device.w, device.h);
       return this.scratch;
     });
 
-    // the paper's edge is the host's chrome, drawn over every layer
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 3 / dpr; // ~3px in CSS pixels
-    ctx.strokeRect(
-      paperRect.x + ctx.lineWidth / 2,
-      paperRect.y + ctx.lineWidth / 2,
-      paperRect.w - ctx.lineWidth,
-      paperRect.h - ctx.lineWidth,
-    );
-    ctx.restore();
+    // the paper's edge is the host's chrome, drawn over every layer, in the app's colour
+    if (frame.paperEdge) {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.strokeStyle = frame.paperEdge;
+      ctx.lineWidth = 3 / dpr; // 3 device px
+      ctx.strokeRect(
+        paperRect.x + ctx.lineWidth / 2,
+        paperRect.y + ctx.lineWidth / 2,
+        paperRect.w - ctx.lineWidth,
+        paperRect.h - ctx.lineWidth,
+      );
+      ctx.restore();
+    }
 
     ctx.restore();
   }
@@ -198,6 +186,7 @@ export class Canvas2DBackend implements RenderBackend {
       textures: this.textures,
       grid: gridEnv(frame),
       exporting: true,
+      device: out,
     };
     // a scratch of its own, so the screen's is not grown to print size; dropped with the call
     let scratch: OffscreenCanvas | null = null;

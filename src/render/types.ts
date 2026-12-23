@@ -34,6 +34,8 @@ export interface SceneFrame {
   camera: Camera;
   layers: SceneLayer[];
   palette: MapPalette;
+  /** The paper edge's CSS colour, from the app's design token; none is drawn without it. */
+  paperEdge?: string;
 }
 
 /** A layer on the wire: `state` is present only when it differs from the last one posted. */
@@ -53,11 +55,11 @@ export interface WireFrame {
   camera: Camera;
   layers: WireLayer[];
   palette?: MapPalette;
+  paperEdge?: string;
 }
 
 export interface RenderBackend {
-  init(canvas: OffscreenCanvas, pixelRatio: number): void;
-  resize(size: { w: number; h: number }, pixelRatio: number): void;
+  init(canvas: OffscreenCanvas): void;
   render(frame: SceneFrame): void;
   destroy(): void;
 }
@@ -70,7 +72,11 @@ export type RenderMessage =
   | { type: 'drawn' }
   /** Once, after init: which faces the worker loaded (epic 23 story 1's WKWebView probe). */
   | ({ type: 'faces' } & FacesReport)
-  | { type: 'resize'; size: { w: number; h: number }; pixelRatio: number }
+  /**
+   * The canvas element's fixed CSS size, never smaller than the view: the bitmap covers it, so
+   * it keeps its size while the window is resized. Applied with the next frame drawn.
+   */
+  | { type: 'resize'; buffer: { w: number; h: number } }
   | { type: 'render'; frame: WireFrame }
   | { type: 'texture'; id: string; bitmap: ImageBitmap }
   | ExportMessage

@@ -94,3 +94,12 @@ export const PaperGeometry = {
   computePaperRect,
   paperView,
 } as const;
+
+/** A canvas bitmap for a CSS size, in device pixels: the renderer and the element agree on it. */
+export function bitmapSize(size: { w: number; h: number }, pixelRatio: number) {
+  const dpr = pixelRatio || 1;
+  return {
+    w: Math.max(1, Math.floor(size.w * dpr)),
+    h: Math.max(1, Math.floor(size.h * dpr)),
+  };
+}

@@ -163,6 +163,8 @@ export interface BuildOptions {
   /** Build for print: places whose stored `hidden` is true are left out (their numbers stay on
    * the others), as they are the owner's secrets (epic 28). */
   print?: boolean;
+  /** The paper edge's colour (`paper-edge.ts`); the screen's only. */
+  paperEdge?: string;
 }
 
 export interface FrameBuilder {
@@ -557,7 +559,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
 
   return {
     build(rows, mapId, size, pixelRatio, options = {}) {
-      const { preview, camera = IDENTITY_CAMERA, print = false } = options;
+      const { preview, camera = IDENTITY_CAMERA, print = false, paperEdge } = options;
       const map = mapId ? rows.node(mapId) : undefined;
       if (!map) return null;
       const layers: SceneLayer[] = [];
@@ -622,7 +624,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         const state = furnitureState(row, map, ink, paper.color, derived.compass);
         layers.push({ id, type: row.type, visible: state.visible !== false, state });
       }
-      return { size, pixelRatio, paper, camera, layers, palette };
+      return { size, pixelRatio, paper, camera, layers, palette, paperEdge };
     },
   };
 }

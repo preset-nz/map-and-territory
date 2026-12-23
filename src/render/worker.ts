@@ -7,6 +7,7 @@ import { Canvas2DBackend } from '@/render/backends/canvas2d';
 import { createDeltaDecoder } from '@/render/delta';
 import { renderExportPng } from '@/render/export';
 import { loadFaces } from '@/render/faces';
+import { bitmapSize } from '@/render/geometry';
 import type { RenderMessage, SceneFrame } from '@/render/types';
 // the hatch kernel (crates/map-and-territory-hatch), built by `just wasm`
 import hatchWasmUrl from './wasm/hatch.wasm?url';
@@ -14,6 +15,8 @@ import hatchWasmUrl from './wasm/hatch.wasm?url';
 let backend: Canvas2DBackend | null = null;
 let canvasRef: OffscreenCanvas | null = null;
 let lastFrame: SceneFrame | null = null;
+// the canvas element's CSS size (the `resize` message); the bitmap covers it
+let buffer = { w: 0, h: 0 };
 const decoder = createDeltaDecoder();
 // the newest frame not yet drawn: a burst of pointer moves draws once
 let pending: SceneFrame | null = null;
@@ -111,7 +114,7 @@ async function handleInit(msg: Extract<RenderMessage, { type: 'init' }>) {
     canvasRef.height = 1;
   }
 
-  backend.init(msg.canvas, msg.pixelRatio);
+  backend.init(msg.canvas);
   backend.requestRedraw = () => {
     backend?.resourcesChanged();
     redraw();
@@ -122,13 +125,10 @@ async function handleInit(msg: Extract<RenderMessage, { type: 'init' }>) {
   startFaces();
 }
 
+// Setting a canvas's width or height clears it, so the message only records the size and
+// `drawPending` applies it, in the task that draws the picture: nothing empty is presented.
 function handleResize(msg: Extract<RenderMessage, { type: 'resize' }>) {
-  if (canvasRef) {
-    // Resize bitmap to device pixels
-    canvasRef.width = Math.max(1, Math.floor(msg.size.w * (msg.pixelRatio || 1)));
-    canvasRef.height = Math.max(1, Math.floor(msg.size.h * (msg.pixelRatio || 1)));
-  }
-  backend?.resize(msg.size, msg.pixelRatio);
+  buffer = msg.buffer;
 }
 
 // Build with VITE_RENDER_PARITY=1: every frame is also drawn with no cache, on a canvas of its
@@ -145,7 +145,7 @@ function checkParity(frame: SceneFrame) {
     referenceCanvas = new OffscreenCanvas(w, h);
     reference = new Canvas2DBackend();
     reference.useCache = false;
-    reference.init(referenceCanvas, frame.pixelRatio);
+    reference.init(referenceCanvas);
   }
   if (referenceCanvas.width !== w || referenceCanvas.height !== h) {
     referenceCanvas.width = w;
@@ -168,14 +168,13 @@ function drawPending() {
   const frame = pending;
   pending = null;
   if (!frame) return;
-  // Defensive: ensure the bitmap matches incoming frame size × dpr
+  // the only place the bitmap is resized (see `handleResize`)
   const dpr = frame.pixelRatio || 1;
-  const targetW = Math.max(1, Math.floor(frame.size.w * dpr));
-  const targetH = Math.max(1, Math.floor(frame.size.h * dpr));
-  if (canvasRef && (canvasRef.width !== targetW || canvasRef.height !== targetH)) {
-    canvasRef.width = targetW;
-    canvasRef.height = targetH;
-    backend?.resize(frame.size, dpr);
+  const view = frame.size;
+  const target = bitmapSize({ w: Math.max(buffer.w, view.w), h: Math.max(buffer.h, view.h) }, dpr);
+  if (canvasRef && (canvasRef.width !== target.w || canvasRef.height !== target.h)) {
+    canvasRef.width = target.w;
+    canvasRef.height = target.h;
   }
   noteView(frame);
   if (backend) backend.settled = settled;
@@ -225,6 +224,7 @@ function handleDestroy() {
   canvasRef = null;
   lastFrame = null;
   pending = null;
+  buffer = { w: 0, h: 0 };
 }
 
 self.onmessage = (ev: MessageEvent<RenderMessage>) => {

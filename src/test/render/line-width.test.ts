@@ -66,7 +66,7 @@ const frame = (grid: Record<string, unknown>, zoom: number, pixelRatio: number):
 function draw(grid: Record<string, unknown>, zoom: number, pixelRatio: number) {
   const { canvas, strokes } = scaleTrackingCanvas();
   const backend = new Canvas2DBackend();
-  backend.init(canvas as unknown as HTMLCanvasElement, pixelRatio);
+  backend.init(canvas as unknown as HTMLCanvasElement);
   backend.render(frame(grid, zoom, pixelRatio));
   expect(strokes.length).toBeGreaterThan(0);
   return strokes;
