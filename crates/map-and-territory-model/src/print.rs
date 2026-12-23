@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use rhizome_core::{Node, Tree, Value};
 use rhizome_pom::Document;
 
+use super::booklet;
 use super::icon::Mask;
 use super::kinds::{
     DEFAULT_ASPECT, DEFAULT_PAGE_MARGIN_MM, DEFAULT_PAGE_ORIENTATION, DEFAULT_PAGE_SIZE,
@@ -1012,7 +1013,7 @@ pub fn sheet(d: &Doc, map_path: &str, number: usize) -> Option<Sheet> {
 pub fn sheet_with(d: &Doc, map_path: &str, icons: &Icons, number: usize) -> Option<Sheet> {
     let map = d.tree().at(map_path).filter(|n| n.type_name() == "map")?;
     let paper = paper_of(&map);
-    let layout = match map.value("layout") {
+    let layout = match booklet::layout_of(d.tree(), &map) {
         Some(Value::Choice(c)) => MapLayout::parse(&c).unwrap_or_default(),
         _ => MapLayout::default(),
     };

@@ -39,6 +39,7 @@ import {
   pageMap,
   type TreeRow,
 } from './tree';
+import { type DragHandlers, usePageDrag } from './use-page-drag';
 
 const isSelected = (s: Selected, kind: Selected['kind'], id?: string) =>
   s.kind === kind && (id === undefined || ('id' in s && s.id === id));
@@ -96,15 +97,25 @@ export const ScenePanel = memo(function ScenePanel() {
 
 /**
  * A booklet's pages, cover first and back last, each with its map under it (epic 32 story 4).
- * The maps on no page follow under their own heading, so every map stays in reach.
+ * The maps on no page follow under their own heading, so every map stays in reach, and one is
+ * dragged from there onto a page.
  */
 function Pages({ maps, selected }: { maps: readonly string[]; selected: Selected }) {
   const ids = useOrderAt(PAGES_PATH, 'pages');
   const free = useFreeMaps(maps);
+  const run = useRun();
+  const mirror = useMirror();
+  const drag = usePageDrag((map, page) => {
+    const at = mirror.node(page)?.path;
+    const path = mirror.node(map)?.path;
+    if (!at || !path) return;
+    run('page.set-map', { at, map: path });
+    selection.selectPage(page);
+  });
   return (
     <>
       {ids.map((id) => (
-        <PageItem key={id} id={id} free={free} selected={selected} />
+        <PageItem key={id} id={id} free={free} selected={selected} dropping={drag.over === id} />
       ))}
       {free.length > 0 && (
         // biome-ignore lint/a11y/useSemanticElements: a group inside a tree
@@ -115,7 +126,7 @@ function Pages({ maps, selected }: { maps: readonly string[]; selected: Selected
         >
           <p className="px-2 py-1 text-muted-foreground text-xs">Not on a page</p>
           {free.map((map) => (
-            <MapItem key={map.id} id={map.id} selected={selected} />
+            <MapItem key={map.id} id={map.id} selected={selected} drag={drag.handlers(map.id)} />
           ))}
         </div>
       )}
@@ -127,10 +138,13 @@ function PageItem({
   id,
   free,
   selected,
+  dropping,
 }: {
   id: string;
   free: readonly TreeRow[];
   selected: Selected;
+  /** A dragged map is over this page: it goes here when let go. */
+  dropping: boolean;
 }) {
   const row = useShownRow(id);
   const run = useRun();
@@ -139,7 +153,10 @@ function PageItem({
   const map = pageMap(row);
   const setMap = (path: string | null) => run('page.set-map', { at: row.path, map: path });
   return (
-    <>
+    <div
+      data-drop-page={id}
+      className={cn('rounded-sm', dropping && 'ring-1 ring-ring ring-inset')}
+    >
       <Item
         row={row}
         depth={0}
@@ -164,11 +181,22 @@ function PageItem({
         }
       />
       {map && <MapItem id={map} selected={selected} depth={1} />}
-    </>
+    </div>
   );
 }
 
-function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; depth?: number }) {
+function MapItem({
+  id,
+  selected,
+  depth = 0,
+  drag,
+}: {
+  id: string;
+  selected: Selected;
+  depth?: number;
+  /** A map on no page is dragged by its row onto one. */
+  drag?: DragHandlers;
+}) {
   const row = useShownRow(id);
   const layers = useMapLayers(id);
   const base = useShownRow(row?.refs?.base?.node);
@@ -204,6 +232,7 @@ function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; 
         expanded={open}
         onToggleExpanded={() => setOpen((o) => !o)}
         viewOf={base && displayName(base, mirror.schema)}
+        drag={drag}
       />
       {open && furniture.length > 0 && (
         // Its own section: a rule under it parts it from the layers. A group of tree items is
@@ -470,6 +499,7 @@ interface ItemProps {
   from?: FromBase;
   /** The name of the base map, on a view's own row. */
   viewOf?: string;
+  drag?: DragHandlers;
 }
 
 function Item({
@@ -488,6 +518,7 @@ function Item({
   tabbable = true,
   from,
   viewOf,
+  drag,
 }: ItemProps) {
   const run = useRun();
   const remove = useDelete();
@@ -524,6 +555,7 @@ function Item({
       <ContextMenuTrigger
         render={
           <div
+            {...drag}
             role="treeitem"
             title={title}
             aria-selected={selected}
@@ -546,6 +578,7 @@ function Item({
             className={cn(
               'group relative flex h-7 cursor-default items-center gap-1.5 rounded-sm pr-1 text-sm',
               heading && 'mb-1 font-semibold',
+              drag && 'select-none',
               selected
                 ? 'bg-sidebar-accent text-sidebar-accent-foreground'
                 : 'hover:bg-sidebar-accent/50',

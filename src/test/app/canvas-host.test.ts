@@ -6,6 +6,7 @@ import { createElement, StrictMode } from 'react';
 import { vi } from 'vitest';
 import { CanvasHost } from '@/app/canvas-host';
 import { mapExporter } from '@/app/export/render';
+import { selection } from '@/app/selection';
 import { camera, FIT, toPaper } from '@/app/view/camera';
 import { paperView, viewToFitted } from '@/render/geometry';
 import schema from '../schema.json';
@@ -232,4 +233,21 @@ describe('the canvas host', () => {
     act(() => camera.set(FIT));
     expect(second.render).toHaveBeenCalledTimes(3);
   });
+});
+
+it('says a booklet’s blank page is left blank', async () => {
+  const booklet: Row[] = rows
+    .map((r) => (r.id === 'c' ? { ...r, values: { booklet: 'spine' } } : r))
+    .concat([row('page', '/pages/page', 'page')]);
+  const connect = backend.view;
+  backend.view = async () => ({ ...(await connect()), rows: booklet });
+  try {
+    const { view } = await start();
+    expect(view.queryByText('Intentionally left blank')).toBeNull();
+    act(() => selection.selectPage('page'));
+    expect(view.getByText('Intentionally left blank')).toBeTruthy();
+  } finally {
+    backend.view = connect;
+    selection.clear();
+  }
 });

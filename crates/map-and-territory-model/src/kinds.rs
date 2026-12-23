@@ -123,6 +123,16 @@ pub const MAP_LAYOUTS: &[&str] = &[
     "map-inner",
     "map-band",
 ];
+const MAP_LAYOUT_LABELS: &[(&str, &str)] = &[
+    ("map-top", "Map on top, key below"),
+    ("map-top-2col", "Map on top, key in two columns"),
+    ("map-top-3col", "Map on top, key in three columns"),
+    ("map-bottom", "Key on top, map below"),
+    ("map-full", "Map alone, key on its own pages"),
+    ("map-outer", "Map on the outer side, key beside it"),
+    ("map-inner", "Map on the inner side, key beside it"),
+    ("map-band", "Map in a band, key below"),
+];
 /// What kind of place a location is: for filtering, and for the legend later.
 pub const LOCATION_CATEGORIES: &[&str] = &[
     "settlement",
@@ -372,16 +382,7 @@ pub fn declare(k: &mut Kinds) {
             )
             .choice("layout", MAP_LAYOUTS, "map-top")
             .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page. In a PDF, odd pages are right-hand ones and even pages left-hand, so the outer and inner sides change over with the page.")
-            .choice_labels(&[
-                ("map-top", "Map on top, key below"),
-                ("map-top-2col", "Map on top, key in two columns"),
-                ("map-top-3col", "Map on top, key in three columns"),
-                ("map-bottom", "Key on top, map below"),
-                ("map-full", "Map alone, key on its own pages"),
-                ("map-outer", "Map on the outer side, key beside it"),
-                ("map-inner", "Map on the inner side, key beside it"),
-                ("map-band", "Map in a band, key below"),
-            ])
+            .choice_labels(MAP_LAYOUT_LABELS)
             .bool("visible", true)
             .described("Visible", "Whether the map is shown.")
             // The sheet style (map furniture §3): furniture left on `map` follows these.
@@ -1035,6 +1036,9 @@ pub fn declare(k: &mut Kinds) {
             .in_categories(&["pages"])
             .text("name", "Page")
             .described("Name", "What you call the page.")
+            .choice("layout", MAP_LAYOUTS, "map-top")
+            .described("Layout", "Where this page's map sits and where its key goes. It starts as the map's own layout when the map is put on the page. In a PDF, odd pages are right-hand ones and even pages left-hand, so the outer and inner sides change over with the page.")
+            .choice_labels(MAP_LAYOUT_LABELS)
             .reference(super::booklet::MAP)
             .check(super::booklet::check_page),
     )

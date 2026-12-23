@@ -12,7 +12,7 @@ export interface TreeRow {
 }
 
 /** Whether the campaign is a booklet of pages rather than a collection of maps (epic 32). */
-export function isBooklet(campaign: TreeRow | undefined): boolean {
+export function isBooklet(campaign: Pick<TreeRow, 'values'> | undefined): boolean {
   const b = campaign?.values?.booklet;
   return typeof b === 'string' && b !== 'none';
 }

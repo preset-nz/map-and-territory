@@ -4643,6 +4643,7 @@
       "id": "00000000000000000000000060",
       "type": "page",
       "values": {
+        "layout": "map-top",
         "name": "Page 01"
       },
       "refs": {
@@ -4657,6 +4658,7 @@
       "id": "00000000000000000000000061",
       "type": "page",
       "values": {
+        "layout": "map-top-2col",
         "name": "Page 02"
       },
       "refs": {
@@ -4671,6 +4673,7 @@
       "id": "00000000000000000000000062",
       "type": "page",
       "values": {
+        "layout": "map-top-3col",
         "name": "Page 03"
       },
       "refs": {
@@ -4685,6 +4688,7 @@
       "id": "00000000000000000000000063",
       "type": "page",
       "values": {
+        "layout": "map-bottom",
         "name": "Page 04"
       },
       "refs": {
@@ -4699,6 +4703,7 @@
       "id": "00000000000000000000000064",
       "type": "page",
       "values": {
+        "layout": "map-full",
         "name": "Page 05"
       },
       "refs": {
@@ -4713,6 +4718,7 @@
       "id": "00000000000000000000000065",
       "type": "page",
       "values": {
+        "layout": "map-top",
         "name": "Page 06"
       },
       "refs": {
@@ -4727,6 +4733,7 @@
       "id": "00000000000000000000000066",
       "type": "page",
       "values": {
+        "layout": "map-top",
         "name": "Page 07"
       },
       "refs": {

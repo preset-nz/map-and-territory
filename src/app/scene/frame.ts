@@ -72,6 +72,8 @@ interface FrameProjection {
   viewCoast?: Record<string, Record<string, CoastShape>>;
   /** What a terrain id a palette lacks draws as, by palette node id (Rust's `terrain.rs`). */
   stands?: Record<string, Record<string, string>>;
+  /** The layout each map on a booklet's page prints with, by map id (Rust's `booklet.rs`). */
+  placed?: Record<string, string>;
   /** Each map's named hexes, by map id (Rust's `coords.rs`). */
   coordinates?: Record<string, HexNames>;
   /** What each view draws, bottom first, by map id (Rust's `views.rs`). */
@@ -84,6 +86,11 @@ const projectionOf = (rows: RowSource): FrameProjection => {
   const p = rows.projection;
   return typeof p === 'object' && p !== null ? (p as FrameProjection) : {};
 };
+
+/** The layout of the page a map is on; undefined while it is on none. */
+export function placedLayout(rows: RowSource, mapId: string): string | undefined {
+  return projectionOf(rows).placed?.[mapId];
+}
 
 /** The layers a map draws, bottom first: its own, or a view's stack. */
 export function mapStack(rows: RowSource, map: FrameRow): readonly string[] {

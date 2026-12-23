@@ -5,7 +5,8 @@ import { createSelection } from '@preset.nz/app-kit/core';
 import { useMirror } from '@preset.nz/pom';
 import { useSyncExternalStore } from 'react';
 import type { DocRow } from './mirror';
-import { type FrameRow, MAPS_PATH, type RowSource } from './scene/frame';
+import { CAMPAIGN_PATH, type FrameRow, MAPS_PATH, type RowSource } from './scene/frame';
+import { isBooklet } from './scene/tree';
 
 export type Selected =
   | { kind: 'none' }
@@ -62,11 +63,13 @@ export function ownLayer(selected: Selected, rows: RowSource): string | null {
 }
 
 /**
- * The map that is drawn: the selected map, or the selected layer's map (the view it was picked
- * in); otherwise the first map in `maps` order. A selection whose node has gone falls through to
+ * The map that is drawn: the selected map, a selected page's map, or the selected layer's map
+ * (the view it was picked in); otherwise the first map in `maps` order. A booklet's page with
+ * no map draws none. A selection whose node has gone falls through to
  * the first map.
  */
 export function activeMapId(selected: Selected, rows: RowSource): string | null {
+  if (isBlankPage(selected, rows)) return null;
   if (selected.kind === 'map' && rows.node(selected.id)) return selected.id;
   if (selected.kind === 'page') {
     const map = rows.node(selected.id)?.refs?.map?.node;
@@ -78,6 +81,29 @@ export function activeMapId(selected: Selected, rows: RowSource): string | null 
     if (map) return map;
   }
   return rows.nodeAt(MAPS_PATH)?.orders?.maps?.[0] ?? null;
+}
+
+/** Whether the selection is a booklet's page with no map on it. */
+export function isBlankPage(selected: Selected, rows: RowSource): boolean {
+  if (selected.kind !== 'page' || !isBooklet(rows.nodeAt(CAMPAIGN_PATH))) return false;
+  const page = rows.node(selected.id);
+  if (!page) return false;
+  const map = page.refs?.map?.node;
+  return !map || !rows.node(map);
+}
+
+/** [`isBlankPage`], kept current. */
+export function useBlankPage(): boolean {
+  const mirror = useMirror();
+  const subscribe = (f: () => void) => {
+    const a = mirror.subscribe(f);
+    const b = selection.subscribe(f);
+    return () => {
+      a();
+      b();
+    };
+  };
+  return useSyncExternalStore(subscribe, () => isBlankPage(selection.get(), mirror));
 }
 
 /** The active map, kept current as the selection or the document changes. */

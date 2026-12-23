@@ -5,6 +5,8 @@ use rhizome_pom::{Document, MemoryStore};
 use serde_json::json;
 
 use super::booklet::{padded, step, PAGES};
+use super::derived::Derived;
+use super::print::sheet;
 use super::MapAndTerritory;
 
 type Doc = Document<MapAndTerritory>;
@@ -255,4 +257,89 @@ fn set_map_puts_a_map_on_a_page_and_takes_it_off() {
     assert!(d
         .run("page.set-map", &json!({ "at": "/maps/map", "map": null }))
         .is_err());
+}
+
+/// The layout stored on the node at `at`, when it has one of its own.
+fn stored(d: &Doc, at: &str) -> Option<String> {
+    let n = d.tree().at(at).unwrap();
+    match n.is_set("layout").then(|| n.value("layout")).flatten() {
+        Some(Value::Choice(c)) => Some(c),
+        _ => None,
+    }
+}
+
+fn set_layout(d: &mut Doc, at: &str, layout: &str) {
+    d.run(
+        "value.set",
+        &json!({ "at": at, "key": "layout", "value": layout }),
+    )
+    .unwrap();
+}
+
+#[test]
+fn turning_the_booklet_on_gives_each_page_its_maps_layout() {
+    let mut d = doc(2);
+    set_layout(&mut d, "/maps/map", "map-bottom");
+    set(&mut d, "spine");
+    assert_eq!(stored(&d, &page_at(&d, 1)).as_deref(), Some("map-bottom"));
+    // a map that never chose one gives the page the one it prints with
+    assert_eq!(stored(&d, &page_at(&d, 2)).as_deref(), Some("map-top"));
+    assert_eq!(stored(&d, &page_at(&d, 0)), None, "a blank page");
+    // another type of booklet is not turning it on
+    let one = page_at(&d, 1);
+    set_layout(&mut d, &one, "map-full");
+    set(&mut d, "stapled");
+    assert_eq!(stored(&d, &page_at(&d, 1)).as_deref(), Some("map-full"));
+    // on again, the pages kept take the maps' layouts as they are now
+    set(&mut d, "none");
+    set_layout(&mut d, "/maps/map", "map-band");
+    set(&mut d, "spine");
+    assert_eq!(stored(&d, &page_at(&d, 1)).as_deref(), Some("map-band"));
+}
+
+#[test]
+fn placing_a_map_copies_its_layout_and_taking_it_off_leaves_it() {
+    let mut d = doc(2);
+    set(&mut d, "spine");
+    let (cover, first) = (page_at(&d, 0), page_at(&d, 1));
+    set_layout(&mut d, "/maps/map-2", "map-bottom");
+    d.run("page.set-map", &json!({ "at": first, "map": null }))
+        .unwrap();
+    d.run(
+        "page.set-map",
+        &json!({ "at": cover, "map": "/maps/map-2" }),
+    )
+    .unwrap_err();
+    // onto a page with a map: the other takes its place, with its own layout
+    set_layout(&mut d, &first, "map-full");
+    d.run("page.set-map", &json!({ "at": first, "map": "/maps/map" }))
+        .unwrap();
+    assert_eq!(d.tree().undo_label(), Some("Put Map on Page"));
+    assert_eq!(stored(&d, &first).as_deref(), Some("map-top"));
+    // the same map again keeps what the page has
+    set_layout(&mut d, &first, "map-inner");
+    d.run("page.set-map", &json!({ "at": first, "map": "/maps/map" }))
+        .unwrap();
+    assert_eq!(stored(&d, &first).as_deref(), Some("map-inner"));
+    d.run("page.set-map", &json!({ "at": first, "map": null }))
+        .unwrap();
+    assert_eq!(stored(&d, "/maps/map"), None, "never written");
+}
+
+#[test]
+fn a_map_prints_with_its_pages_layout_and_with_its_own_on_no_page() {
+    let mut d = doc(1);
+    set(&mut d, "spine");
+    let one = page_at(&d, 1);
+    set_layout(&mut d, &one, "map-full");
+    let size = |d: &Doc| sheet(d, "/maps/map", 1).unwrap().map;
+    let full = size(&d);
+    let id = d.tree().at("/maps/map").unwrap().id().to_string();
+    assert_eq!(Derived::of(d.tree()).placed[&id], "map-full");
+    set(&mut d, "none");
+    assert!(Derived::of(d.tree()).placed.is_empty());
+    let own = size(&d);
+    assert_ne!(full, own);
+    set_layout(&mut d, "/maps/map", "map-full");
+    assert_eq!(size(&d), full);
 }

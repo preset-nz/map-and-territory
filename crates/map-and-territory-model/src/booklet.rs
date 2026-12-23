@@ -12,8 +12,13 @@
 //! pages yet gets a cover, a page per map and a back, and the pages pad to the type);
 //! `pages.add` adds the type's step of blank pages before the back; `page.set-map` puts a map
 //! on a page, or takes it off.
+//!
+//! A page has its own `layout` (story 4b), copied from its map when the map is placed or the
+//! booklet is turned on, and it is the one that prints while the map is on the page
+//! ([`layout_of`]). The map's own `layout` is never written by any of this. A page that
+//! stores none, as in files from before it had one, prints with its map's.
 
-use rhizome_core::{Edit, Node, NodeId, Ref, Value};
+use rhizome_core::{Edit, Node, NodeId, Ref, Tree, Value};
 use rhizome_pom::{payload, Commands, Document, Error, Outcome};
 use serde::Deserialize;
 
@@ -27,6 +32,8 @@ type Doc = Document<MapAndTerritory>;
 pub const PAGES: &str = "pages";
 /// The reference key from a page to its map.
 pub const MAP: &str = "map";
+/// The value a map and a page keep their page layout under.
+pub const LAYOUT: &str = "layout";
 /// The campaign's booklet types: none (a collection of maps), a spine booklet, stapled pages.
 pub const BOOKLETS: &[&str] = &["none", "spine", "stapled"];
 /// Cover, two pages, back.
@@ -79,6 +86,34 @@ fn settings(campaign: &Node<'_>) -> (String, bool) {
     };
     let double = !matches!(campaign.value("doubleSided"), Some(Value::Bool(false)));
     (kind, double)
+}
+
+/// The page `map` is on: in a booklet, the page that shows it. A collection keeps its pages,
+/// but no map is on one.
+pub fn page_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {
+    if settings(&tree.at(CAMPAIGN)?).0 == "none" {
+        return None;
+    }
+    map.referrers()
+        .into_iter()
+        .find(|(r, key)| *key == MAP && r.type_name() == "page")
+        .map(|(r, _)| r)
+}
+
+/// The layout `map` prints with: its page's while it is on one, else its own.
+pub fn layout_of(tree: &Tree, map: &Node<'_>) -> Option<Value> {
+    page_of(tree, map)
+        .filter(|page| page.is_set(LAYOUT))
+        .and_then(|page| page.value(LAYOUT))
+        .or_else(|| map.value(LAYOUT))
+}
+
+/// Gives the page its map's layout.
+fn copy_layout(tx: &mut Edit<'_>, page: NodeId, map: NodeId) -> rhizome_core::Result<()> {
+    match tx.at(map).and_then(|m| m.value(LAYOUT)) {
+        Some(layout) => tx.set_value(page, LAYOUT, layout),
+        None => Ok(()),
+    }
 }
 
 /// The campaign's booklet type and its step.
@@ -135,6 +170,7 @@ fn new_page(
     tx.set_value(page, "name", Value::Text(name))?;
     if let Some(map) = map {
         tx.set_ref(page, MAP, Ref::here(map))?;
+        copy_layout(tx, page, map)?;
     }
     Ok(page)
 }
@@ -237,6 +273,7 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
                 return Err(Error::Payload("the booklet is that already".into()));
             };
             let pages = pages_id(d)?;
+            let turned_on = booklet_of(d).0 == "none" && kind != "none";
             let label = match (&a.booklet, kind.as_str()) {
                 (Some(_), "none") => "Make Collection",
                 (Some(_), _) => "Make Booklet",
@@ -252,6 +289,15 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
                     }
                     if page_ids(tx, pages).is_empty() {
                         build(tx, pages)?;
+                    }
+                    if turned_on {
+                        // the pages kept from before take their maps' layouts as they are now
+                        for page in page_ids(tx, pages) {
+                            let map = tx.at(page).and_then(|p| p.resolve(MAP)).map(|m| m.id());
+                            if let Some(map) = map {
+                                copy_layout(tx, page, map)?;
+                            }
+                        }
                     }
                     let n = page_ids(tx, pages).len();
                     pad(tx, pages, padded(n, step(&kind, double)))
@@ -307,7 +353,14 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
             };
             Ok(Outcome::from(
                 d.edit(label, |tx| match map {
-                    Some(m) => tx.set_ref(page, MAP, Ref::here(m)),
+                    Some(m) => {
+                        // the map already there keeps the page's layout
+                        let there = tx.at(page).and_then(|p| p.resolve(MAP)).map(|n| n.id());
+                        if there != Some(m) {
+                            copy_layout(tx, page, m)?;
+                        }
+                        tx.set_ref(page, MAP, Ref::here(m))
+                    }
                     None => tx.clear_ref(page, MAP),
                 })?
                 .1,

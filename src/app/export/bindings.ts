@@ -2,10 +2,10 @@
 // (src-tauri/src/menu.rs); the webview enables it with an active map and runs the export.
 import type { Binding } from '@preset.nz/app-kit/core';
 import { useMirror } from '@preset.nz/pom';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { DocRows } from '../mirror';
 import { notice } from '../notice';
-import { CAMPAIGN_PATH } from '../scene/frame';
+import { CAMPAIGN_PATH, MAPS_PATH } from '../scene/frame';
 import { displayName } from '../scene/tree';
 import { useActiveMapId } from '../selection';
 import { type ExportFormat, exportCampaign, exportMap } from './command';
@@ -26,13 +26,14 @@ export const EXPORT_CAMPAIGN_PDF = 'file.export-campaign-pdf';
 export function exportBindings(
   mapId: string | null,
   run: (format: ExportFormat | 'campaign') => void,
+  anyMap: boolean = mapId !== null,
 ): Record<string, Binding> {
-  // with no map selected the first is active, so an active map means the campaign has one
+  // no map is active on a booklet's blank page, where the campaign's maps still export
   const enabled = mapId !== null;
   return {
     [EXPORT_PNG]: { enabled, run: () => run('png') },
     [EXPORT_PDF]: { enabled, run: () => run('pdf') },
-    [EXPORT_CAMPAIGN_PDF]: { enabled, run: () => run('campaign') },
+    [EXPORT_CAMPAIGN_PDF]: { enabled: anyMap, run: () => run('campaign') },
   };
 }
 
@@ -68,5 +69,9 @@ export function useExportBindings(): Record<string, Binding> {
     },
     [mirror, mapId],
   );
-  return useMemo(() => exportBindings(mapId, run), [mapId, run]);
+  const anyMap = useSyncExternalStore(
+    (f) => mirror.subscribe(f),
+    () => (mirror.nodeAt(MAPS_PATH)?.orders?.maps?.length ?? 0) > 0,
+  );
+  return useMemo(() => exportBindings(mapId, run, anyMap), [mapId, run, anyMap]);
 }

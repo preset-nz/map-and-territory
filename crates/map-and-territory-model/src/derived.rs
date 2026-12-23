@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use rhizome_core::Tree;
+use rhizome_core::{Tree, Value};
 use serde::Serialize;
 
 use super::coast::{self, Coast};
@@ -17,7 +17,7 @@ use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
 use super::print::PaperSize;
 use super::setting::{self, SettingFacts};
-use super::{compass, locations, print, terrain, views};
+use super::{booklet, compass, locations, print, terrain, views};
 use rhizome_core::Node;
 
 /// The campaign's derived values, by node id.
@@ -49,6 +49,10 @@ pub struct Derived {
     pub stands: BTreeMap<String, BTreeMap<String, String>>,
     /// Each setting's lock, linked colours and followers, by palette node id (`setting.rs`).
     pub settings: BTreeMap<String, SettingFacts>,
+    /// The maps on a booklet's pages, by map node id, each with the layout it prints with
+    /// there (`booklet::layout_of`). A map that isn't here is on no page.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub placed: BTreeMap<String, String>,
     /// Each map's named hexes, by map node id, whether or not the grid prints them
     /// (`coords.rs`, epic 38).
     pub coordinates: BTreeMap<String, HexNames>,
@@ -123,6 +127,11 @@ impl Derived {
                 if node.type_name() == "compass" {
                     out.compass
                         .insert(node.id().to_string(), compass::labels_of(&node));
+                }
+            }
+            if booklet::page_of(tree, &map).is_some() {
+                if let Some(Value::Choice(layout)) = booklet::layout_of(tree, &map) {
+                    out.placed.insert(map.id().to_string(), layout);
                 }
             }
             let grid = coords::Grid::of(&map);

@@ -11,12 +11,12 @@ import {
 } from '@preset.nz/facets';
 import { type Channel, type Mirror, useMirror, useNode } from '@preset.nz/pom';
 import { Button } from '@preset.nz/ux-kit';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { EDGE_KINDS } from '@/layers/adapters/coast';
 import { useChannel } from '../document';
 import { setDocumentFolder } from '../files';
 import { type OwnSetting, useOwnSettings } from '../mirror';
-import { CAMPAIGN_PATH, mapTerrains, settingFollowers } from '../scene/frame';
+import { CAMPAIGN_PATH, mapTerrains, placedLayout, settingFollowers } from '../scene/frame';
 import { displayName, type TreeRow } from '../scene/tree';
 import { isForeign, owningMapId, selection, useActiveMapId } from '../selection';
 import {
@@ -57,7 +57,19 @@ interface Target {
   id: string;
 }
 
-const scopeKey = (type: string) => `inspector:${type}`;
+const scopeKey = (type: string, layout = true) =>
+  layout ? `inspector:${type}` : `inspector:${type}:no-layout`;
+
+/** The map a node's layout is about: the map itself, or the one on a page. */
+const layoutMap = (row: Pick<TreeRow, 'id' | 'type' | 'refs'> | undefined) =>
+  row?.type === 'map' ? row.id : row?.type === 'page' ? (row.refs?.map?.node ?? null) : null;
+
+/**
+ * Whether a node's Layout field shows (epic 32 story 4b): a page's while it has a map, a
+ * map's while it is on no page. `placed` is the layout of the page the map is on.
+ */
+export const showsLayout = (type: string, placed: string | undefined) =>
+  type === 'page' ? placed !== undefined : type !== 'map' || placed === undefined;
 
 const infoOf = (mirror: Mirror, type: string): ValueInfo[] =>
   (mirror.schema.types.find((t) => t.name === type)?.values ?? []) as ValueInfo[];
@@ -140,8 +152,12 @@ export function scopeOf(
     schema,
     read: (t, ctx: Ctx) => {
       const node = ctx.mirror.node(t.id);
+      // a page from before it had a layout of its own shows the one it prints with
+      const map = type === 'page' ? layoutMap(node) : null;
+      const layout = map ? placedLayout(ctx.mirror, map) : undefined;
       return {
         ...readValues(node?.values, info),
+        ...(layout ? { layout } : {}),
         ...readRefs(node?.refs, refs, type, ctx.mirror),
         ...(EDGE_KINDS.has(type) ? readCoast(node?.values, terrains) : {}),
       };
@@ -232,9 +248,15 @@ export function Inspector() {
   const documentPath = useDocument()?.path ?? null;
   setDocumentFolder(documentPath);
   const own = useOwnSettings();
+  const onPage = layoutMap(row);
+  const placed = useSyncExternalStore(
+    (f) => mirror.subscribe(f),
+    () => (onPage ? placedLayout(mirror, onPage) : undefined),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new `placed` re-reads the fields
   const ctx = useMemo<Ctx>(
     () => ({ mirror, channel, folder: documentPath, target: id, own }),
-    [mirror, channel, documentPath, id, own],
+    [mirror, channel, documentPath, id, own, placed],
   );
 
   const settings = useSettingNames(channel);
@@ -246,14 +268,18 @@ export function Inspector() {
       ? mapTerrains(mirror, row?.parent ?? null).map(({ id, name }) => ({ id, name }))
       : [];
   const terrainKey = JSON.stringify(terrains);
+  const layout = !type || showsLayout(type, placed);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `terrainKey` stands for `terrains`
   const registered = useMemo(() => {
     if (!type) return null;
-    const info = infoOf(mirror, type);
+    const info = infoOf(mirror, type).filter((v) => layout || v.key !== 'layout');
     if (info.length === 0) return null;
-    registerScope(scopeKey(type), scopeOf(type, info, refsOf(mirror, type), settings, terrains));
+    registerScope(
+      scopeKey(type, layout),
+      scopeOf(type, info, refsOf(mirror, type), settings, terrains),
+    );
     return type;
-  }, [mirror, type, mirror.schema, settings, terrainKey]);
+  }, [mirror, type, mirror.schema, settings, terrainKey, layout]);
 
   if (id && row && isForeign(mirror, id, mapId)) {
     return <InBase id={id} mapId={owningMapId(mirror, id)} />;
@@ -263,7 +289,7 @@ export function Inspector() {
   }
   return (
     <PropertyPanel
-      scopeKey={scopeKey(registered)}
+      scopeKey={scopeKey(registered, layout)}
       selection={{ id }}
       ctx={ctx}
       emptyState={<p className="p-3 text-sm text-muted-foreground">Nothing to edit.</p>}
