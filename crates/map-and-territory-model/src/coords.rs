@@ -154,9 +154,29 @@ fn offset(q: i32, r: i32, flat: bool) -> (i32, i32) {
     }
 }
 
+/// Whether the map prints its hexes' names (the grid's Coordinates).
+pub(crate) fn printed(map: &Node<'_>) -> bool {
+    map.order("layers")
+        .into_iter()
+        .find(|n| n.type_name() == "hexgrid")
+        .is_some_and(|g| matches!(g.value("coordinates"), Some(Value::Choice(c)) if c == "cells"))
+}
+
+/// Where the hex at axial `(q, r)` stands in reading order: its row from the top of the page,
+/// then its column from the left, however the rows are numbered.
+pub(crate) fn reading(q: i64, r: i64, flat: bool) -> (i32, i32) {
+    let (col, row) = offset(within(q), within(r), flat);
+    (row, col)
+}
+
+/// A stored coordinate as the tiling's: anything this far out is off every paper.
+fn within(n: i64) -> i32 {
+    n.clamp(-1_000_000, 1_000_000) as i32
+}
+
 /// A grid with the column and rows it counts from found, so naming many hexes looks for them
 /// once.
-struct Naming<'a> {
+pub(crate) struct Naming<'a> {
     grid: &'a Grid,
     left: i32,
     top: i32,
@@ -165,7 +185,7 @@ struct Naming<'a> {
 
 impl<'a> Naming<'a> {
     /// None when no hex of the grid has a name.
-    fn of(grid: &'a Grid) -> Option<Self> {
+    pub(crate) fn of(grid: &'a Grid) -> Option<Self> {
         let mut found: Option<Self> = None;
         for t in tiles(grid.paper, grid.size, grid.flat) {
             if !grid.on_paper(t.col, t.row) {
@@ -182,6 +202,12 @@ impl<'a> Naming<'a> {
             n.bottom = n.bottom.max(t.row);
         }
         found
+    }
+
+    /// The name of the hex at axial `(q, r)`, None off the paper: [`name`], counted once.
+    pub(crate) fn hex(&self, q: i64, r: i64) -> Option<String> {
+        let (col, row) = offset(within(q), within(r), self.grid.flat);
+        self.at(col, row)
     }
 
     /// The name of the hex at this offset column and row, None off the paper.

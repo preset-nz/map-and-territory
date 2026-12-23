@@ -6,7 +6,8 @@
 //!
 //! The key ([`key`]) lists a map's places by number for a print ([`Key::printable`] leaves
 //! out the hidden). [`places`] numbers them, once: the key reads it, and so does the
-//! `Derived` projection the window gets (`derived.rs`).
+//! `Derived` projection the window gets (`derived.rs`). On a map that prints its hexes' names
+//! each place in the key carries one (epic 38), and the unnumbered ones are listed by it.
 //!
 //! Commands: `location.set-icon` gives a place a drawing of its own (epic 39, `icon.rs`);
 //! `locations.add` puts a location on a hex; `locations.hex` grows a location into
@@ -22,7 +23,7 @@ use serde_json::json;
 
 use super::commands::next_name;
 use super::kinds::LOCATION_CATEGORY_LABELS;
-use super::{icon, texture, MapAndTerritory};
+use super::{coords, icon, texture, MapAndTerritory};
 
 type Doc = Document<MapAndTerritory>;
 
@@ -39,6 +40,9 @@ pub struct KeyEntry {
     pub name: String,
     /// The category's name ("Shrine").
     pub category: String,
+    /// The name of its hex ("C4"), on a map that prints them: an area's first in reading
+    /// order. None when no hex of it has one.
+    pub at: Option<String>,
     pub description: String,
     /// The path of the place's own drawing (epic 39), as written; a print sets it where the
     /// number would be.
@@ -48,7 +52,9 @@ pub struct KeyEntry {
     pub hidden: bool,
 }
 
-/// A map's key: every place, numbered layers first in their numbering, then the rest.
+/// A map's key: every place, numbered layers first in their numbering, then the rest. The
+/// rest run in the layers' order, or on a map that prints its hexes' names by where they are,
+/// row by row down the page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Key {
     /// The map's name, for the page's heading.
@@ -113,7 +119,10 @@ pub fn key(d: &Doc, map: &str) -> Option<Key> {
     let map = d.tree().at(map).filter(|n| n.type_name() == "map")?;
     let off =
         |n: &Node<'_>, key: &str, on: bool| matches!(n.value(key), Some(Value::Bool(b)) if b != on);
-    let entries = places(&map)
+    let grid = coords::Grid::of(&map);
+    let printed = coords::printed(&map);
+    let naming = printed.then(|| coords::Naming::of(&grid)).flatten();
+    let mut entries: Vec<((i32, i32), KeyEntry)> = places(&map)
         .into_iter()
         .map(
             |Placed {
@@ -121,21 +130,42 @@ pub fn key(d: &Doc, map: &str) -> Option<Key> {
                  place,
                  number,
              }| {
+                let mut hexes = hexes_of(&place);
+                hexes.sort_by_key(|&(q, r)| coords::reading(q, r, grid.flat));
+                // the hex the key names, else the first: where an unnumbered place is listed
+                let named = naming.as_ref().and_then(|n| {
+                    hexes
+                        .iter()
+                        .find_map(|&(q, r)| Some(((q, r), n.hex(q, r)?)))
+                });
+                let stands = named
+                    .as_ref()
+                    .map(|(hex, _)| *hex)
+                    .or_else(|| hexes.first().copied())
+                    .map_or((0, 0), |(q, r)| coords::reading(q, r, grid.flat));
                 let category = text(&place, "category");
-                KeyEntry {
+                let entry = KeyEntry {
                     number,
                     name: text(&place, "name"),
                     category: LOCATION_CATEGORY_LABELS
                         .iter()
                         .find(|(id, _)| *id == category)
                         .map_or(category.clone(), |(_, label)| (*label).to_string()),
+                    at: named.map(|(_, name)| name),
                     description: text(&place, "description"),
                     icon: place.reference("icon").and_then(|r| r.file.clone()),
                     hidden: off(&place, "hidden", false) || off(&layer, "visible", true),
-                }
+                };
+                (stands, entry)
             },
         )
         .collect();
+    if printed {
+        // numbered places come first and keep their order
+        let rest = entries.partition_point(|(_, e)| e.number.is_some());
+        entries[rest..].sort_by_key(|(stands, _)| *stands);
+    }
+    let entries = entries.into_iter().map(|(_, e)| e).collect();
     Some(Key {
         map: text(&map, "name"),
         entries,

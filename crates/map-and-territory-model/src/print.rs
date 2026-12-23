@@ -196,7 +196,7 @@ pub struct Run {
     pub y: f64,
     pub size: f64,
     pub bold: bool,
-    /// Set in grey, for the category after a name.
+    /// Set in grey, for the hex's name and the category after a place's name.
     pub grey: bool,
     pub text: String,
 }
@@ -356,11 +356,44 @@ fn key_pages(
             .filter(|l| !l.is_empty())
             .collect()
     };
-    let height_of = |body: &[String]| {
-        KEY_GAP + KEY_NAME * (1.0 + NAME_LEAD) + body.len() as f64 * KEY_TEXT * TEXT_LINE
+    // the hex's name and the category, in grey after the name, under it when the column is too
+    // narrow for both
+    let tag_of = |e: &KeyEntry| match &e.at {
+        None => e.category.clone(),
+        Some(at) if e.category.is_empty() => at.clone(),
+        Some(at) => format!("{at} · {}", e.category),
+    };
+    let name_of = |e: &KeyEntry| -> String {
+        match e.name.trim() {
+            "" => "Untitled".into(),
+            name => name.into(),
+        }
+    };
+    let after_of = |e: &KeyEntry| {
+        indent + text_width(&name_of(e), KEY_NAME) * BOLD_WIDTH + KEY_NAME * NAME_TO_CATEGORY
+    };
+    // the grey lines under the name; none when the tag fits after it
+    let under_of = |e: &KeyEntry| -> Vec<String> {
+        let tag = tag_of(e);
+        if after_of(e) + text_width(&tag, KEY_TEXT) <= col_w {
+            Vec::new()
+        } else if e.at.is_some() {
+            wrap(&tag, KEY_TEXT, col_w - indent)
+        } else {
+            vec![tag]
+        }
+    };
+    let height_of = |e: &KeyEntry, body: &[String]| {
+        // without a hex's name the line under the name isn't counted, as before there was one
+        let under = match under_of(e).len() {
+            n if n > 0 && e.at.is_some() => KEY_TEXT * (CATEGORY_DROP + (n - 1) as f64 * TEXT_LINE),
+            _ => 0.0,
+        };
+        KEY_GAP + KEY_NAME * (1.0 + NAME_LEAD) + under + body.len() as f64 * KEY_TEXT * TEXT_LINE
     };
     let heading = KEY_TITLE * (1.0 + TITLE_GAP);
-    let first = first.filter(|b| b.top + heading + height_of(&body_of(entries[0])) <= b.bottom);
+    let first =
+        first.filter(|b| b.top + heading + height_of(entries[0], &body_of(entries[0])) <= b.bottom);
     let on_map_page = first.is_some();
 
     let mut pages: Vec<KeyPage> = Vec::new();
@@ -396,7 +429,7 @@ fn key_pages(
     let mut col_top = y;
     for e in entries {
         let body = body_of(e);
-        if y + height_of(&body) > band.bottom && in_col > 0 {
+        if y + height_of(e, &body) > band.bottom && in_col > 0 {
             col += 1;
             in_col = 0;
             if col == cols {
@@ -424,20 +457,15 @@ fn key_pages(
         } else if let Some(n) = e.number {
             push(&mut runs, KEY_NAME, true, false, x, y, &n.to_string());
         }
-        let name = if e.name.trim().is_empty() {
-            "Untitled"
-        } else {
-            e.name.trim()
-        };
-        push(&mut runs, KEY_NAME, true, false, x + indent, y, name);
-        // the category in grey after the name, under it when the column is too narrow for both
-        let after =
-            x + indent + text_width(name, KEY_NAME) * BOLD_WIDTH + KEY_NAME * NAME_TO_CATEGORY;
-        if after + text_width(&e.category, KEY_TEXT) <= x + col_w {
-            push(&mut runs, KEY_TEXT, false, true, after, y, &e.category);
-        } else {
-            y += KEY_TEXT * CATEGORY_DROP;
-            push(&mut runs, KEY_TEXT, false, true, x + indent, y, &e.category);
+        push(&mut runs, KEY_NAME, true, false, x + indent, y, &name_of(e));
+        let under = under_of(e);
+        if under.is_empty() {
+            let after = x + after_of(e);
+            push(&mut runs, KEY_TEXT, false, true, after, y, &tag_of(e));
+        }
+        for (i, line) in under.iter().enumerate() {
+            y += KEY_TEXT * if i == 0 { CATEGORY_DROP } else { TEXT_LINE };
+            push(&mut runs, KEY_TEXT, false, true, x + indent, y, line);
         }
         y += KEY_NAME * NAME_LEAD;
         for l in body {

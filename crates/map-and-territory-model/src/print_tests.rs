@@ -42,6 +42,7 @@ fn place(n: u32, name: &str, hidden: bool) -> KeyEntry {
         number: Some(n),
         name: name.into(),
         category: "Landmark".into(),
+        at: None,
         description: "Held by the Vane since the flood (they say).".into(),
         icon: None,
         hidden,
@@ -616,4 +617,76 @@ fn a_places_icon_reaches_the_sheet_by_the_path_as_written() {
     assert!(!s.key[0].runs.iter().any(|r| r.text == "1"));
     assert_eq!(s.map, plain.map);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Three columns on A5: too narrow for a name and its hex and category on one line.
+fn named_sheet(entries: u32, at: Option<&str>, category: &str) -> Sheet {
+    let mut key = key_of(entries);
+    for e in &mut key.entries {
+        e.at = at.map(str::to_string);
+        e.category = category.into();
+    }
+    lay_out(
+        page(PageSize::A5, false, 10.0),
+        1.6,
+        MapLayout::Top(3),
+        Some(&key),
+    )
+}
+
+#[test]
+fn a_hexs_name_is_set_in_grey_before_the_category() {
+    let tags = |category: &str, description: &str| -> Vec<(String, bool)> {
+        let mut key = key_of(1);
+        key.entries[0].at = Some("C4".into());
+        key.entries[0].category = category.into();
+        key.entries[0].description = description.into();
+        lay_out(a4(10.0), 1.6, MapLayout::Alone, Some(&key)).key[0]
+            .runs
+            .iter()
+            .skip(3)
+            .map(|r| (r.text.clone(), r.grey))
+            .collect()
+    };
+    assert_eq!(tags("Shrine", ""), [("C4 \u{b7} Shrine".to_string(), true)]);
+    assert_eq!(tags("", ""), [("C4".to_string(), true)]);
+}
+
+#[test]
+fn a_long_category_wraps_under_the_name() {
+    let s = named_sheet(
+        1,
+        Some("AA12"),
+        "Waystation of the long drowned pilgrim road",
+    );
+    let grey: Vec<_> = s.key[0].runs.iter().filter(|r| r.grey).collect();
+    assert!(grey.len() > 1, "{grey:?}");
+    let name = s.key[0].runs.iter().find(|r| r.text == "Place 1").unwrap();
+    assert!(grey.iter().all(|r| r.x == name.x && r.y > name.y));
+    assert!(grey[0].text.starts_with("AA12 \u{b7} "));
+    let note = s.key[0]
+        .runs
+        .iter()
+        .find(|r| r.text.starts_with("Held"))
+        .unwrap();
+    assert!(note.y > grey.last().unwrap().y);
+}
+
+#[test]
+fn the_line_under_a_name_counts_towards_the_page() {
+    let bottom = mm_to_pt(210.0 - 10.0);
+    let s = named_sheet(
+        60,
+        Some("AA12"),
+        "Waystation of the long drowned pilgrim road",
+    );
+    assert!(s.key.len() > 1);
+    let mut names = 0;
+    for p in &s.key {
+        for r in &p.runs {
+            assert!(r.y <= bottom, "{} at {}", r.text, r.y);
+            names += u32::from(r.text.starts_with("Place "));
+        }
+    }
+    assert_eq!(names, 60);
 }
