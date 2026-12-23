@@ -155,6 +155,17 @@
     }
   },
   {
+    "caption": "On the left, land and sea painted on a Freeform layer. On the right, the same hexes under a Coast layer: a smooth line between them, with the land and the sea filled right up to it.",
+    "image": "coast-before-after",
+    "maps": ["Painted hexes", "Coast"],
+    "page": "coast",
+    "thumb": {
+      "w": 0.4,
+      "x": 0.45,
+      "y": 0.35
+    }
+  },
+  {
     "caption": "Three layers with Stroke pattern Solid, Dashed and Dotted, Stroke width 3; the Dotted one also at Roughness 1.",
     "image": "outline-patterns",
     "map": "Patterns",

@@ -31,20 +31,19 @@ describe('resolving a painted cell', () => {
     expect(idOf('hills')).toBe('hills');
   });
 
-  it('else takes the first terrain of its base type', () => {
-    expect(idOf('blood-mires', 'water')).toBe('brine');
+  // which terrain that is, is Rust's rule (`terrain.rs`); the webview reads its table
+  it('else takes what Rust says stands for it', () => {
+    const told = { ...palette, stands: { 'blood-mires|water': 'brine', '|': 'steppe' } };
+    const id = (terrainId?: string, baseType?: string) =>
+      resolveTerrain(told, { terrainId, baseType })?.id;
+    expect(id('blood-mires', 'water')).toBe('brine');
+    expect(id()).toBe('steppe');
+    expect(id('sump', 'water')).toBe('sump');
   });
 
-  it('else, for an old cell naming a base type, the first of that type', () => {
-    expect(idOf('water')).toBe('brine');
-  });
-
-  it('else plains: the first of the palette, or the fallback’s with none', () => {
-    expect(idOf('blood-mires')).toBe('steppe');
-    expect(idOf('doom-crags', 'mountains')).toBe('steppe');
-    expect(idOf()).toBe('steppe');
-    const dry = { ...palette, terrains: palette.terrains.slice(1, 3) };
-    expect(resolveCellFill(dry, { terrainId: 'doom-crags' })).toBe('#d8d8d8');
+  it('else the fallback’s plains fill, with nothing told', () => {
+    expect(idOf('blood-mires')).toBeUndefined();
+    expect(resolveCellFill(palette, { terrainId: 'doom-crags' })).toBe('#d8d8d8');
   });
 
   it('draws two terrains of one base type in their own colours', () => {
@@ -96,7 +95,14 @@ describe('a campaign painted before terrain ids', () => {
 
   it('draws each cell as the first terrain of the base type it names', () => {
     const map = nodes.find((n) => n.type === 'map');
-    const theme = mapPalette(rows, map?.id ?? null, null);
+    const bare = mapPalette(rows, map?.id ?? null, null);
+    const stands = Object.fromEntries(
+      ['water', 'plains', 'forest', 'hills', 'mountains'].flatMap((base) => {
+        const first = bare.terrains.find((t) => t.baseType === base);
+        return first && first.id !== base ? [[`${base}|`, first.id]] : [];
+      }),
+    );
+    const theme = { ...bare, stands };
     const drawn = new Map<string, string>();
     for (const chunk of nodes.filter((n) => n.type === 'chunk')) {
       const cells = decodeChunk(chunk.path.split('/').pop() ?? '', chunk.values?.voxels);

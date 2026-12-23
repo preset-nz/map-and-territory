@@ -10,10 +10,11 @@ use std::collections::BTreeMap;
 use rhizome_core::Tree;
 use serde::Serialize;
 
+use super::coast::{self, Coast};
 use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
 use super::print::PaperSize;
-use super::{compass, locations, print};
+use super::{compass, locations, print, terrain};
 
 /// The campaign's derived values, by node id.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
@@ -30,6 +31,12 @@ pub struct Derived {
     pub noise: BTreeMap<String, HexNoise>,
     /// Each compass's four words, north, east, south, west, by node id (`compass::labels_of`).
     pub compass: BTreeMap<String, [String; 4]>,
+    /// What each coast layer that is drawn draws, by layer id (epic 36, `coast.rs`): the
+    /// topmost visible coast of each source. A source named here draws no fill of its own.
+    pub coast: BTreeMap<String, Coast>,
+    /// What a painted hex naming a terrain its setting lacks draws as: palette node id (`""`
+    /// with none), then `terrainId|baseType`, to a terrain id (`terrain.rs`).
+    pub stands: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl Derived {
@@ -37,11 +44,13 @@ impl Derived {
         Self::reusing(tree, Self::default())
     }
 
-    /// [`Derived::of`], taking from `before` the hexes of every noise layer whose inputs are
-    /// unchanged: working them out is the one costly part, and most edits don't touch them.
+    /// [`Derived::of`], taking from `before` the hexes of every noise layer and the lines of
+    /// every coast whose inputs are unchanged: working them out is the costly part, and most
+    /// edits don't touch them.
     pub fn reusing(tree: &Tree, mut before: Self) -> Self {
         let mut out = Self {
             hatch: hatch::styles(tree),
+            stands: terrain::stands(tree),
             ..Self::default()
         };
         for map in tree.nodes().into_iter().filter(|n| n.type_name() == "map") {
@@ -56,6 +65,13 @@ impl Derived {
                 let mut cells = kept.unwrap_or_else(|| noise::derive(inputs));
                 cells.settle(tree, &layer, &map);
                 out.noise.insert(id, cells);
+            }
+            for (layer, source) in coast::drawn(&map) {
+                let inputs = coast::inputs_of(tree, &layer, &source, &map);
+                let id = layer.id().to_string();
+                let kept = before.coast.remove(&id).filter(|c| c.inputs() == &inputs);
+                let shape = kept.unwrap_or_else(|| coast::derive(source.id().to_string(), inputs));
+                out.coast.insert(id, shape);
             }
             for node in map.order("furniture") {
                 if node.type_name() == "compass" {

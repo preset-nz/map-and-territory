@@ -195,6 +195,73 @@ function disabledWhen(
   return undefined;
 }
 
+/** The coast's lists of terrain ids, and what the panel calls each. */
+const TERRAIN_LISTS = { inside: 'Land', flats: 'Flats' } as const;
+
+/** A setting's terrain, as the coast's fields name it. */
+export interface TerrainName {
+  id: string;
+  name: string;
+}
+
+/**
+ * A coast's fields that list the map's terrains (epic 36): a box per terrain for Land and for
+ * Flats, and Sea as a select whose blank keeps each hex's own.
+ */
+export function coastFields(terrains: readonly TerrainName[]): FieldDef[] {
+  const boxes = Object.entries(TERRAIN_LISTS).flatMap(([key, title]) =>
+    terrains.map(
+      (t): FieldDef => ({
+        kind: 'checkbox',
+        id: `${key}:${t.id}`,
+        path: `${key}:${t.id}`,
+        label: `${title}: ${t.name}`,
+      }),
+    ),
+  );
+  const sea: FieldDef = {
+    kind: 'select',
+    id: 'sea',
+    path: 'sea',
+    label: 'Sea',
+    help: 'The terrain that fills everything outside the land and flats. Blank: each hex keeps its own.',
+    optionsProvider: () => [
+      { value: NONE, label: 'Each hex’s own' },
+      ...terrains.map((t) => ({ value: t.id, label: t.name })),
+    ],
+  };
+  return [...boxes, sea];
+}
+
+/** The panel's values for those fields, from the coast's stored ones. */
+export function readCoast(
+  values: Record<string, unknown> | undefined,
+  terrains: readonly TerrainName[],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    sea: typeof values?.sea === 'string' && values.sea ? values.sea : NONE,
+  };
+  for (const key of Object.keys(TERRAIN_LISTS)) {
+    const listed = Array.isArray(values?.[key]) ? (values[key] as unknown[]) : [];
+    for (const t of terrains) out[`${key}:${t.id}`] = listed.includes(t.id);
+  }
+  return out;
+}
+
+/** What `value.set` is sent for an edit of one of those fields; null for any other key. */
+export function coastWrite(
+  key: string,
+  value: unknown,
+  values: Record<string, unknown> | undefined,
+): { key: string; value: unknown } | null {
+  if (key === 'sea') return { key, value: value === NONE ? '' : value };
+  const [list, id] = key.split(':');
+  if (!id || !(list! in TERRAIN_LISTS)) return null;
+  const stored = values?.[list!];
+  const rest = (Array.isArray(stored) ? stored : []).filter((t) => t !== id);
+  return { key: list!, value: value ? [...rest, id] : rest };
+}
+
 /** The facets field for one value, or null when it has none. */
 export function fieldFor(v: ValueInfo): FieldDef | null {
   const base = {
@@ -249,6 +316,8 @@ export function schemaFor(
   layerChoices: (ctx: unknown, key: string) => { value: string; label: string }[] = () => [],
 ): PropertySchema {
   const rows: FieldDef[] = [];
+  // the coast's own fields, built from the map's terrains (`coastFields`)
+  const own = type === 'coast' ? new Set(['sea']) : undefined;
   const layerFields = refs.flatMap((key): FieldDef[] => {
     const ref = LAYER_REFS[`${type}.${key}`];
     if (!ref) return [];
@@ -298,7 +367,7 @@ export function schemaFor(
     for (const f of fileFields.filter((f) => f.after === after)) rows.push(f.field);
   };
   for (const v of values) {
-    if (STRIP_VALUES.has(`${type}.${v.key}`)) continue;
+    if (STRIP_VALUES.has(`${type}.${v.key}`) || own?.has(v.key)) continue;
     const f = fieldFor(v);
     if (f) rows.push(f);
     place(v.key);

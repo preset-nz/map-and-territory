@@ -13,9 +13,11 @@ import { type Channel, type Mirror, useMirror, useNode } from '@preset.nz/pom';
 import { useEffect, useMemo, useState } from 'react';
 import { useChannel } from '../document';
 import { setDocumentFolder } from '../files';
-import { CAMPAIGN_PATH } from '../scene/frame';
+import { CAMPAIGN_PATH, mapTerrains } from '../scene/frame';
 import { selection } from '../selection';
 import {
+  coastFields,
+  coastWrite,
   FOLLOW,
   fileRefCommand,
   labelOf,
@@ -23,10 +25,12 @@ import {
   layerRefCommand,
   messageOf,
   NONE,
+  readCoast,
   readRefs,
   readValues,
   schemaFor,
   settingRef,
+  type TerrainName,
   type ValueInfo,
   valueCommand,
   writeValue,
@@ -100,17 +104,24 @@ export function scopeOf(
   info: ValueInfo[],
   refs: string[],
   settings: string[] = [],
+  terrains: TerrainName[] = [],
 ): Scope<Target, Record<string, unknown>> {
   const byKey = new Map(info.map((v) => [v.key, v]));
   const pathOf = (id: string, ctx: Ctx) => ctx.mirror.node(id)?.path;
+  const schema = schemaFor(info, refs, type, settings, campaignSettingName, (ctx, key) => {
+    const c = ctx as Ctx | undefined;
+    return c ? layerOptions(c.mirror, c.target ?? undefined, type, key) : [];
+  });
+  if (type === 'coast') schema.groups[0]!.rows.push(...coastFields(terrains));
   return {
-    schema: schemaFor(info, refs, type, settings, campaignSettingName, (ctx, key) => {
-      const c = ctx as Ctx | undefined;
-      return c ? layerOptions(c.mirror, c.target ?? undefined, type, key) : [];
-    }),
+    schema,
     read: (t, ctx: Ctx) => {
       const node = ctx.mirror.node(t.id);
-      return { ...readValues(node?.values, info), ...readRefs(node?.refs, refs, type, ctx.mirror) };
+      return {
+        ...readValues(node?.values, info),
+        ...readRefs(node?.refs, refs, type, ctx.mirror),
+        ...(type === 'coast' ? readCoast(node?.values, terrains) : {}),
+      };
     },
     write: (key, value, t, ctx: Ctx) => {
       const at = pathOf(t.id, ctx);
@@ -142,6 +153,14 @@ export function scopeOf(
           () => undefined,
           (e) => ({ error: messageOf(e) }),
         );
+      }
+      const listed =
+        type === 'coast' ? coastWrite(key, value, ctx.mirror.node(t.id)?.values) : null;
+      if (listed) {
+        ctx.channel
+          .run('value.set', { at, ...listed })
+          .catch((e) => console.error('[inspector] value.set refused', e));
+        return;
       }
       const written = writeValue(byKey.get(key), value);
       const own = valueCommand(type, key);
@@ -189,13 +208,20 @@ export function Inspector() {
   const settings = useSettingNames(channel);
 
   const type = row?.type;
+  // a coast's fields name the terrains of its map's setting
+  const terrains =
+    type === 'coast'
+      ? mapTerrains(mirror, row?.parent ?? null).map(({ id, name }) => ({ id, name }))
+      : [];
+  const terrainKey = JSON.stringify(terrains);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `terrainKey` stands for `terrains`
   const registered = useMemo(() => {
     if (!type) return null;
     const info = infoOf(mirror, type);
     if (info.length === 0) return null;
-    registerScope(scopeKey(type), scopeOf(type, info, refsOf(mirror, type), settings));
+    registerScope(scopeKey(type), scopeOf(type, info, refsOf(mirror, type), settings, terrains));
     return type;
-  }, [mirror, type, mirror.schema, settings]);
+  }, [mirror, type, mirror.schema, settings, terrainKey]);
 
   if (!id || !row || !registered) {
     return <p className="p-3 text-sm text-muted-foreground">Nothing selected.</p>;

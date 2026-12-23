@@ -7,6 +7,7 @@
 //! [`Derived`], the values the window reads from the mirror instead of working out again.
 
 mod booklet;
+mod coast;
 mod commands;
 mod compass;
 mod derived;
@@ -20,6 +21,7 @@ mod outline;
 mod palette;
 pub mod print;
 mod settings_2025;
+mod terrain;
 pub mod texture;
 mod voxels;
 
@@ -27,6 +29,8 @@ pub use derived::Derived;
 
 #[cfg(test)]
 mod booklet_tests;
+#[cfg(test)]
+mod coast_tests;
 #[cfg(test)]
 mod commands_tests;
 #[cfg(test)]
@@ -53,6 +57,8 @@ mod outline_tests;
 mod palette_tests;
 #[cfg(test)]
 mod print_tests;
+#[cfg(test)]
+mod terrain_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -97,6 +103,7 @@ impl ObjectModel for MapAndTerritory {
 
     fn commands(c: &mut Commands<Self>) {
         booklet::declare(c);
+        coast::declare(c);
         commands::declare(c);
         compass::declare(c);
         hatch::declare(c);

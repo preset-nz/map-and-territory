@@ -79,8 +79,13 @@ pub const HATCH: LayerKind = LayerKind {
     id: "hatch",
     base: "Hatch",
 };
-pub const LAYER_KINDS: [&LayerKind; 6] =
-    [&HEX_NOISE, &FREEFORM, &OUTLINE, &IMAGE, &LOCATIONS, &HATCH];
+pub const COAST: LayerKind = LayerKind {
+    id: "coast",
+    base: "Coast",
+};
+pub const LAYER_KINDS: [&LayerKind; 7] = [
+    &HEX_NOISE, &FREEFORM, &OUTLINE, &IMAGE, &LOCATIONS, &HATCH, &COAST,
+];
 
 /// How a location is marked on the map (epic 28); `symbol` waits for stickers (disco-08).
 pub const LOCATION_MARKERS: &[&str] = &["number", "dot", "none"];
@@ -833,6 +838,24 @@ pub fn declare(k: &mut Kinds) {
             // the reference goes last: a `.described` after it would land on the value before
             .reference(super::hatch::SOURCE)
             .check(super::hatch::check),
+    );
+
+    // Coast (epic 36): the smooth line between the land and sea painted on its source, and the
+    // fills that stop at it. `coast.rs` derives it; waves and cliffs are stories 4 and 5.
+    k.kind(
+        layer(COAST.id, COAST.base)
+            .label("Coast")
+            .summary("A smooth coast line over a freeform layer, with land and sea filled right up to it.")
+            .category("painting")
+            .shaped(super::coast::INSIDE, Shape::list(Shape::Text))
+            .described("Land", "The terrains that are dry at high water.")
+            .shaped(super::coast::FLATS, Shape::list(Shape::Text))
+            .described("Flats", "The terrains uncovered at low water. The coast line is then the low-water edge.")
+            .text(super::coast::SEA, "")
+            .described("Sea", "The terrain that fills everything outside the land and flats. Blank: each hex keeps its own.")
+            // the reference goes last: a `.described` after it would land on the value before
+            .reference(super::coast::SOURCE)
+            .check(super::coast::check),
     );
 
     // Locations (epic 28, first slice): a layer of named places, each a `location` child listed

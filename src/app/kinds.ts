@@ -43,7 +43,7 @@ export interface AddLayer {
   command: string;
   kind: string;
   /** The Phosphor icon the menu and toolbar show, by name. */
-  icon?: 'Waveform' | 'PaintBrushBroad' | 'Polygon' | 'Image' | 'MapPinArea' | 'Hash';
+  icon?: 'Waveform' | 'PaintBrushBroad' | 'Polygon' | 'Image' | 'MapPinArea' | 'Hash' | 'Waves';
   toolbar?: boolean;
 }
 
@@ -67,6 +67,13 @@ export const HATCH_ADD = {
   kind: 'hatch',
   runs: 'hatch.add',
   icon: 'Hash',
+} as const;
+/** The coast layer's menu item (epic 36): Rust's `coast.add` on the selected freeform layer. */
+export const COAST_ADD = {
+  command: 'layer.add-coast',
+  kind: 'coast',
+  runs: 'coast.add',
+  icon: 'Waves',
 } as const;
 export const HATCH_DISCONNECT = {
   command: 'layer.disconnect-hatch',
@@ -144,6 +151,12 @@ export const LAYER_REFS: Record<
   string,
   { command: string; label: string; help: string; of: string[] }
 > = {
+  'coast.source': {
+    command: 'coast.link',
+    label: 'Source',
+    help: 'The Freeform layer whose painted land and sea this coast is drawn from. The layer’s own hex fill is replaced while the coast shows.',
+    of: ['freeform'],
+  },
   'hatch.source': {
     command: 'hatch.link',
     label: 'Source',

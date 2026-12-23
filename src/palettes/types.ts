@@ -11,4 +11,9 @@ export interface MapPalette {
   /** Every terrain, in palette order. */
   terrains: MapTerrain[];
   grid: { line: string };
+  /**
+   * What a painted `terrainId|baseType` whose id isn't above draws as, by terrain id: Rust's
+   * answer (`terrain.rs`), carried here so every fill reads it.
+   */
+  stands?: Record<string, string>;
 }

@@ -1,0 +1,479 @@
+//! The coast kind: `coast.add`, what it draws and when it is worked out again.
+
+use std::collections::BTreeSet;
+use std::time::Instant;
+
+use rhizome_core::{IdSource, Value};
+use rhizome_pom::{Document, MemoryStore};
+use serde_json::{json, Value as Json};
+
+use super::coast::{Coast, Curve, Region};
+use super::field::{Grid, Hand};
+use super::terrain::Terrains;
+use super::{Derived, MapAndTerritory};
+
+type Doc = Document<MapAndTerritory>;
+
+const MAP: &str = "/maps/map";
+const SOURCE: &str = "/maps/map/freeform";
+const COAST: &str = "/maps/map/coast";
+
+fn run(d: &mut Doc, id: &str, p: Json) {
+    d.run(id, &p).unwrap();
+}
+
+/// Two terrains each side: sand and grass are land, the sea and `brine` are not. No built-in
+/// setting has two waters, so `brine` is a third terrain taken out of the land.
+fn four(d: &Doc) -> [String; 4] {
+    let terrains = Terrains::of(d.tree(), &d.tree().at(MAP).unwrap());
+    let dry: Vec<_> = terrains.iter().filter(|t| t.1 != "water").collect();
+    let wet: Vec<_> = terrains.iter().filter(|t| t.1 == "water").collect();
+    [dry[0].0, dry[1].0, wet[0].0, dry[2].0].map(str::to_string)
+}
+
+fn map() -> Doc {
+    let mut d = Document::new_with_ids(MemoryStore::default(), IdSource::sequential()).unwrap();
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": "/maps", "type": "map" }),
+    );
+    run(
+        &mut d,
+        "node.add",
+        json!({ "parent": MAP, "type": "freeform" }),
+    );
+    d
+}
+
+fn grid_of(d: &Doc) -> Grid {
+    let inputs = |c: &Coast| c.inputs().grid;
+    inputs(shape(&Derived::of(d.tree())))
+}
+
+fn shape(derived: &Derived) -> &Coast {
+    derived.coast.values().next().expect("a coast is drawn")
+}
+
+/// Paints the map's middle: land above a wavy line and on an island, water below, two
+/// terrains each side.
+fn paint_shore(d: &mut Doc) {
+    let [sand, grass, sea, brine] = four(d);
+    let Some(Value::Float(size)) = value(d, "/maps/map/hexgrid", "size") else {
+        panic!("no hex size");
+    };
+    let g = Grid {
+        size,
+        flat: false,
+        paper: (1200.0, 750.0),
+    };
+    let mut cells = Vec::new();
+    for q in -80..=80 {
+        for r in -60..=60 {
+            let (x, y) = g.centre((q, r));
+            if !(0.0..1200.0).contains(&x) || !(0.0..700.0).contains(&y) {
+                continue;
+            }
+            let edge = 330.0 + 90.0 * (x / 95.0).sin() + 40.0 * (x / 37.0).sin();
+            let island = (x - 900.0).hypot(y - 600.0) < 50.0;
+            let id = if y < edge || island {
+                if x < 500.0 {
+                    &sand
+                } else {
+                    &grass
+                }
+            } else if x < 700.0 {
+                &sea
+            } else {
+                &brine
+            };
+            cells.push(json!({ "q": q, "r": r, "terrainId": id }));
+        }
+    }
+    run(d, "freeform.paint", json!({ "at": SOURCE, "cells": cells }));
+}
+
+fn shore() -> Doc {
+    let mut d = map();
+    paint_shore(&mut d);
+    run(&mut d, "coast.add", json!({ "at": SOURCE }));
+    let [sand, grass, ..] = four(&d);
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": COAST, "key": "inside", "value": [sand, grass] }),
+    );
+    d
+}
+
+fn value(d: &Doc, at: &str, key: &str) -> Option<Value> {
+    d.tree().at(at).unwrap().value(key)
+}
+
+#[test]
+fn add_puts_the_coast_straight_above_its_source_with_its_values() {
+    let mut d = map();
+    paint_shore(&mut d);
+    run(&mut d, "hatch.add", json!({ "at": SOURCE }));
+    let [sand, grass, sea, third] = four(&d);
+    run(&mut d, "coast.add", json!({ "at": SOURCE }));
+    let order: Vec<_> = d
+        .tree()
+        .at(MAP)
+        .unwrap()
+        .order("layers")
+        .iter()
+        .map(|n| n.type_name().to_string())
+        .collect();
+    assert_eq!(order, ["paper", "freeform", "coast", "hatch", "hexgrid"]);
+    assert_eq!(
+        value(&d, COAST, "name"),
+        Some(Value::Text("Coast 01".into()))
+    );
+    let Some(Value::Shaped(inside)) = value(&d, COAST, "inside") else {
+        panic!("no inside");
+    };
+    // everything painted that isn't water, in the setting's order
+    assert_eq!(inside, json!([sand, grass, third]));
+    assert_eq!(value(&d, COAST, "sea"), Some(Value::Text(sea)));
+    let source = d.tree().at(COAST).unwrap().resolve("source").unwrap();
+    assert_eq!(source.path().to_string(), SOURCE);
+    assert_eq!(d.tree().undo_label(), Some("Add Coast Layer"));
+    d.undo().unwrap();
+    assert!(d.tree().at(COAST).is_none());
+}
+
+/// The closed curves as polygons, finely.
+fn flatten(path: &[Curve]) -> Vec<Vec<(f64, f64)>> {
+    path.iter()
+        .map(|c| {
+            let at = |i: usize| (f64::from(c.points[2 * i]), f64::from(c.points[2 * i + 1]));
+            let mut out = Vec::new();
+            for s in 0..(c.points.len() / 2 - 1) / 3 {
+                let p: Vec<_> = (0..4).map(|k| at(3 * s + k)).collect();
+                for step in 0..8 {
+                    let t = f64::from(step) / 8.0;
+                    let u = 1.0 - t;
+                    let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+                    out.push((0..4).fold((0.0, 0.0), |a, k| {
+                        (a.0 + w[k] * p[k].0, a.1 + w[k] * p[k].1)
+                    }));
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+/// Whether a point is inside the polygons, even-odd, and how near their edge is.
+fn against(polygons: &[Vec<(f64, f64)>], (x, y): (f64, f64)) -> (bool, f64) {
+    let (mut inside, mut near) = (false, f64::MAX);
+    for p in polygons {
+        for i in 0..p.len() {
+            let (a, b) = (p[i], p[(i + 1) % p.len()]);
+            if (a.1 > y) != (b.1 > y) && x < a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1) {
+                inside = !inside;
+            }
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let length = (dx * dx + dy * dy).max(1e-12);
+            let t = (((x - a.0) * dx + (y - a.1) * dy) / length).clamp(0.0, 1.0);
+            near = near.min((x - a.0 - t * dx).hypot(y - a.1 - t * dy));
+        }
+    }
+    (inside, near)
+}
+
+fn hexes(region: &Region) -> BTreeSet<(i64, i64)> {
+    region
+        .q
+        .iter()
+        .zip(&region.r)
+        .map(|(&q, &r)| (i64::from(q), i64::from(r)))
+        .collect()
+}
+
+/// Every sample of the paper lies in a hex of the region it is drawn as.
+fn no_sliver(d: &Doc) {
+    let derived = Derived::of(d.tree());
+    let coast = shape(&derived);
+    let grid = coast.inputs().grid;
+    let (land, line) = (flatten(&coast.land.path), flatten(&coast.line));
+    let regions = [hexes(&coast.land), hexes(&coast.flats), hexes(&coast.sea)];
+    let mut y = 0.5;
+    while y < grid.paper.1 {
+        let mut x = 0.5;
+        while x < grid.paper.0 {
+            let region = if against(&land, (x, y)).0 {
+                0
+            } else if !coast.flats.q.is_empty() && against(&line, (x, y)).0 {
+                1
+            } else {
+                2
+            };
+            let hex = grid.hex_at(x, y);
+            assert!(
+                regions[region].contains(&hex),
+                "region {region} has nothing at {x} {y}, hex {hex:?}"
+            );
+            x += 5.3;
+        }
+        y += 5.3;
+    }
+}
+
+#[test]
+fn every_sample_of_a_region_is_in_one_of_its_hexes() {
+    let mut d = shore();
+    no_sliver(&d);
+    for hand in ["drawn", "scratched"] {
+        run(
+            &mut d,
+            "value.set",
+            json!({ "at": MAP, "key": "hand", "value": hand }),
+        );
+        no_sliver(&d);
+    }
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": "/maps/map/hexgrid", "key": "orientation", "value": "flat" }),
+    );
+    no_sliver(&d);
+    // with flats: the brine is uncovered at low water
+    let brine = four(&d)[3].clone();
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": COAST, "key": "flats", "value": [brine] }),
+    );
+    let derived = Derived::of(d.tree());
+    assert!(!shape(&derived).flats.q.is_empty());
+    assert_ne!(shape(&derived).land.path, shape(&derived).line);
+    no_sliver(&d);
+}
+
+#[test]
+fn the_curves_pass_no_hex_centre() {
+    let mut d = shore();
+    for hand in ["clean", "scratched"] {
+        run(
+            &mut d,
+            "value.set",
+            json!({ "at": MAP, "key": "hand", "value": hand }),
+        );
+        let grid = grid_of(&d);
+        let derived = Derived::of(d.tree());
+        let coast = shape(&derived);
+        let line = flatten(&coast.line);
+        let land = hexes(&coast.land);
+        let mut checked = 0;
+        for q in -60..=60 {
+            for r in -40..=40 {
+                let (x, y) = grid.centre((q, r));
+                if !(0.0..grid.paper.0).contains(&x) || !(0.0..700.0).contains(&y) {
+                    continue;
+                }
+                let edge = 330.0 + 90.0 * (x / 95.0).sin() + 40.0 * (x / 37.0).sin();
+                let dry = y < edge || (x - 900.0).hypot(y - 600.0) < 50.0;
+                let (inside, near) = against(&line, (x, y));
+                assert_eq!(inside, dry, "{hand} {q} {r}");
+                assert!(near > 0.15 * grid.size, "{hand} {q} {r} {near}");
+                assert!(!dry || land.contains(&(q, r)));
+                checked += 1;
+            }
+        }
+        assert!(checked > 500);
+    }
+}
+
+/// The terrain ids a region is filled with.
+fn terrains(coast: &Coast, region: &Region) -> BTreeSet<String> {
+    region
+        .fill
+        .iter()
+        .map(|&f| coast.fills[usize::from(f)].terrain_id.clone())
+        .collect()
+}
+
+#[test]
+fn a_set_sea_is_poured_over_the_water_and_a_blank_one_keeps_each_hex() {
+    let mut d = shore();
+    let [sand, grass, sea, brine] = four(&d);
+    let derived = Derived::of(d.tree());
+    let coast = shape(&derived);
+    assert_eq!(terrains(coast, &coast.sea), BTreeSet::from([sea.clone()]));
+    assert_eq!(terrains(coast, &coast.land), BTreeSet::from([sand, grass]));
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": COAST, "key": "sea", "value": "" }),
+    );
+    let derived = Derived::of(d.tree());
+    let coast = shape(&derived);
+    assert_eq!(terrains(coast, &coast.sea), BTreeSet::from([sea, brine]));
+    // nothing is painted under the shore: a blank sea is left empty there
+    let unpainted = coast.inputs().grid.hex_at(300.0, 740.0);
+    assert!(!hexes(&coast.sea).contains(&unpainted));
+}
+
+#[test]
+fn a_campaign_painted_with_base_types_has_its_coast() {
+    let mut d = map();
+    // no setting reference: the terrains are the five base types, as such a campaign's are
+    let cells: Vec<Json> = (-8..8)
+        .flat_map(|q| (-3..3).map(move |r| (q, r)))
+        .map(
+            |(q, r)| json!({ "q": q, "r": r, "terrainId": if r < 0 { "plains" } else { "water" } }),
+        )
+        .collect();
+    run(&mut d, "palette.use", json!({ "at": MAP }));
+    d.edit("Old", |tx| {
+        tx.clear_ref(super::CAMPAIGN, "palette")?;
+        Ok(())
+    })
+    .unwrap();
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": cells }),
+    );
+    // then it follows a setting, whose ids it doesn't name
+    run(
+        &mut d,
+        "palette.use",
+        json!({ "at": MAP, "preset": "Doom Forge" }),
+    );
+    run(&mut d, "coast.add", json!({ "at": SOURCE }));
+    let terrains_ = Terrains::of(d.tree(), &d.tree().at(MAP).unwrap());
+    let derived = Derived::of(d.tree());
+    let coast = shape(&derived);
+    assert_eq!(
+        terrains(coast, &coast.land),
+        BTreeSet::from([terrains_.first_of("plains").unwrap().to_string()])
+    );
+    assert_eq!(
+        terrains(coast, &coast.sea),
+        BTreeSet::from([terrains_.first_of("water").unwrap().to_string()])
+    );
+    assert!(!coast.line.is_empty());
+}
+
+#[test]
+fn only_the_topmost_visible_coast_of_a_source_is_drawn() {
+    let mut d = shore();
+    let drawn = |d: &Doc| -> Vec<String> { Derived::of(d.tree()).coast.into_keys().collect() };
+    let first = drawn(&d);
+    run(&mut d, "edit.duplicate", json!({ "at": COAST }));
+    let both = drawn(&d);
+    assert_eq!(both.len(), 1);
+    assert_ne!(both, first);
+    run(
+        &mut d,
+        "node.set-visible",
+        json!({ "at": "/maps/map/coast-2", "visible": false }),
+    );
+    assert_eq!(drawn(&d), first);
+    run(
+        &mut d,
+        "node.set-visible",
+        json!({ "at": COAST, "visible": false }),
+    );
+    assert!(drawn(&d).is_empty());
+    d.undo().unwrap();
+    d.undo().unwrap();
+    d.undo().unwrap();
+    run(
+        &mut d,
+        "node.rename",
+        json!({ "at": COAST, "name": "Tide" }),
+    );
+    run(&mut d, "edit.move-earlier", json!({ "at": SOURCE }));
+    assert_eq!(drawn(&d), first);
+}
+
+#[test]
+fn a_deleted_source_leaves_a_coast_that_draws_nothing() {
+    let mut d = shore();
+    run(&mut d, "edit.delete", json!({ "at": SOURCE }));
+    assert!(d.tree().at(COAST).is_some());
+    assert!(Derived::of(d.tree()).coast.is_empty());
+}
+
+#[test]
+fn only_what_changes_the_shape_works_it_out_again() {
+    let mut d = shore();
+    let [sand, _, _, _] = four(&d);
+    let before = Derived::of(d.tree());
+    let key = shape(&before).key.clone();
+    let again = |d: &Doc| {
+        shape(&Derived::reusing(d.tree(), before.clone()))
+            .key
+            .clone()
+    };
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": COAST, "key": "opacity", "value": 0.5 }),
+    );
+    run(
+        &mut d,
+        "node.rename",
+        json!({ "at": COAST, "name": "Tide" }),
+    );
+    assert_eq!(again(&d), key);
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": [{ "q": 0, "r": 20, "terrainId": sand }] }),
+    );
+    assert_ne!(again(&d), key);
+}
+
+/// The whole layer on a 16:10 map at hex size 24: reading the source, both fields, the
+/// regions, the curves and the projection's JSON.
+#[test]
+#[ignore = "a measurement: cargo test --release coast_timing -- --ignored --nocapture"]
+fn coast_timing_layer() {
+    let mut d = shore();
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": "/maps/map/hexgrid", "key": "size", "value": 24.0 }),
+    );
+    for flat in [false, true] {
+        let orientation = if flat { "flat" } else { "pointy" };
+        run(
+            &mut d,
+            "value.set",
+            json!({ "at": "/maps/map/hexgrid", "key": "orientation", "value": orientation }),
+        );
+        for hand in [Hand::Clean, Hand::Scratched] {
+            let name = if hand == Hand::Clean {
+                "clean"
+            } else {
+                "scratched"
+            };
+            run(
+                &mut d,
+                "value.set",
+                json!({ "at": MAP, "key": "hand", "value": name }),
+            );
+            let mut times = Vec::new();
+            let mut bytes = 0;
+            for _ in 0..50 {
+                let start = Instant::now();
+                let derived = Derived::of(d.tree());
+                let json = serde_json::to_string(&derived.coast).unwrap();
+                times.push(start.elapsed().as_secs_f64() * 1000.0);
+                bytes = json.len();
+            }
+            times.sort_by(f64::total_cmp);
+            println!(
+                "{orientation} {name}: p50 {:.1} ms, p90 {:.1} ms, {:.0} KB",
+                times[25],
+                times[44],
+                bytes as f64 / 1000.0
+            );
+        }
+    }
+}

@@ -50,7 +50,7 @@ const CLEAR: f64 = 0.25;
 const TOLERANCE: f64 = 0.25;
 
 /// The six neighbours in turning order, so `i` and `i + 1` share a corner.
-const NEIGHBOURS: [(i64, i64); 6] = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)];
+pub(crate) const NEIGHBOURS: [(i64, i64); 6] = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)];
 
 /// The hex grid on its paper. Paper px, the origin at the paper's top left and the grid's at
 /// its centre, as the window lays hexes out.
@@ -542,7 +542,7 @@ fn wobble(field: &Field, hand: Hand, seed: &str) -> Vec<f32> {
 }
 
 /// Which hexes count as in the set, over the box of hexes within `reach` of the paper.
-struct Classes {
+pub(crate) struct Classes {
     q0: i64,
     r0: i64,
     nq: usize,
@@ -550,7 +550,18 @@ struct Classes {
 }
 
 impl Classes {
-    fn of(grid: Grid, set: &Hexes, reach: f64) -> Self {
+    /// The class rule. The hex of `set` that puts `h` in the set: `h` itself, or for a hex off
+    /// the paper, its nearest hex on it, so a set painted to the edge runs off the sheet.
+    pub(crate) fn stand_in(grid: Grid, set: &Hexes, h: (i64, i64)) -> Option<(i64, i64)> {
+        if set.contains(&h) {
+            return Some(h);
+        }
+        (!grid.on_paper(h))
+            .then(|| grid.nearest_on_paper(h))
+            .filter(|n| set.contains(n))
+    }
+
+    pub(crate) fn of(grid: Grid, set: &Hexes, reach: f64) -> Self {
         let (w, h) = grid.paper;
         let corners = [
             (-reach, -reach),
@@ -574,9 +585,7 @@ impl Classes {
             let n = out.hex(i);
             let (x, y) = grid.centre(n);
             let near = (-reach..=w + reach).contains(&x) && (-reach..=h + reach).contains(&y);
-            out.inside[i] = near
-                && (set.contains(&n)
-                    || (!grid.on_paper(n) && set.contains(&grid.nearest_on_paper(n))));
+            out.inside[i] = near && Self::stand_in(grid, set, n).is_some();
         }
         out
     }
@@ -596,11 +605,12 @@ impl Classes {
         (q < self.nq && r * self.nq + q < self.inside.len()).then(|| r * self.nq + q)
     }
 
-    fn contains(&self, h: (i64, i64)) -> bool {
+    pub(crate) fn contains(&self, h: (i64, i64)) -> bool {
         self.index(h).is_some_and(|i| self.inside[i])
     }
 
-    fn iter(&self) -> impl Iterator<Item = ((i64, i64), bool)> + '_ {
+    /// Every hex of the box, and whether it is in the set.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = ((i64, i64), bool)> + '_ {
         (0..self.inside.len()).map(|i| (self.hex(i), self.inside[i]))
     }
 

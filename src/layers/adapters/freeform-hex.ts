@@ -24,6 +24,8 @@ export interface FreeformState {
   brushColor?: string; // if set, overrides terrain color when painting new cells
   fillMode?: 'auto' | 'same-value' | 'empty-only';
   renderMode: FreeformRenderMode;
+  /** A coast draws this layer's fill to its line (epic 36): no hexes are filled here. */
+  coasted?: boolean;
   /** The image's path as written (epic 18); the bitmap arrives through `env.textures`. */
   texture?: string;
   textureFillInvert: boolean;
@@ -41,7 +43,7 @@ interface PathSink {
   closePath(): void;
 }
 
-function traceHexPath(
+export function traceHexPath(
   target: PathSink,
   center: { x: number; y: number },
   layout: { size: number; orientation: 'pointy' | 'flat' },
@@ -171,6 +173,7 @@ export const FreeformAdapter: LayerAdapter<FreeformState> = {
       return;
     }
 
+    if (state.coasted) return;
     ctx.save();
     for (const [key, cell] of Object.entries(state.cells)) {
       const axial = parseAxialKey(key);
@@ -193,7 +196,7 @@ export const FreeformAdapter: LayerAdapter<FreeformState> = {
     const rotation = state.textureRotation.toFixed(2);
     const tiling = state.textureTiling;
     const overlay = state.textureOverlayMode;
-    return `freeform:${cells}:${state.opacity}:${mode}:${overlay}:${textureId}:${invert}:${offsetX}:${offsetY}:${scale}:${rotation}:${tiling}`;
+    return `freeform:${cells}:${state.opacity}:${mode}:${overlay}:${textureId}:${invert}:${offsetX}:${offsetY}:${scale}:${rotation}:${tiling}:${state.coasted ? 1 : 0}`;
   },
 };
 

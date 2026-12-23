@@ -529,6 +529,52 @@ fn hatch_page(d: &mut Doc, _: &Path) -> Vec<Example> {
     }]
 }
 
+/// The coast page: one shore as painted hexes and under a Coast layer, two terrains of land.
+fn coast_page(d: &mut Doc, _: &Path) -> Vec<Example> {
+    let shore = |d: &mut Doc, m: &str| {
+        let t = layer(d, m, "freeform", "Terrain");
+        let cells: Vec<Json> = common::terrain_cells()
+            .into_iter()
+            .map(|mut c| {
+                let (q, r) = (c["q"].as_f64().unwrap(), c["r"].as_f64().unwrap());
+                // paper px of this pointy hex, size 40, from the paper's middle
+                let (x, y) = (40.0 * 3f64.sqrt() * (q + r / 2.0), 60.0 * r);
+                let edge = 40.0 + 110.0 * (x / 150.0).sin() + 60.0 * (x / 61.0).sin();
+                let island = (x - 330.0).hypot(y - 250.0) < 75.0;
+                let lake = (x + 290.0).hypot(y + 190.0) < 60.0;
+                c["terrainId"] = json!(if (y < edge && !lake) || island {
+                    if x + y / 2.0 < -40.0 {
+                        "ash-thickets"
+                    } else {
+                        "bone-fields"
+                    }
+                } else {
+                    "blood-mires"
+                });
+                c
+            })
+            .collect();
+        run(d, "freeform.paint", json!({ "at": t, "cells": cells }));
+        t
+    };
+    let painted = map(d, "Painted hexes");
+    shore(d, &painted);
+    let coast = map(d, "Coast");
+    let t = shore(d, &coast);
+    run(d, "coast.add", json!({ "at": t }));
+
+    vec![Example {
+        maps: &["Painted hexes", "Coast"],
+        thumb: Some([0.45, 0.35, 0.4]),
+        ..ex(
+            "coast",
+            "",
+            "coast-before-after",
+            "On the left, land and sea painted on a Freeform layer. On the right, the same hexes under a Coast layer: a smooth line between them, with the land and the sea filled right up to it.",
+        )
+    }]
+}
+
 /// A horizontal run of hex edges along the top of row `r`, `hexes` hexes long, centred on the
 /// paper: the corners from the upper left of its first hex to the upper right of its last.
 fn row_path(r: i64, hexes: i64) -> Json {
@@ -736,6 +782,7 @@ const PAGES: &[Page] = &[
     ("hex-noise", hex_noise_page),
     ("freeform", freeform_page),
     ("hatch", hatch_page),
+    ("coast", coast_page),
     ("outline", outline_page),
     ("image", image_page),
     ("locations", locations_page),

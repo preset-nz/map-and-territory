@@ -131,7 +131,11 @@ describe('a hatch layer in the frame', () => {
       { terrainId: 'gone', baseType: 'hills' },
     ];
     rows.c = { ...rows.c, values: { voxels: { palette, cells: '1 2 0*254' } } };
-    const state = hatchOf(createFrameBuilder(schema).build(source(rows), 'm', SIZE, 1));
+    // what Rust's table says those two stand for in this palette (`terrain.rs`)
+    const base = source(rows);
+    const stands = { pal: { 'mire|water': 'water', 'gone|hills': 'plains' } };
+    const told = { ...base, projection: { ...(base.projection as object), stands } };
+    const state = hatchOf(createFrameBuilder(schema).build(told, 'm', SIZE, 1));
     const cells = state.cells as Record<string, { terrainId: string }>;
     // no `mire` here: the first water terrain. No hills and no plains: the plains marks.
     expect([cells['0,0'].terrainId, cells['1,0'].terrainId]).toEqual(['water', 'plains']);

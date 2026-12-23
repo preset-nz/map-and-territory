@@ -2,6 +2,7 @@
 // Pure, so it is tested without a window. Object model: guidance
 // projects/map-and-territory/design/object-model.md, "The mirror and the SceneFrame".
 
+import type { CoastShape, CoastState } from '@/layers/adapters/coast';
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
 import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
@@ -51,6 +52,10 @@ interface FrameProjection {
   noise?: Record<string, NoiseCells>;
   /** Each compass's four words, north, east, south, west, by node id (Rust's `compass.rs`). */
   compass?: Record<string, string[]>;
+  /** What each drawn coast draws, by layer id (Rust's `coast.rs`). */
+  coast?: Record<string, CoastShape>;
+  /** What a terrain id a palette lacks draws as, by palette node id (Rust's `terrain.rs`). */
+  stands?: Record<string, Record<string, string>>;
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {
@@ -459,14 +464,27 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return palette;
   };
 
+  // one object while the palette and Rust's table hold, so the render worker is sent it once
+  const standing = new WeakMap<MapPalette, { text: string; palette: MapPalette }>();
+  const withStands = (palette: MapPalette, stands: Record<string, string> | undefined) => {
+    if (!stands) return palette;
+    const text = JSON.stringify(stands);
+    const known = standing.get(palette);
+    if (known?.text === text) return known.palette;
+    const composed = { ...palette, stands };
+    standing.set(palette, { text, palette: composed });
+    return composed;
+  };
+
   /** Map, then campaign, then the code fallback. */
   const resolvePalette = (rows: RowSource, map: FrameRow): MapPalette => {
+    const stands = projectionOf(rows).stands;
     for (const follower of [map, rows.nodeAt(CAMPAIGN_PATH)]) {
       const id = follower?.refs?.palette?.node;
       const theme = id ? rows.node(id) : undefined;
-      if (theme) return paletteOf(theme);
+      if (theme) return withStands(paletteOf(theme), stands?.[theme.id]);
     }
-    return DefaultPalette;
+    return withStands(DefaultPalette, stands?.['']);
   };
 
   /**
@@ -557,6 +575,44 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return state;
   };
 
+  // a source a coast reads draws no hex fill of its own: one copy per state, so it stays put
+  const coasted = new WeakMap<object, Record<string, unknown>>();
+  const underCoast = (state: Record<string, unknown>): Record<string, unknown> => {
+    let out = coasted.get(state);
+    if (!out) {
+      out = { ...state, coasted: true };
+      coasted.set(state, out);
+    }
+    return out;
+  };
+
+  const coasts = new WeakMap<FrameRow, { key: string; state: Record<string, unknown> }>();
+  const coastState = (
+    rows: RowSource,
+    row: FrameRow,
+    shape: CoastShape | undefined,
+    palette: MapPalette,
+    ink: string,
+  ): Record<string, unknown> => {
+    if (!shape) return stateOf(row);
+    const colours = shape.fills.map(
+      (f) =>
+        (f.color ? cssColour(f.color) : undefined) ??
+        resolveTerrain(palette, f)?.fill ??
+        PLAINS_FILL,
+    );
+    // a source filled with an image keeps its own fill, and the coast draws the line alone
+    const source = rows.node(shape.source);
+    const lineOnly = source?.values?.renderMode === 'texture-fill';
+    const key = [shape.key, ink, colours.join(), lineOnly].join('|');
+    const known = coasts.get(row);
+    if (known?.key === key) return known.state;
+    const coast: CoastState = { ...stateOf(row), shape, colours, ink, lineOnly };
+    const state = coast as unknown as Record<string, unknown>;
+    coasts.set(row, { key, state });
+    return state;
+  };
+
   return {
     build(rows, mapId, size, pixelRatio, options = {}) {
       const { preview, camera = IDENTITY_CAMERA, print = false, paperEdge } = options;
@@ -576,6 +632,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const paperColour = paper.color;
       // the second entry of each layer whose kind declares `drawOverGrid` (epic 28)
       const overGrid: SceneLayer[] = [];
+      const read = new Set(Object.values(derived.coast ?? {}).map((c) => c.source));
       for (const id of order) {
         const row = rows.node(id);
         if (!row) continue;
@@ -591,7 +648,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
         }
         let state =
           row.type === 'freeform'
-            ? freeformState(rows, row)
+            ? read.has(id)
+              ? underCoast(freeformState(rows, row))
+              : freeformState(rows, row)
             : row.type === 'paper'
               ? paperState(row)
               : row.type === 'hex-noise'
@@ -600,7 +659,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                   ? imageState(row)
                   : row.type === 'hatch'
                     ? hatchState(rows, row, map, palette, derived.hatch, ink, derived.noise)
-                    : stateOf(row);
+                    : row.type === 'coast'
+                      ? coastState(rows, row, derived.coast?.[row.id], palette, ink)
+                      : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean
           const paths = state.paths as { id: string; closed: boolean }[];
@@ -721,7 +782,11 @@ export function mapPalette(
   schema: FrameSchema | null | undefined,
 ): MapPalette {
   const theme = mapTheme(rows, mapId);
-  return theme ? paletteFromRow(theme, colourKeys(schema).get(theme.type)) : DefaultPalette;
+  const palette = theme
+    ? paletteFromRow(theme, colourKeys(schema).get(theme.type))
+    : DefaultPalette;
+  const stands = projectionOf(rows).stands?.[theme?.id ?? ''];
+  return stands ? { ...palette, stands } : palette;
 }
 
 /** The name of the theme a map draws with, by the same cascade; null for the code fallback. */
