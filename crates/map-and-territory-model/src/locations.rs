@@ -40,6 +40,9 @@ pub struct KeyEntry {
     /// The category's name ("Shrine").
     pub category: String,
     pub description: String,
+    /// The path of the place's own drawing (epic 39), as written; a print sets it where the
+    /// number would be.
+    pub icon: Option<String>,
     /// Marked hidden, or in a layer that is switched off: the window may show it, a print
     /// leaves it out.
     pub hidden: bool,
@@ -127,6 +130,7 @@ pub fn key(d: &Doc, map: &str) -> Option<Key> {
                         .find(|(id, _)| *id == category)
                         .map_or(category.clone(), |(_, label)| (*label).to_string()),
                     description: text(&place, "description"),
+                    icon: place.reference("icon").and_then(|r| r.file.clone()),
                     hidden: off(&place, "hidden", false) || off(&layer, "visible", true),
                 }
             },

@@ -137,10 +137,36 @@ impl DocumentHost {
     }
 
     /// The map at `map` laid out on the campaign's page, for an export; None when there is no
-    /// map there.
+    /// map there. Without the key's icons, which don't move the map.
     pub fn sheet(&self, map: &str) -> Option<map_and_territory_model::print::Sheet> {
         self.pom
             .read(|d| map_and_territory_model::print::sheet(d, map))
+    }
+
+    /// [`Self::sheet`] with the masks of the icons its key prints.
+    pub fn sheet_with(
+        &self,
+        map: &str,
+        icons: &map_and_territory_model::print::Icons,
+    ) -> Option<map_and_territory_model::print::Sheet> {
+        self.pom
+            .read(|d| map_and_territory_model::print::sheet_with(d, map, icons))
+    }
+
+    /// The icons the key of the map at `map` prints: each path as written, with where it is
+    /// on disk (None for a relative one in a campaign that has no file yet).
+    pub fn key_icons(&self, map: &str) -> Vec<(String, Option<std::path::PathBuf>)> {
+        self.pom.read(|d| {
+            map_and_territory_model::locations::key(d, map)
+                .iter()
+                .flat_map(|key| key.printable())
+                .filter_map(|e| e.icon.clone())
+                .map(|file| {
+                    let on_disk = map_and_territory_model::texture::resolve(d.path(), &file);
+                    (file, on_disk)
+                })
+                .collect()
+        })
     }
 
     /// Runs `edit.undo` or `edit.redo` through the host, so the commit reaches the webview's

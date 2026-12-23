@@ -4,11 +4,15 @@
 //!
 //! Everything a [`Sheet`] holds is in points from the page's top-left, except the map's pixel
 //! size. [`lay_out`] is pure; [`sheet`] reads the page, the map's shape, its layout and its key
-//! from the document and calls it.
+//! from the document and calls it. Neither reads a file: a place's icon (epic 39) comes in
+//! as its mask ([`Icons`]), through [`lay_out_with`] or [`sheet_with`].
+
+use std::collections::BTreeMap;
 
 use rhizome_core::{Node, Value};
 use rhizome_pom::Document;
 
+use super::icon::Mask;
 use super::kinds::{
     DEFAULT_ASPECT, DEFAULT_PAGE_MARGIN_MM, DEFAULT_PAGE_ORIENTATION, DEFAULT_PAGE_SIZE,
 };
@@ -197,12 +201,25 @@ pub struct Run {
     pub text: String,
 }
 
+/// The masks of the key's icons that could be read, by path as written. A place whose path
+/// isn't here prints its number.
+pub type Icons = BTreeMap<String, Mask>;
+
+/// An icon in the key: which of the sheet's [`Sheet::icons`], and where.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IconAt {
+    pub icon: usize,
+    pub rect: Rect,
+}
+
 /// One page of the key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeyPage {
     /// Shares the map's page; only ever the first.
     pub on_map_page: bool,
     pub runs: Vec<Run>,
+    /// Icons standing where their places' numbers would.
+    pub icons: Vec<IconAt>,
 }
 
 /// A map on its page, with its key.
@@ -216,6 +233,8 @@ pub struct Sheet {
     pub map_px: (u32, u32),
     /// The key's pages in order; none when no place prints.
     pub key: Vec<KeyPage>,
+    /// The masks the key's pages draw, each once.
+    pub icons: Vec<Mask>,
 }
 
 // The key's sizes, in points.
@@ -238,6 +257,10 @@ const TEXT_LINE: f64 = 1.3;
 const CATEGORY_DROP: f64 = 1.2;
 /// Space between a name and its category, as a share of the name's size.
 const NAME_TO_CATEGORY: f64 = 0.6;
+/// Helvetica's capitals stand this share of the size above the baseline.
+const CAP_HEIGHT: f64 = 0.72;
+/// Space kept between the widest icon and the name, in points.
+const ICON_CLEAR: f64 = 4.0;
 /// Helvetica Bold sets about a tenth wider than the width estimate for regular.
 const BOLD_WIDTH: f64 = 1.1;
 
@@ -285,7 +308,26 @@ struct Band {
     bottom: f64,
 }
 
-/// The key's pages. With `first`, it starts on the map's own page in that band, when the heading
+/// Where a place's icon sits: in the number's column, `indent` wide from `x`, against the
+/// name's line at `baseline`. It keeps its shape, left-aligned as the numbers are and centred
+/// on the capitals, as tall as the capitals plus the line's lead above and below them, and no
+/// wider than the column less [`ICON_CLEAR`]. So it never leaves its name's line, and can't be
+/// parted from it by a column or a page.
+fn icon_rect(mask: &Mask, x: f64, baseline: f64, indent: f64) -> Rect {
+    let (mw, mh) = (f64::from(mask.width), f64::from(mask.height));
+    let max_w = indent - ICON_CLEAR;
+    let max_h = KEY_NAME * (CAP_HEIGHT + 2.0 * NAME_LEAD);
+    let scale = (max_w / mw).min(max_h / mh);
+    let (w, h) = (mw * scale, mh * scale);
+    Rect {
+        x,
+        y: baseline - KEY_NAME * CAP_HEIGHT / 2.0 - h / 2.0,
+        w,
+        h,
+    }
+}
+
+/// The key's pages and the masks they draw. With `first`, it starts on the map's own page in that band, when the heading
 /// and the first place fit there; it runs on to pages of its own, filling `cols` columns top to
 /// bottom, left to right, before a new page. Empty when no place prints.
 fn key_pages(
@@ -294,10 +336,11 @@ fn key_pages(
     margin: f64,
     first: Option<Band>,
     cols: usize,
-) -> Vec<KeyPage> {
+    icons: &Icons,
+) -> (Vec<KeyPage>, Vec<Mask>) {
     let entries: Vec<&KeyEntry> = key.printable().collect();
     if entries.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let cols = cols.max(1);
     let width = page.0 - 2.0 * margin;
@@ -322,6 +365,8 @@ fn key_pages(
 
     let mut pages: Vec<KeyPage> = Vec::new();
     let mut runs: Vec<Run> = Vec::new();
+    let mut masks: Vec<Mask> = Vec::new();
+    let mut placed: Vec<IconAt> = Vec::new();
     let mut band = first.unwrap_or(full);
     let push =
         |runs: &mut Vec<Run>, size: f64, bold: bool, grey: bool, x: f64, y: f64, text: &str| {
@@ -358,6 +403,7 @@ fn key_pages(
                 pages.push(KeyPage {
                     on_map_page: on_map_page && pages.is_empty(),
                     runs: std::mem::take(&mut runs),
+                    icons: std::mem::take(&mut placed),
                 });
                 band = full;
                 col = 0;
@@ -368,7 +414,14 @@ fn key_pages(
         in_col += 1;
         let x = margin + col as f64 * (col_w + COLUMN_GAP);
         y += KEY_GAP + KEY_NAME;
-        if let Some(n) = e.number {
+        if let Some(mask) = e.icon.as_ref().and_then(|file| icons.get(file)) {
+            let icon = masks.iter().position(|m| m == mask).unwrap_or_else(|| {
+                masks.push(mask.clone());
+                masks.len() - 1
+            });
+            let rect = icon_rect(mask, x, y, indent);
+            placed.push(IconAt { icon, rect });
+        } else if let Some(n) = e.number {
             push(&mut runs, KEY_NAME, true, false, x, y, &n.to_string());
         }
         let name = if e.name.trim().is_empty() {
@@ -395,8 +448,9 @@ fn key_pages(
     pages.push(KeyPage {
         on_map_page: on_map_page && pages.is_empty(),
         runs,
+        icons: placed,
     });
-    pages
+    (pages, masks)
 }
 
 /// Lays a map of width over height `aspect` out on `page` by `layout`, with its `key`.
@@ -410,6 +464,18 @@ fn key_pages(
 /// as right minus left, so rounding never pushes the rect past the page. The size can differ
 /// from the rounded width by one pixel.
 pub fn lay_out(page: PageSpec, aspect: f64, layout: MapLayout, key: Option<&Key>) -> Sheet {
+    lay_out_with(page, aspect, layout, key, &Icons::new())
+}
+
+/// [`lay_out`], with the key's `icons`: a place whose icon is among them has it in place of
+/// its number.
+pub fn lay_out_with(
+    page: PageSpec,
+    aspect: f64,
+    layout: MapLayout,
+    key: Option<&Key>,
+    icons: &Icons,
+) -> Sheet {
     let (page_w, page_h) = page.page_mm();
     let margin = page.margin_mm_clamped();
     let avail_w = page_w - 2.0 * margin;
@@ -461,13 +527,15 @@ pub fn lay_out(page: PageSpec, aspect: f64, layout: MapLayout, key: Option<&Key>
         ),
         MapLayout::Alone => (None, 1),
     };
+    let (key, icons) = key
+        .map(|k| key_pages(k, page_pt, margin_pt, band, cols, icons))
+        .unwrap_or_default();
     Sheet {
         page: page_pt,
         map,
         map_px: ((right - left) as u32, (bottom - top) as u32),
-        key: key
-            .map(|k| key_pages(k, page_pt, margin_pt, band, cols))
-            .unwrap_or_default(),
+        key,
+        icons,
     }
 }
 
@@ -544,6 +612,11 @@ fn paper_aspect(paper: Option<&Node<'_>>) -> f64 {
 
 /// The map at `map_path` on the campaign's page, or None when there is no map there.
 pub fn sheet(d: &Doc, map_path: &str) -> Option<Sheet> {
+    sheet_with(d, map_path, &Icons::new())
+}
+
+/// [`sheet`], with the icons its key prints.
+pub fn sheet_with(d: &Doc, map_path: &str, icons: &Icons) -> Option<Sheet> {
     let map = d.tree().at(map_path).filter(|n| n.type_name() == "map")?;
     let paper = paper_of(&map);
     let layout = match map.value("layout") {
@@ -551,10 +624,11 @@ pub fn sheet(d: &Doc, map_path: &str) -> Option<Sheet> {
         _ => MapLayout::default(),
     };
     let key = locations::key(d, map_path);
-    Some(lay_out(
+    Some(lay_out_with(
         PageSpec::read(d),
         paper_aspect(paper.as_ref()),
         layout,
         key.as_ref(),
+        icons,
     ))
 }

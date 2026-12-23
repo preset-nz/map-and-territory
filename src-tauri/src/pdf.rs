@@ -4,13 +4,16 @@
 //!
 //! Nothing is laid out here: the model crate's `print::Sheet` says where the map goes and where
 //! each line of its key is set (epic 33 story 3), and this only writes it as PDF. The key's
-//! lines are Helvetica, a standard PDF font, so nothing is embedded.
+//! lines are Helvetica, a standard PDF font, so nothing is embedded. A place's icon (epic 39)
+//! is its mask as the soft mask of an image filled in the key's ink, written once however
+//! often it is drawn.
 //!
 //! The image is the exported PNG decoded and composited onto white, then stored as
 //! `/FlateDecode` RGB at its own pixel size, so the page shows it at the 300 dpi it was drawn at.
 
 use flate2::{write::ZlibEncoder, Compression};
-use map_and_territory_model::print::{Run, Sheet};
+use map_and_territory_model::icon::Mask;
+use map_and_territory_model::print::{IconAt, KeyPage, Run, Sheet};
 use std::io::{Cursor, Write};
 
 /// A PDF number: up to three decimals, no trailing zeros.
@@ -68,6 +71,9 @@ fn deflate(bytes: &[u8]) -> Result<Vec<u8>, String> {
 /// The black rule around the map, in points: 0.3 mm (Georg, 2026-10-28). Drawn inside the
 /// map's rectangle, as the screen's paper edge is, so the margins measure the same.
 const BORDER_PT: f64 = 0.3 * 72.0 / 25.4;
+
+/// The colour of the key's text, as RGB: the icons are filled with it, as the text is (`0 g`).
+const KEY_INK: [u8; 3] = [0, 0, 0];
 
 /// A string as a PDF literal in WinAnsi: Latin-1 as itself, curly quotes and dashes as their
 /// WinAnsi codes, anything else as `?`; `(`, `)` and `\` escaped, high bytes in octal.
@@ -147,26 +153,83 @@ fn runs_content(runs: &[Run], page_h: f64) -> String {
     out
 }
 
+/// A page of the file, before it is numbered.
+struct Page {
+    /// Width and height, in points.
+    size: (f64, f64),
+    content: String,
+    /// Which map's image it places.
+    map: Option<usize>,
+    /// Which icons it draws.
+    icons: Vec<usize>,
+}
+
+/// A key page's lines and icons. `numbers` gives each of the sheet's icons its image in the
+/// file; the ones drawn here are added to `used`.
+fn key_content(page: &KeyPage, page_h: f64, numbers: &[usize], used: &mut Vec<usize>) -> String {
+    let mut out = runs_content(&page.runs, page_h);
+    for &IconAt { icon, rect: r } in &page.icons {
+        let n = numbers[icon];
+        if !used.contains(&n) {
+            used.push(n);
+        }
+        out.push_str(&format!(
+            "q\n{} 0 0 {} {} {} cm\n/Ic{n} Do\nQ\n",
+            num(r.w),
+            num(r.h),
+            num(r.x),
+            num(page_h - (r.y + r.h)),
+        ));
+    }
+    out
+}
+
 /// The PDF: each sheet's map on its page, placed at its rectangle with a thin black border, and
 /// its key on the same page or on pages after it, as the sheet lays them out. Each sheet comes
 /// with its map's PNG.
 ///
 /// Objects: 1 the catalogue, 2 the page tree, 3 and 4 the fonts (Helvetica and its bold),
-/// then each map's image, then each page and its content.
+/// then each map's image, then each icon and its soft mask, then each page and its content.
 pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
-    // (media box, content, image index)
-    let mut pages: Vec<((f64, f64), String, Option<usize>)> = Vec::new();
+    let mut pages: Vec<Page> = Vec::new();
     let mut images = Vec::new();
+    // each icon once, whichever sheets and places draw it
+    let mut icons: Vec<&Mask> = Vec::new();
     for (i, (png, sheet)) in sheets.iter().enumerate() {
         let (iw, ih, rgb) = decode_rgb(png)?;
         images.push((iw, ih, deflate(&rgb)?));
+        let numbers: Vec<usize> = sheet
+            .icons
+            .iter()
+            .map(|mask| {
+                icons.iter().position(|m| *m == mask).unwrap_or_else(|| {
+                    icons.push(mask);
+                    icons.len() - 1
+                })
+            })
+            .collect();
         let mut content = map_content(sheet);
+        let mut used = Vec::new();
         let mut rest = sheet.key.iter().peekable();
         if let Some(on_map) = rest.next_if(|p| p.on_map_page) {
-            content.push_str(&runs_content(&on_map.runs, sheet.page.1));
+            content.push_str(&key_content(on_map, sheet.page.1, &numbers, &mut used));
         }
-        pages.push((sheet.page, content, Some(i)));
-        pages.extend(rest.map(|p| (sheet.page, runs_content(&p.runs, sheet.page.1), None)));
+        pages.push(Page {
+            size: sheet.page,
+            content,
+            map: Some(i),
+            icons: used,
+        });
+        for p in rest {
+            let mut used = Vec::new();
+            let content = key_content(p, sheet.page.1, &numbers, &mut used);
+            pages.push(Page {
+                size: sheet.page,
+                content,
+                map: None,
+                icons: used,
+            });
+        }
     }
     if pages.is_empty() {
         return Err("nothing to export".into());
@@ -186,7 +249,8 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
         out.extend(b"\nendobj\n");
     };
     let first_image = 5;
-    let first_page = first_image + images.len();
+    let first_icon = first_image + images.len();
+    let first_page = first_icon + 2 * icons.len();
     let kids: Vec<String> = (0..pages.len())
         .map(|i| format!("{} 0 R", first_page + 2 * i))
         .collect();
@@ -220,17 +284,51 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
             Some(image),
         );
     }
-    for (i, ((pw, ph), content, image)) in pages.iter().enumerate() {
-        let xobject = image
-            .map(|n| format!(" /XObject << /Im0 {} 0 R >>", first_image + n))
+    for (n, mask) in icons.iter().enumerate() {
+        let size = format!("/Width {} /Height {}", mask.width, mask.height);
+        let ink = deflate(&KEY_INK.repeat(mask.alpha.len()))?;
+        object(
+            &mut out,
+            format!(
+                "<< /Type /XObject /Subtype /Image {size} /ColorSpace /DeviceRGB \
+                 /BitsPerComponent 8 /Filter /FlateDecode /SMask {} 0 R /Length {} >>",
+                first_icon + 2 * n + 1,
+                ink.len()
+            ),
+            Some(&ink),
+        );
+        let alpha = deflate(&mask.alpha)?;
+        object(
+            &mut out,
+            format!(
+                "<< /Type /XObject /Subtype /Image {size} /ColorSpace /DeviceGray \
+                 /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>",
+                alpha.len()
+            ),
+            Some(&alpha),
+        );
+    }
+    for (i, page) in pages.iter().enumerate() {
+        let ((pw, ph), content) = (page.size, &page.content);
+        let mut refs: String = page
+            .map
+            .map(|n| format!(" /Im0 {} 0 R", first_image + n))
             .unwrap_or_default();
+        for n in &page.icons {
+            refs.push_str(&format!(" /Ic{n} {} 0 R", first_icon + 2 * n));
+        }
+        let xobject = if refs.is_empty() {
+            refs
+        } else {
+            format!(" /XObject <<{refs} >>")
+        };
         object(
             &mut out,
             format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] \
                  /Resources << /Font << /F1 3 0 R /F2 4 0 R >>{xobject} >> /Contents {} 0 R >>",
-                num(*pw),
-                num(*ph),
+                num(pw),
+                num(ph),
                 first_page + 2 * i + 1
             ),
             None,
@@ -262,7 +360,9 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use map_and_territory_model::locations::{Key, KeyEntry};
-    use map_and_territory_model::print::{lay_out, MapLayout, PageSize, PageSpec};
+    use map_and_territory_model::print::{
+        lay_out, lay_out_with, Icons, MapLayout, PageSize, PageSpec,
+    };
 
     /// A 2×1 RGBA PNG: an opaque red pixel and a fully transparent one.
     fn tiny_png() -> Vec<u8> {
@@ -441,6 +541,7 @@ mod tests {
             name: name.into(),
             category: "Landmark".into(),
             description: "Held by the Vane since the flood (they say).".into(),
+            icon: None,
             hidden,
         };
         Key {
@@ -493,6 +594,7 @@ mod tests {
                 name: format!("Place {n}"),
                 category: "Ruin".into(),
                 description: "A long line about what waits there, ".repeat(4),
+                icon: None,
                 hidden: false,
             })
             .collect();
@@ -590,10 +692,92 @@ mod tests {
                     name: format!("Place {n}"),
                     category: "Ruin".into(),
                     description: "What waits there.".into(),
+                    icon: None,
                     hidden: false,
                 })
                 .collect(),
         }
+    }
+
+    fn icon(width: u32, height: u32) -> Mask {
+        Mask {
+            width,
+            height,
+            alpha: (0..width * height).map(|i| (i % 256) as u8).collect(),
+        }
+    }
+
+    /// The bytes of object `n`'s stream, inflated.
+    fn stream_of(pdf: &[u8], n: usize) -> Vec<u8> {
+        let find = |from: usize, what: &[u8]| {
+            from + pdf[from..]
+                .windows(what.len())
+                .position(|w| w == what)
+                .unwrap()
+        };
+        let at = find(0, format!("\n{n} 0 obj\n").as_bytes());
+        let from = find(at, b"stream\n") + 7;
+        let mut out = Vec::new();
+        std::io::copy(
+            &mut flate2::read::ZlibDecoder::new(&pdf[from..find(from, b"\nendstream")]),
+            &mut out,
+        )
+        .unwrap();
+        out
+    }
+
+    #[test]
+    fn each_distinct_icon_is_one_image_with_a_soft_mask_drawn_by_every_place_that_has_it() {
+        let mut key = many(40);
+        for (e, file) in key
+            .entries
+            .iter_mut()
+            .zip(["a.svg", "b.png", "a.svg"].iter().cycle())
+        {
+            e.icon = Some((*file).into());
+        }
+        let icons = Icons::from([("a.svg".into(), icon(4, 2)), ("b.png".into(), icon(2, 4))]);
+        let page = PageSpec::default();
+        let sheet = lay_out_with(page, 1.6, MapLayout::Alone, Some(&key), &icons);
+        assert!(sheet.key.len() > 1, "the key runs over pages");
+        let png = tiny_png();
+        // the same two pictures on two maps are still written once
+        let pdf = build_pdf(&[(&png, &sheet), (&png, &sheet)]).unwrap();
+        let s = text(&pdf);
+        assert_eq!(s.matches("/Subtype /Image").count(), 2 + 2 * 2);
+        assert_eq!(s.matches("/SMask ").count(), 2);
+        assert!(s.contains("/Width 4 /Height 2 /ColorSpace /DeviceRGB"));
+        assert!(s.contains("/SMask 8 0 R"));
+        assert_eq!(s.matches("/Ic0 Do").count(), 2 * 27);
+        assert_eq!(s.matches("/Ic1 Do").count(), 2 * 13);
+        assert!(s.contains("/XObject << /Ic0 7 0 R /Ic1 9 0 R >>"));
+        // black, as the key's text, with the mask as its alpha
+        assert_eq!(stream_of(&pdf, 7), vec![0; 4 * 2 * 3]);
+        assert_eq!(stream_of(&pdf, 8), icon(4, 2).alpha);
+        assert_eq!(stream_of(&pdf, 10), icon(2, 4).alpha);
+        // the matrix is the sheet's rectangle, turned to PDF's bottom-up y
+        let r = sheet.key[0].icons[0].rect;
+        let cm = format!(
+            "q\n{} 0 0 {} {} {} cm\n/Ic0 Do",
+            num(r.w),
+            num(r.h),
+            num(r.x),
+            num(sheet.page.1 - (r.y + r.h))
+        );
+        assert!(s.contains(&cm), "{cm}");
+    }
+
+    #[test]
+    fn places_without_a_readable_icon_leave_the_bytes_as_they_were() {
+        let mut key = the_key();
+        let plain = pdf_of(&tiny_png(), Some(&key), MapLayout::Top(1)).unwrap();
+        key.entries[0].icon = Some("gone.svg".into());
+        assert_eq!(
+            pdf_of(&tiny_png(), Some(&key), MapLayout::Top(1)).unwrap(),
+            plain
+        );
+        assert!(text(&plain).contains("(1) Tj"));
+        assert!(!text(&plain).contains("/Ic0"));
     }
 
     #[test]

@@ -268,6 +268,7 @@ fn the_key_numbers_from_the_top_layer_and_lists_the_unnumbered_last() {
             name: "Sunken Chapel".into(),
             category: "Shrine".into(),
             description: String::new(),
+            icon: None,
             hidden: true,
         }
     );
