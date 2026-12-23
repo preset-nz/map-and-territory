@@ -16,7 +16,7 @@ One hexmap in the campaign: a paper, a hex grid and the layers between them.
 |---|---|---|---|
 | Name | text | empty | What you call the map. |
 | Description | text | empty | Notes about this map, such as the region it covers. |
-| Layout | Map on top, key below (`map-top`), Map on top, key in two columns (`map-top-2col`), Map on top, key in three columns (`map-top-3col`), Key on top, map below (`map-bottom`), Map alone, key on its own pages (`map-full`) | Map on top, key below (`map-top`) | Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. |
+| Layout | Map on top, key below (`map-top`), Map on top, key in two columns (`map-top-2col`), Map on top, key in three columns (`map-top-3col`), Key on top, map below (`map-bottom`), Map alone, key on its own pages (`map-full`), Map on the outer side, key beside it (`map-outer`), Map on the inner side, key beside it (`map-inner`), Map in a band, key below (`map-band`) | Map on top, key below (`map-top`) | Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page. |
 | Visible | on or off | on | Whether the map is shown. |
 | Face | Condensed (`condensed`), Serif (`serif`), Blackletter (`blackletter`), Marker (`marker`) | Condensed (`condensed`) | The lettering of every title left on Map: a condensed sans in capitals, an old atlas serif, blackletter, or a marker in capitals. |
 | Hand | Clean (`clean`), Drawn (`drawn`), Scratched (`scratched`) | Clean (`clean`) | How every title left on Map is drawn: ruled, pen-drawn, or scratched in and gone over twice. |
@@ -31,6 +31,8 @@ A map is one sheet of the campaign: a region, a dungeon level, a town. On a zine
 Give maps plain names so the list reads like your session notes. A Title layer whose Title is blank prints the map's name, and a map with no name prints "Untitled map" in a faded ink. If a map should look different from the rest, select it and choose a different Setting; the first entry, Campaign's, follows the campaign again.
 
 Layout puts the map on its page and the key where you choose: below the map, below it in two or three columns, above it, or with the map alone and the key on pages of its own. The map keeps its shape, and the page's size, orientation and margin come from the campaign. A long key runs on to more pages.
+
+Three layouts put a map beside its text: on the outer side of the page, on the inner side, or in a band across the top, with the key in the rest in as many columns as fit. Every page is laid out as a right-hand one, so outer is the right. They are made for the Long shape: a map in portrait for a side, in landscape for a band. Such a map runs off the edges of the page, and so does a Page map alone on a page turned the same way; keep what matters 3 mm in from the edge, which is what gets trimmed on A5. Any other shape, and a Long map turned the wrong way, stays inside the margins. A printed page takes the paper's colour, and its key is set in the grid's ink, or in black or white where that ink would be hard to read.
 
 Face and Hand are the map's sheet style: every title and compass on the map left on Map letters itself in the map's face and is drawn in its hand, so one change restyles the whole sheet. A locations layer follows the map's Face but has no Hand.
 

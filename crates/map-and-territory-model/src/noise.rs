@@ -4,7 +4,7 @@
 //!
 //! The field is seeded Perlin noise, ported exactly from the 2025 TypeScript (`src/lib/noise.ts`
 //! and `random.ts`): the same seed text gives the same permutation. A hex is sampled at its
-//! offset column and row (the tiling's own coordinates, `hexTiles`), its value is bent by gamma
+//! offset column and row (the tiling's own coordinates, `coords::tiles`), its value is bent by gamma
 //! and it is kept when it lies between the layer's minimum and maximum. The hexes come back as
 //! true axial coordinates, the ones a freeform layer's cells and a hatch's exclusions use.
 //!
@@ -15,13 +15,10 @@
 use rhizome_core::{Node, Tree, Value};
 use serde::Serialize;
 
+use super::coords;
 use super::hatch;
 use super::kinds::BASE_TYPES;
 use super::palette::{palette_of, terrains_of};
-use super::print;
-
-/// The tiling reaches this many hexes past the paper's edge (`hexTiles` default).
-const PADDING: i32 = 2;
 
 /// Everything the covered hexes depend on. Two equal inputs give the same cells, so a layer
 /// whose inputs held keeps the cells it had.
@@ -148,12 +145,7 @@ pub fn inputs_of(layer: &Node<'_>, map: &Node<'_>) -> Inputs {
         Some(Value::Int(i)) => i as f64,
         _ => default,
     };
-    let grid = map
-        .order("layers")
-        .into_iter()
-        .find(|n| n.type_name() == "hexgrid");
-    let size = print::paper_size(print::paper_of(map).as_ref());
-    let paper = (size.w, size.h);
+    let grid = coords::Grid::of(map);
     Inputs {
         seed: match layer.value("seed") {
             Some(Value::Text(t)) => t,
@@ -165,14 +157,9 @@ pub fn inputs_of(layer: &Node<'_>, map: &Node<'_>) -> Inputs {
         gamma: float(layer, "gamma", 1.0).max(0.0001),
         min: float(layer, "min", 0.0).clamp(0.0, 1.0),
         max: float(layer, "max", 1.0).clamp(0.0, 1.0),
-        paper,
-        grid_size: grid
-            .as_ref()
-            .map_or(16.0, |g| float(g, "size", 16.0))
-            .max(4.0),
-        flat: grid.as_ref().is_some_and(
-            |g| matches!(g.value("orientation"), Some(Value::Choice(c)) if c == "flat"),
-        ),
+        paper: grid.paper,
+        grid_size: grid.size,
+        flat: grid.flat,
     }
 }
 
@@ -183,53 +170,18 @@ pub fn derive(inputs: Inputs) -> HexNoise {
         key: format!("{inputs:?}"),
         ..HexNoise::default()
     };
-    let sqrt3 = 3f64.sqrt();
-    let radius = inputs.grid_size;
-    let (w, h) = inputs.paper;
-    let mut visit = |col: i32, row: i32| {
+    for t in coords::tiles(inputs.paper, inputs.grid_size, inputs.flat) {
         let mut v = perlin.normalized_2d(
-            f64::from(col) * inputs.frequency + inputs.offset_x,
-            f64::from(row) * inputs.frequency + inputs.offset_y,
+            f64::from(t.col) * inputs.frequency + inputs.offset_x,
+            f64::from(t.row) * inputs.frequency + inputs.offset_y,
         );
         v = v.powf(inputs.gamma);
         if v < inputs.min || v > inputs.max {
-            return;
+            continue;
         }
-        let (q, r) = if inputs.flat {
-            (col, row - ((col - (col & 1)) >> 1))
-        } else {
-            (col - ((row - (row & 1)) >> 1), row)
-        };
-        out.q.push(q);
-        out.r.push(r);
+        out.q.push(t.q);
+        out.r.push(t.r);
         out.v.push(v as f32);
-    };
-    if inputs.flat {
-        let (col_step, row_step) = (1.5 * radius, sqrt3 * radius);
-        let cols = (w / col_step).ceil() as i32 + PADDING;
-        let rows = (h / row_step).ceil() as i32 + PADDING;
-        let (cmax, rmax) = (
-            (f64::from(cols) / 2.0).ceil() as i32,
-            (f64::from(rows) / 2.0).ceil() as i32,
-        );
-        for c in -cmax..=cmax {
-            for rr in -rmax..=rmax {
-                visit(c, rr);
-            }
-        }
-    } else {
-        let (col_step, row_step) = (sqrt3 * radius, 1.5 * radius);
-        let cols = (w / col_step).ceil() as i32 + PADDING;
-        let rows = (h / row_step).ceil() as i32 + PADDING;
-        let (cmax, rmax) = (
-            (f64::from(cols) / 2.0).ceil() as i32,
-            (f64::from(rows) / 2.0).ceil() as i32,
-        );
-        for rr in -rmax..=rmax {
-            for c in -cmax..=cmax {
-                visit(c, rr);
-            }
-        }
     }
     out.inputs = inputs;
     out

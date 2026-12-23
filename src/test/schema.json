@@ -1280,6 +1280,73 @@
           ],
           "soft_max": true,
           "unit": "px"
+        },
+        {
+          "choice_labels": {
+            "cells": "In every hex",
+            "none": "None"
+          },
+          "choices": [
+            "none",
+            "cells"
+          ],
+          "default": "none",
+          "description": "Whether every hex prints its name.",
+          "key": "coordinates",
+          "kind": "choice",
+          "label": "Coordinates"
+        },
+        {
+          "choice_labels": {
+            "chess": "Letter and number (C4)",
+            "numeric": "Numbers (0304)"
+          },
+          "choices": [
+            "chess",
+            "numeric"
+          ],
+          "default": "chess",
+          "description": "How hexes are named: a letter for the column and a number for the row (C4), or two numbers together (0304).",
+          "key": "coordinateScheme",
+          "kind": "choice",
+          "label": "Naming"
+        },
+        {
+          "default": 1,
+          "description": "The number of the leftmost column; 3 makes it C. A map that carries on from another starts where that one stopped.",
+          "key": "startColumn",
+          "kind": "int",
+          "label": "First column",
+          "range": [
+            1.0,
+            999.0
+          ]
+        },
+        {
+          "default": 1,
+          "description": "The number of the first row: the top one, or the bottom one when rows count up.",
+          "key": "startRow",
+          "kind": "int",
+          "label": "First row",
+          "range": [
+            1.0,
+            999.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "bottom": "Bottom",
+            "top": "Top"
+          },
+          "choices": [
+            "top",
+            "bottom"
+          ],
+          "default": "top",
+          "description": "Whether row numbers run down the map from the top, or up it from the bottom.",
+          "key": "rowsFrom",
+          "kind": "choice",
+          "label": "Count rows from"
         }
       ]
     },
@@ -1680,8 +1747,11 @@
         },
         {
           "choice_labels": {
+            "map-band": "Map in a band, key below",
             "map-bottom": "Key on top, map below",
             "map-full": "Map alone, key on its own pages",
+            "map-inner": "Map on the inner side, key beside it",
+            "map-outer": "Map on the outer side, key beside it",
             "map-top": "Map on top, key below",
             "map-top-2col": "Map on top, key in two columns",
             "map-top-3col": "Map on top, key in three columns"
@@ -1691,10 +1761,13 @@
             "map-top-2col",
             "map-top-3col",
             "map-bottom",
-            "map-full"
+            "map-full",
+            "map-outer",
+            "map-inner",
+            "map-band"
           ],
           "default": "map-top",
-          "description": "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages.",
+          "description": "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page.",
           "key": "layout",
           "kind": "choice",
           "label": "Layout"
@@ -2086,17 +2159,21 @@
           "choice_labels": {
             "16:10": "16:10",
             "16:9": "16:9",
+            "18:5": "Long",
             "4:3": "4:3",
+            "77:108": "Page",
             "square": "Square"
           },
           "choices": [
             "square",
             "4:3",
             "16:10",
-            "16:9"
+            "16:9",
+            "18:5",
+            "77:108"
           ],
           "default": "16:10",
-          "description": "The shape of the sheet, as width to height.",
+          "description": "The shape of the sheet, long side to short, turned by Orientation. Long is a strip or a band beside text and Page a whole page; both are drawn with 3 mm of bleed on A5.",
           "key": "aspect",
           "kind": "choice",
           "label": "Aspect"

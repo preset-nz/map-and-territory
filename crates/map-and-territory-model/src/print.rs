@@ -4,15 +4,21 @@
 //!
 //! Everything a [`Sheet`] holds is in points from the page's top-left, except the map's pixel
 //! size. [`lay_out`] is pure; [`sheet`] reads the page, the map's shape, its layout and its key
-//! from the document and calls it.
+//! from the document and calls it. Neither reads a file: a place's icon (epic 39) comes in
+//! as its mask ([`Icons`]), through [`lay_out_with`] or [`sheet_with`].
 
-use rhizome_core::{Node, Value};
+use std::collections::BTreeMap;
+
+use rhizome_core::{Node, Tree, Value};
 use rhizome_pom::Document;
 
+use super::icon::Mask;
 use super::kinds::{
     DEFAULT_ASPECT, DEFAULT_PAGE_MARGIN_MM, DEFAULT_PAGE_ORIENTATION, DEFAULT_PAGE_SIZE,
+    TRIMMED_ASPECTS,
 };
 use super::locations::{self, Key, KeyEntry};
+use super::palette::palette_of;
 use super::{MapAndTerritory, CAMPAIGN};
 
 type Doc = Document<MapAndTerritory>;
@@ -43,6 +49,12 @@ pub enum MapLayout {
     Bottom,
     /// The map alone, as large as the page allows; the key on pages of its own.
     Alone,
+    /// The map down the page's outer side, the key beside it (epic 40).
+    Outer,
+    /// The map down the page's inner side, the key beside it.
+    Inner,
+    /// The map as a band across the top of the page, the key under it.
+    Band,
 }
 
 impl Default for MapLayout {
@@ -61,6 +73,9 @@ impl MapLayout {
             "map-top-3col" => Self::Top(3),
             "map-bottom" => Self::Bottom,
             "map-full" | "key-after" => Self::Alone,
+            "map-outer" => Self::Outer,
+            "map-inner" => Self::Inner,
+            "map-band" => Self::Band,
             _ => return None,
         })
     }
@@ -73,12 +88,15 @@ impl MapLayout {
             Self::Top(_) => "map-top",
             Self::Bottom => "map-bottom",
             Self::Alone => "map-full",
+            Self::Outer => "map-outer",
+            Self::Inner => "map-inner",
+            Self::Band => "map-band",
         }
     }
 
     fn align(self) -> Align {
         match self {
-            Self::Top(_) => Align::Top,
+            Self::Top(_) | Self::Outer | Self::Inner | Self::Band => Align::Top,
             Self::Bottom => Align::Bottom,
             Self::Alone => Align::Centre,
         }
@@ -192,9 +210,20 @@ pub struct Run {
     pub y: f64,
     pub size: f64,
     pub bold: bool,
-    /// Set in grey, for the category after a name.
+    /// Set in grey, for the hex's name and the category after a place's name.
     pub grey: bool,
     pub text: String,
+}
+
+/// The masks of the key's icons that could be read, by path as written. A place whose path
+/// isn't here prints its number.
+pub type Icons = BTreeMap<String, Mask>;
+
+/// An icon in the key: which of the sheet's [`Sheet::icons`], and where.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IconAt {
+    pub icon: usize,
+    pub rect: Rect,
 }
 
 /// One page of the key.
@@ -203,6 +232,166 @@ pub struct KeyPage {
     /// Shares the map's page; only ever the first.
     pub on_map_page: bool,
     pub runs: Vec<Run>,
+    /// Icons standing where their places' numbers would.
+    pub icons: Vec<IconAt>,
+}
+
+/// The two shapes made to be trimmed (epic 40).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cut {
+    /// `18:5`: a strip down a page's side, or a band across it.
+    Long,
+    /// `77:108`: a whole page.
+    Page,
+}
+
+/// The shape of a map as a layout needs it: its width over height, and which cut it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shape {
+    pub ratio: f64,
+    pub cut: Option<Cut>,
+}
+
+/// A width over height alone: a shape that is never bled.
+impl From<f64> for Shape {
+    fn from(ratio: f64) -> Self {
+        Self { ratio, cut: None }
+    }
+}
+
+impl Shape {
+    /// The shape of a map's paper layer.
+    pub fn of(paper: Option<&Node<'_>>) -> Self {
+        let cut = match paper_choice(paper, "aspect").as_deref() {
+            Some("18:5") => Some(Cut::Long),
+            Some("77:108") => Some(Cut::Page),
+            _ => None,
+        };
+        let (w, h) = drawn(paper);
+        Self {
+            ratio: f64::from(w) / f64::from(h),
+            cut,
+        }
+    }
+
+    /// Whether `layout` runs a map of this shape off the edges of `page`: a Long one standing
+    /// in a side layout or lying in a band, a Page one alone on a page turned the same way.
+    fn bleeds(self, layout: MapLayout, page: PageSpec) -> bool {
+        let wide = self.ratio >= 1.0;
+        match (self.cut, layout) {
+            (Some(Cut::Long), MapLayout::Outer | MapLayout::Inner) => !wide,
+            (Some(Cut::Long), MapLayout::Band) => wide,
+            (Some(Cut::Page), MapLayout::Alone) => wide == page.landscape,
+            _ => false,
+        }
+    }
+}
+
+/// A colour as red, green and blue, each 0 to 1.
+pub type Rgb = [f64; 3];
+
+/// The colours of a printed page: its ground, the ink of its key and the faded ink.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Inks {
+    pub ground: Rgb,
+    pub ink: Rgb,
+    pub grey: Rgb,
+}
+
+/// Black on white.
+impl Default for Inks {
+    fn default() -> Self {
+        Self {
+            ground: [1.0; 3],
+            ink: [0.0; 3],
+            grey: [0.4; 3],
+        }
+    }
+}
+
+/// How much of the ink the grey parts keep over the ground.
+const FADE: f64 = 0.6;
+/// The least contrast (WCAG's ratio) the key's ink has against its ground.
+const INK_CONTRAST: f64 = 4.5;
+/// The least the faded ink has; under this the grey parts are set in the full ink.
+const GREY_CONTRAST: f64 = 3.0;
+
+/// A colour over an opaque ground, by its alpha.
+fn over(c: [f64; 4], ground: Rgb) -> Rgb {
+    let a = c[3].clamp(0.0, 1.0);
+    [0, 1, 2].map(|i| c[i] * a + ground[i] * (1.0 - a))
+}
+
+/// WCAG's contrast ratio between two colours, 1 to 21.
+pub fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let luminance = |c: Rgb| {
+        let [r, g, b] = c.map(|v| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+impl Inks {
+    /// The key's colours on `paper` in `ink`. An ink too close to the paper to read gives way
+    /// to black or white, whichever stands out more.
+    pub fn of(paper: [f64; 4], ink: [f64; 4]) -> Self {
+        let ground = over(paper, [1.0; 3]);
+        let mut ink = over(ink, ground);
+        if contrast(ink, ground) < INK_CONTRAST {
+            let (black, white) = ([0.0; 3], [1.0; 3]);
+            ink = if contrast(black, ground) >= contrast(white, ground) {
+                black
+            } else {
+                white
+            };
+        }
+        let faded = over([ink[0], ink[1], ink[2], FADE], ground);
+        let grey = if contrast(faded, ground) < GREY_CONTRAST {
+            ink
+        } else {
+            faded
+        };
+        Self { ground, ink, grey }
+    }
+}
+
+/// The grid line a map has with no setting to say one: the renderer's `DefaultPalette`.
+const DEFAULT_GRID_LINE: [f64; 4] = [0.2, 0.2, 0.2, 1.0];
+
+/// The grid's ink on a map: its setting's grid line while the grid follows the setting, else
+/// the grid's own colour. The one place it is worked out: the key prints in it, and the window
+/// draws furniture and hatching in it (`derived.rs`).
+pub fn grid_ink(tree: &Tree, map: &Node<'_>) -> [f64; 4] {
+    let grid = map
+        .order("layers")
+        .into_iter()
+        .find(|n| n.type_name() == "hexgrid");
+    let value = |key: &str| grid.as_ref().and_then(|g| g.value(key));
+    let colour = |v: Option<Value>| match v {
+        Some(Value::Colour(c)) => Some(c),
+        _ => None,
+    };
+    if matches!(value("usePaletteColor"), Some(Value::Bool(false))) {
+        colour(value("color")).unwrap_or([0.0, 0.0, 0.0, 1.0])
+    } else {
+        colour(palette_of(tree, map).and_then(|p| p.value("gridLine"))).unwrap_or(DEFAULT_GRID_LINE)
+    }
+}
+
+/// A map's page ground and inks, from its paper's colour and its grid's ink.
+fn inks_of(tree: &Tree, map: &Node<'_>) -> Inks {
+    let paper = match paper_of(map).and_then(|p| p.value("color")) {
+        Some(Value::Colour(c)) => c,
+        _ => [1.0; 4],
+    };
+    Inks::of(paper, grid_ink(tree, map))
 }
 
 /// A map on its page, with its key.
@@ -216,6 +405,12 @@ pub struct Sheet {
     pub map_px: (u32, u32),
     /// The key's pages in order; none when no place prints.
     pub key: Vec<KeyPage>,
+    /// The masks the key's pages draw, each once.
+    pub icons: Vec<Mask>,
+    /// The colours of its pages.
+    pub inks: Inks,
+    /// The map runs off the page's edges, so it has no rule round it.
+    pub bled: bool,
 }
 
 // The key's sizes, in points.
@@ -228,6 +423,12 @@ const KEY_GAP: f64 = 7.0;
 const UNDER_MAP: f64 = 14.0;
 /// Space between key columns, in points.
 const COLUMN_GAP: f64 = 14.0;
+/// The share of the page's width (a side layout) or height (a band) a map has inside the
+/// margins: what a bled Long map shows on A5.
+const BESIDE_SHARE: f64 = 0.385;
+/// The narrowest a key column is beside a map, in mm, and the most columns.
+const MIN_COLUMN_MM: f64 = 55.0;
+const MAX_COLUMNS: usize = 3;
 /// Space under the heading, as a share of its size.
 const TITLE_GAP: f64 = 0.8;
 /// A name's line is its size plus this share of it, for descenders.
@@ -238,6 +439,10 @@ const TEXT_LINE: f64 = 1.3;
 const CATEGORY_DROP: f64 = 1.2;
 /// Space between a name and its category, as a share of the name's size.
 const NAME_TO_CATEGORY: f64 = 0.6;
+/// Helvetica's capitals stand this share of the size above the baseline.
+const CAP_HEIGHT: f64 = 0.72;
+/// Space kept between the widest icon and the name, in points.
+const ICON_CLEAR: f64 = 4.0;
 /// Helvetica Bold sets about a tenth wider than the width estimate for regular.
 const BOLD_WIDTH: f64 = 1.1;
 
@@ -278,51 +483,130 @@ pub fn wrap(text: &str, size: f64, width: f64) -> Vec<String> {
     lines
 }
 
-/// Where the key may go on a page: between two heights, in points from the page's top.
+/// Where the key may go on a page: a rectangle in points from the page's top-left, and the
+/// columns it is set in.
 #[derive(Debug, Clone, Copy)]
-struct Band {
+struct Area {
+    left: f64,
+    right: f64,
     top: f64,
     bottom: f64,
+    cols: usize,
 }
 
-/// The key's pages. With `first`, it starts on the map's own page in that band, when the heading
-/// and the first place fit there; it runs on to pages of its own, filling `cols` columns top to
-/// bottom, left to right, before a new page. Empty when no place prints.
+impl Area {
+    fn col_w(&self) -> f64 {
+        (self.right - self.left - COLUMN_GAP * (self.cols - 1) as f64) / self.cols as f64
+    }
+}
+
+/// As many columns as fit in `width` points at [`MIN_COLUMN_MM`] or more.
+fn columns_in(width: f64) -> usize {
+    let fit = ((width + COLUMN_GAP) / (mm_to_pt(MIN_COLUMN_MM) + COLUMN_GAP)).floor();
+    (fit.max(1.0) as usize).min(MAX_COLUMNS)
+}
+
+/// Where a place's icon sits: in the number's column, `indent` wide from `x`, against the
+/// name's line at `baseline`. It keeps its shape, left-aligned as the numbers are and centred
+/// on the capitals, as tall as the capitals plus the line's lead above and below them, and no
+/// wider than the column less [`ICON_CLEAR`]. So it never leaves its name's line, and can't be
+/// parted from it by a column or a page.
+fn icon_rect(mask: &Mask, x: f64, baseline: f64, indent: f64) -> Rect {
+    let (mw, mh) = (f64::from(mask.width), f64::from(mask.height));
+    let max_w = indent - ICON_CLEAR;
+    let max_h = KEY_NAME * (CAP_HEIGHT + 2.0 * NAME_LEAD);
+    let scale = (max_w / mw).min(max_h / mh);
+    let (w, h) = (mw * scale, mh * scale);
+    Rect {
+        x,
+        y: baseline - KEY_NAME * CAP_HEIGHT / 2.0 - h / 2.0,
+        w,
+        h,
+    }
+}
+
+/// The key's pages and the masks they draw. With `first`, it starts on the map's own page in
+/// that area, when the heading and the first place fit there; it runs on to pages of its own,
+/// in `full`, filling the columns top to bottom, left to right, before a new page. Empty when
+/// no place prints.
 fn key_pages(
     key: &Key,
-    page: (f64, f64),
-    margin: f64,
-    first: Option<Band>,
-    cols: usize,
-) -> Vec<KeyPage> {
+    full: Area,
+    first: Option<Area>,
+    icons: &Icons,
+) -> (Vec<KeyPage>, Vec<Mask>) {
     let entries: Vec<&KeyEntry> = key.printable().collect();
     if entries.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
-    let cols = cols.max(1);
-    let width = page.0 - 2.0 * margin;
-    let col_w = (width - COLUMN_GAP * (cols - 1) as f64) / cols as f64;
-    let full = Band {
-        top: margin,
-        bottom: page.1 - margin,
-    };
     let indent = text_width("000 ", KEY_NAME);
-    let body_of = |e: &KeyEntry| -> Vec<String> {
+    let body_of = |e: &KeyEntry, col_w: f64| -> Vec<String> {
         wrap(e.description.trim(), KEY_TEXT, col_w - indent)
             .into_iter()
             .filter(|l| !l.is_empty())
             .collect()
     };
-    let height_of = |body: &[String]| {
-        KEY_GAP + KEY_NAME * (1.0 + NAME_LEAD) + body.len() as f64 * KEY_TEXT * TEXT_LINE
+    // the hex's name and the category, in grey after the name, under it when the column is too
+    // narrow for both
+    let tag_of = |e: &KeyEntry| match &e.at {
+        None => e.category.clone(),
+        Some(at) if e.category.is_empty() => at.clone(),
+        Some(at) => format!("{at} · {}", e.category),
     };
-    let heading = KEY_TITLE * (1.0 + TITLE_GAP);
-    let first = first.filter(|b| b.top + heading + height_of(&body_of(entries[0])) <= b.bottom);
+    let name_of = |e: &KeyEntry| -> String {
+        match e.name.trim() {
+            "" => "Untitled".into(),
+            name => name.into(),
+        }
+    };
+    // a name or heading too long for its width wraps, so it stays off the map and in the margins
+    let names_of = |e: &KeyEntry, col_w: f64| -> Vec<String> {
+        wrap(&name_of(e), KEY_NAME, (col_w - indent) / BOLD_WIDTH)
+    };
+    let after_of = |e: &KeyEntry| {
+        indent + text_width(&name_of(e), KEY_NAME) * BOLD_WIDTH + KEY_NAME * NAME_TO_CATEGORY
+    };
+    // the grey lines under the name; none when the tag fits after it
+    let under_of = |e: &KeyEntry, col_w: f64| -> Vec<String> {
+        let tag = tag_of(e);
+        let one_line = names_of(e, col_w).len() == 1;
+        if tag.is_empty() || (one_line && after_of(e) + text_width(&tag, KEY_TEXT) <= col_w) {
+            Vec::new()
+        } else {
+            wrap(&tag, KEY_TEXT, col_w - indent)
+        }
+    };
+    let height_of = |e: &KeyEntry, body: &[String], col_w: f64| {
+        let under = match under_of(e, col_w).len() {
+            0 => 0.0,
+            n => KEY_TEXT * (CATEGORY_DROP + (n - 1) as f64 * TEXT_LINE),
+        };
+        let more = names_of(e, col_w).len().saturating_sub(1) as f64 * KEY_NAME * TEXT_LINE;
+        KEY_GAP
+            + KEY_NAME * (1.0 + NAME_LEAD)
+            + more
+            + under
+            + body.len() as f64 * KEY_TEXT * TEXT_LINE
+    };
+    let title = if key.map.trim().is_empty() {
+        "Key".to_string()
+    } else {
+        format!("Key to {}", key.map.trim())
+    };
+    let title_of = |a: Area| wrap(&title, KEY_TITLE, (a.right - a.left) / BOLD_WIDTH);
+    let first = first.filter(|a| {
+        let more = title_of(*a).len().saturating_sub(1) as f64 * KEY_TITLE * TEXT_LINE;
+        let heading = KEY_TITLE * (1.0 + TITLE_GAP) + more;
+        let body = body_of(entries[0], a.col_w());
+        a.top + heading + height_of(entries[0], &body, a.col_w()) <= a.bottom
+    });
     let on_map_page = first.is_some();
 
     let mut pages: Vec<KeyPage> = Vec::new();
     let mut runs: Vec<Run> = Vec::new();
-    let mut band = first.unwrap_or(full);
+    let mut masks: Vec<Mask> = Vec::new();
+    let mut placed: Vec<IconAt> = Vec::new();
+    let mut area = first.unwrap_or(full);
     let push =
         |runs: &mut Vec<Run>, size: f64, bold: bool, grey: bool, x: f64, y: f64, text: &str| {
             if !text.is_empty() {
@@ -336,55 +620,82 @@ fn key_pages(
                 });
             }
         };
-    let mut y = band.top;
+    let mut y = area.top;
     let mut col = 0;
     let mut in_col = 0;
-    let title = if key.map.trim().is_empty() {
-        "Key".to_string()
-    } else {
-        format!("Key to {}", key.map.trim())
-    };
     y += KEY_TITLE;
-    push(&mut runs, KEY_TITLE, true, false, margin, y, &title);
+    for (i, line) in title_of(area).iter().enumerate() {
+        if i > 0 {
+            y += KEY_TITLE * TEXT_LINE;
+        }
+        push(&mut runs, KEY_TITLE, true, false, area.left, y, line);
+    }
     y += KEY_TITLE * TITLE_GAP;
     // the columns start under the heading on its page
     let mut col_top = y;
     for e in entries {
-        let body = body_of(e);
-        if y + height_of(&body) > band.bottom && in_col > 0 {
+        let mut body = body_of(e, area.col_w());
+        if y + height_of(e, &body, area.col_w()) > area.bottom && in_col > 0 {
             col += 1;
             in_col = 0;
-            if col == cols {
+            if col == area.cols {
                 pages.push(KeyPage {
                     on_map_page: on_map_page && pages.is_empty(),
                     runs: std::mem::take(&mut runs),
+                    icons: std::mem::take(&mut placed),
                 });
-                band = full;
+                area = full;
                 col = 0;
-                col_top = band.top;
+                col_top = area.top;
+                body = body_of(e, area.col_w());
             }
             y = col_top;
         }
+        // too tall for a whole column beside the map (a band is short): on to a page of its own
+        if in_col == 0
+            && on_map_page
+            && pages.is_empty()
+            && y + height_of(e, &body, area.col_w()) > area.bottom
+        {
+            pages.push(KeyPage {
+                on_map_page: true,
+                runs: std::mem::take(&mut runs),
+                icons: std::mem::take(&mut placed),
+            });
+            area = full;
+            col = 0;
+            col_top = area.top;
+            y = col_top;
+            body = body_of(e, area.col_w());
+        }
         in_col += 1;
-        let x = margin + col as f64 * (col_w + COLUMN_GAP);
+        let col_w = area.col_w();
+        let x = area.left + col as f64 * (col_w + COLUMN_GAP);
         y += KEY_GAP + KEY_NAME;
-        if let Some(n) = e.number {
+        if let Some(mask) = e.icon.as_ref().and_then(|file| icons.get(file)) {
+            let icon = masks.iter().position(|m| m == mask).unwrap_or_else(|| {
+                masks.push(mask.clone());
+                masks.len() - 1
+            });
+            let rect = icon_rect(mask, x, y, indent);
+            placed.push(IconAt { icon, rect });
+        } else if let Some(n) = e.number {
             push(&mut runs, KEY_NAME, true, false, x, y, &n.to_string());
         }
-        let name = if e.name.trim().is_empty() {
-            "Untitled"
-        } else {
-            e.name.trim()
-        };
-        push(&mut runs, KEY_NAME, true, false, x + indent, y, name);
-        // the category in grey after the name, under it when the column is too narrow for both
-        let after =
-            x + indent + text_width(name, KEY_NAME) * BOLD_WIDTH + KEY_NAME * NAME_TO_CATEGORY;
-        if after + text_width(&e.category, KEY_TEXT) <= x + col_w {
-            push(&mut runs, KEY_TEXT, false, true, after, y, &e.category);
-        } else {
-            y += KEY_TEXT * CATEGORY_DROP;
-            push(&mut runs, KEY_TEXT, false, true, x + indent, y, &e.category);
+        for (i, line) in names_of(e, col_w).iter().enumerate() {
+            if i > 0 {
+                y += KEY_NAME * TEXT_LINE;
+            }
+            push(&mut runs, KEY_NAME, true, false, x + indent, y, line);
+        }
+        let under = under_of(e, col_w);
+        if under.is_empty() {
+            let after = x + after_of(e);
+            push(&mut runs, KEY_TEXT, false, true, after, y, &tag_of(e));
+        }
+        for (i, line) in under.iter().enumerate() {
+            y += KEY_TEXT * if i == 0 { CATEGORY_DROP } else { TEXT_LINE };
+            push(&mut runs, KEY_TEXT, false, true, x + indent, y, line);
         }
         y += KEY_NAME * NAME_LEAD;
         for l in body {
@@ -395,13 +706,19 @@ fn key_pages(
     pages.push(KeyPage {
         on_map_page: on_map_page && pages.is_empty(),
         runs,
+        icons: placed,
     });
-    pages
+    (pages, masks)
 }
 
-/// Lays a map of width over height `aspect` out on `page` by `layout`, with its `key`.
+/// Lays a map of `shape` out on `page` by `layout`, with its `key`, black on white.
 ///
-/// The map keeps its shape and is as wide as the page inside the margins, at the top margin,
+/// The map keeps its shape. In the side and band layouts it has [`BESIDE_SHARE`] of the page's
+/// width or height inside the margins and the key has the rest; every sheet is a right page, so
+/// outer is the right. A shape that bleeds ([`Shape::bleeds`]) instead runs past the page by
+/// its trim (`paper_trim`), so the trim lands on the page's edge: 3 mm on A5, 4.2 on A4.
+///
+/// In the other layouts the map is as wide as the page inside the margins, at the top margin,
 /// the bottom one or centred, by the layout; if that is taller than the page inside the
 /// margins, it fits the height and is centred across. A margin too large for the page leaves a
 /// zero-size map at the centre.
@@ -409,29 +726,82 @@ fn key_pages(
 /// Pixels: the map's pixel rect rounds its edges (left, top, right, bottom), then takes the size
 /// as right minus left, so rounding never pushes the rect past the page. The size can differ
 /// from the rounded width by one pixel.
-pub fn lay_out(page: PageSpec, aspect: f64, layout: MapLayout, key: Option<&Key>) -> Sheet {
+pub fn lay_out(
+    page: PageSpec,
+    shape: impl Into<Shape>,
+    layout: MapLayout,
+    key: Option<&Key>,
+) -> Sheet {
+    lay_out_with(page, shape, layout, key, &Icons::new())
+}
+
+/// [`lay_out`], with the key's `icons`: a place whose icon is among them has it in place of
+/// its number.
+pub fn lay_out_with(
+    page: PageSpec,
+    shape: impl Into<Shape>,
+    layout: MapLayout,
+    key: Option<&Key>,
+    icons: &Icons,
+) -> Sheet {
+    let shape = shape.into();
     let (page_w, page_h) = page.page_mm();
     let margin = page.margin_mm_clamped();
     let avail_w = page_w - 2.0 * margin;
     let avail_h = page_h - 2.0 * margin;
-    let ratio = if aspect > 0.0 && aspect.is_finite() {
-        aspect
+    let ratio = if shape.ratio > 0.0 && shape.ratio.is_finite() {
+        shape.ratio
     } else {
         1.0
     };
-
-    let mut w = avail_w;
-    let mut h = w / ratio;
-    if h > avail_h {
-        h = avail_h;
-        w = h * ratio;
-    }
-    let y = match layout.align() {
-        Align::Bottom => margin + avail_h - h,
-        Align::Centre => margin + (avail_h - h) / 2.0,
-        Align::Top => margin,
+    // the largest of the map's shape inside a box
+    let fit = |max_w: f64, max_h: f64| {
+        let h = max_w / ratio;
+        if h > max_h {
+            (max_h * ratio, max_h)
+        } else {
+            (max_w, h)
+        }
     };
-    let x = margin + (avail_w - w) / 2.0;
+    let bled = shape.bleeds(layout, page);
+
+    let (x, y, w, h) = if bled {
+        // the long side covers the page's side with the trim over at each end
+        let along = if ratio >= 1.0 { page_w } else { page_h };
+        let long = along / (1.0 - 2.0 * TRIM_SHARE);
+        let (w, h) = if ratio >= 1.0 {
+            (long, long / ratio)
+        } else {
+            (long * ratio, long)
+        };
+        let trim = long * TRIM_SHARE;
+        let (x, y) = match layout {
+            MapLayout::Outer => (page_w + trim - w, (page_h - h) / 2.0),
+            MapLayout::Inner => (-trim, (page_h - h) / 2.0),
+            MapLayout::Band => ((page_w - w) / 2.0, -trim),
+            _ => ((page_w - w) / 2.0, (page_h - h) / 2.0),
+        };
+        (x, y, w, h)
+    } else {
+        let (w, h) = match layout {
+            MapLayout::Outer | MapLayout::Inner => {
+                fit((BESIDE_SHARE * page_w).min(avail_w), avail_h)
+            }
+            MapLayout::Band => fit(avail_w, (BESIDE_SHARE * page_h).min(avail_h)),
+            _ => fit(avail_w, avail_h),
+        };
+        let x = match layout {
+            MapLayout::Outer => margin + avail_w - w,
+            MapLayout::Inner => margin,
+            _ => margin + (avail_w - w) / 2.0,
+        };
+        let y = match layout.align() {
+            Align::Bottom => margin + avail_h - h,
+            Align::Centre => margin + (avail_h - h) / 2.0,
+            Align::Top => margin,
+        };
+        (x, y, w, h)
+    };
 
     let (left, top) = (mm_to_px(x), mm_to_px(y));
     let (right, bottom) = (mm_to_px(x + w), mm_to_px(y + h));
@@ -444,30 +814,69 @@ pub fn lay_out(page: PageSpec, aspect: f64, layout: MapLayout, key: Option<&Key>
     };
     let page_pt = (mm_to_pt(page_w), mm_to_pt(page_h));
     let margin_pt = mm_to_pt(margin);
-    let (band, cols) = match layout {
-        MapLayout::Top(cols) => (
-            Some(Band {
-                top: map.y + map.h + UNDER_MAP,
-                bottom: page_pt.1 - margin_pt,
-            }),
-            cols,
-        ),
-        MapLayout::Bottom => (
-            Some(Band {
-                top: margin_pt,
-                bottom: map.y - UNDER_MAP,
-            }),
-            1,
-        ),
-        MapLayout::Alone => (None, 1),
+    let inside = Area {
+        left: margin_pt,
+        right: page_pt.0 - margin_pt,
+        top: margin_pt,
+        bottom: page_pt.1 - margin_pt,
+        cols: 1,
     };
+    let area = |a: Area| Area {
+        cols: columns_in(a.right - a.left),
+        ..a
+    };
+    // the key's area on the map's page, and on the pages it runs on to
+    let (first, full) = match layout {
+        MapLayout::Top(cols) => {
+            let full = Area { cols, ..inside };
+            let under = Area {
+                top: map.y + map.h + UNDER_MAP,
+                ..full
+            };
+            (Some(under), full)
+        }
+        MapLayout::Bottom => {
+            let above = Area {
+                bottom: map.y - UNDER_MAP,
+                ..inside
+            };
+            (Some(above), inside)
+        }
+        MapLayout::Alone => (None, inside),
+        MapLayout::Outer => {
+            let beside = Area {
+                right: map.x - UNDER_MAP,
+                ..inside
+            };
+            (Some(area(beside)), area(inside))
+        }
+        MapLayout::Inner => {
+            let beside = Area {
+                left: map.x + map.w + UNDER_MAP,
+                ..inside
+            };
+            (Some(area(beside)), area(inside))
+        }
+        MapLayout::Band => {
+            let under = Area {
+                top: map.y + map.h + UNDER_MAP,
+                ..inside
+            };
+            (Some(area(under)), area(inside))
+        }
+    };
+    let first = first.filter(|a| a.col_w() > 0.0);
+    let (key, icons) = key
+        .map(|k| key_pages(k, full, first, icons))
+        .unwrap_or_default();
     Sheet {
         page: page_pt,
         map,
         map_px: ((right - left) as u32, (bottom - top) as u32),
-        key: key
-            .map(|k| key_pages(k, page_pt, margin_pt, band, cols))
-            .unwrap_or_default(),
+        key,
+        icons,
+        inks: Inks::default(),
+        bled,
     }
 }
 
@@ -478,15 +887,20 @@ pub fn paper_of<'a>(map: &Node<'a>) -> Option<Node<'a>> {
         .find(|n| n.type_name() == "paper")
 }
 
-/// The shape a map is drawn at, as width and height: its paper's `aspect`, turned over by its
-/// `orientation` (a square has no way up). The window reads this from the projection
-/// (`derived.rs`) and the print from [`sheet`]; nothing else works it out.
-pub(super) fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
-    let choice = |key: &str| match paper.and_then(|p| p.value(key)) {
+/// A paper's choice value under `key`.
+fn paper_choice(paper: Option<&Node<'_>>, key: &str) -> Option<String> {
+    match paper.and_then(|p| p.value(key)) {
         Some(Value::Choice(c)) => Some(c),
         _ => None,
-    };
-    let aspect = choice("aspect").unwrap_or_else(|| DEFAULT_ASPECT.into());
+    }
+}
+
+/// The shape a map is drawn at, as width and height: its paper's `aspect`, stood up or laid
+/// down by its `orientation` (a square has no way up), however the aspect is written. The
+/// window reads this from the projection (`derived.rs`) and the print from [`sheet`]; nothing
+/// else works it out.
+pub(super) fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
+    let aspect = paper_choice(paper, "aspect").unwrap_or_else(|| DEFAULT_ASPECT.into());
     let parse = |a: &str| {
         a.split_once(':')
             .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))
@@ -499,10 +913,11 @@ pub(super) fn drawn(paper: Option<&Node<'_>>) -> (u32, u32) {
             .or_else(|| parse(DEFAULT_ASPECT))
             .unwrap_or((1, 1))
     };
-    if choice("orientation").as_deref() == Some("portrait") {
-        (h, w)
+    let (long, short) = (w.max(h), w.min(h));
+    if paper_choice(paper, "orientation").as_deref() == Some("portrait") {
+        (short, long)
     } else {
-        (w, h)
+        (long, short)
     }
 }
 
@@ -536,14 +951,27 @@ pub fn paper_size(paper: Option<&Node<'_>>) -> PaperSize {
     }
 }
 
-/// The drawn shape's width over height.
-fn paper_aspect(paper: Option<&Node<'_>>) -> f64 {
-    let (w, h) = drawn(paper);
-    f64::from(w) / f64::from(h)
+/// The trim in from each edge of a trimmed shape, as a share of its long side: 3 of 216 mm.
+const TRIM_SHARE: f64 = 1.0 / 72.0;
+
+/// How far in from each edge of the paper the trim is, in paper px: 0 but on the shapes made
+/// to be trimmed (`TRIMMED_ASPECTS`), where it is the 3 mm of bleed round a 216 mm long side.
+pub fn paper_trim(paper: Option<&Node<'_>>) -> f64 {
+    let aspect = paper_choice(paper, "aspect");
+    if aspect.is_some_and(|a| TRIMMED_ASPECTS.contains(&a.as_str())) {
+        PAPER_LONG_SIDE * TRIM_SHARE
+    } else {
+        0.0
+    }
 }
 
 /// The map at `map_path` on the campaign's page, or None when there is no map there.
 pub fn sheet(d: &Doc, map_path: &str) -> Option<Sheet> {
+    sheet_with(d, map_path, &Icons::new())
+}
+
+/// [`sheet`], with the icons its key prints.
+pub fn sheet_with(d: &Doc, map_path: &str, icons: &Icons) -> Option<Sheet> {
     let map = d.tree().at(map_path).filter(|n| n.type_name() == "map")?;
     let paper = paper_of(&map);
     let layout = match map.value("layout") {
@@ -551,10 +979,14 @@ pub fn sheet(d: &Doc, map_path: &str) -> Option<Sheet> {
         _ => MapLayout::default(),
     };
     let key = locations::key(d, map_path);
-    Some(lay_out(
-        PageSpec::read(d),
-        paper_aspect(paper.as_ref()),
-        layout,
-        key.as_ref(),
-    ))
+    Some(Sheet {
+        inks: inks_of(d.tree(), &map),
+        ..lay_out_with(
+            PageSpec::read(d),
+            Shape::of(paper.as_ref()),
+            layout,
+            key.as_ref(),
+            icons,
+        )
+    })
 }

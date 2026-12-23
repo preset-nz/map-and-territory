@@ -1,3 +1,4 @@
+import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import {
   type Edge,
   type EdgeWobble,
@@ -19,6 +20,8 @@ import {
 import { hexTiles } from '@/layers/hex-utils';
 import { applyInkMask, getInkMask, type InkParams, makeSurface } from '@/layers/ink-noise';
 import type { LayerAdapter, RenderEnv } from '@/layers/types';
+import { toPoint } from '@/lib/hex/layout';
+import { faceFont } from '@/render/faces';
 
 export type { HexOrientation };
 
@@ -42,7 +45,30 @@ export interface HexgridState {
   inkNoise: number; // 0..1, how uneven the ink density is (all line styles)
   inkScale: number; // px, the size of one patch of ink
   origin?: { x: number; y: number }; // future use
+  /** Every named hex, when the map prints names in them (epic 38); the frame's, never built here. */
+  names?: HexNames;
+  /** The map's face and the grid's ink, for the names; with `names` only. */
+  face?: string;
+  ink?: string;
 }
+
+/** A map's named hexes as Rust derives them (`coords.rs`): hex `i` is axial `(q[i], r[i])`. */
+export interface HexNames {
+  /** Changes whenever the names can. */
+  key: string;
+  q: number[];
+  r: number[];
+  name: string[];
+  /** How far above its centre a name sits, as a share of the hex's radius. */
+  anchor: number;
+  /** The trim in from each edge of the paper, in paper px; 0 on a shape that isn't trimmed. */
+  inset: number;
+}
+
+/** A name's letters against the hex's radius. */
+const NAME_SIZE = 0.3;
+/** Letters under this many device px are specks: the screen leaves every name out. */
+const NAME_MIN_DEVICE_PX = 4;
 
 // (removed unused pattern cache helper)
 
@@ -71,6 +97,90 @@ function scratchFor(
     scratchCanvas.height = ch;
   }
   return scratchCanvas;
+}
+
+/** Where a name parts into two: letters from digits (C|4), or a number in half (03|04). */
+function split(name: string): number {
+  const digit = name.search(/\d/);
+  return digit > 0 ? digit : name.length >> 1;
+}
+
+/**
+ * Each hex's name in its top, in the map's face and the grid's ink, muted. Text to read, so it
+ * doesn't fade with the grid's line strength, and it has its own path past the ink noise. The
+ * screen sets only the names in view; an export sets them all. A name the paper's edge (the trim,
+ * on a shape made to be trimmed) would cut is left out: half of "A5" reads as a different hex.
+ *
+ * Each name is set as two pieces. Every hex's name differs, and WebKit shapes a few thousand
+ * different strings afresh on each draw; the pieces repeat, so their shapes stay cached (6,500
+ * names: 21 ms whole, 10 ms in pieces).
+ */
+function drawNames(
+  ctx: CanvasRenderingContext2D,
+  state: HexgridState,
+  names: HexNames,
+  env: RenderEnv,
+  shift: { x: number; y: number },
+) {
+  const { size, orientation } = state;
+  const px = size * NAME_SIZE;
+  if (!env.exporting && px * (env.deviceScale || 1) < NAME_MIN_DEVICE_PX) return;
+  // safe to cull: a camera move redraws from layer 0 (`prefixCache.ts`), so no cached bitmap
+  // outlives the view it was drawn for
+  const view = env.exporting ? undefined : env.visible;
+  const layout = {
+    size,
+    orientation,
+    origin: { x: env.size.w / 2 + shift.x, y: env.size.h / 2 + shift.y },
+  };
+  ctx.save();
+  ctx.globalAlpha *= MUTED_INK_ALPHA;
+  ctx.fillStyle = state.ink ?? env.palette.grid.line;
+  ctx.font = faceFont(state.face ?? 'condensed', px);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const widths = new Map<string, number>();
+  const widthOf = (piece: string) => {
+    let width = widths.get(piece);
+    if (width === undefined) {
+      width = ctx.measureText(piece).width;
+      widths.set(piece, width);
+    }
+    return width;
+  };
+  for (let i = 0; i < names.name.length; i++) {
+    const c = toPoint({ q: names.q[i]!, r: names.r[i]! }, layout);
+    const y = c.y - names.anchor * size;
+    // a name is narrower than the hex's radius either side of its middle
+    if (
+      view &&
+      (c.x + size < view.x ||
+        c.x - size > view.x + view.w ||
+        y + px < view.y ||
+        y - px > view.y + view.h)
+    ) {
+      continue;
+    }
+    const name = names.name[i]!;
+    const at = split(name);
+    const head = name.slice(0, at);
+    const tail = name.slice(at);
+    const headWidth = widthOf(head);
+    const half = (headWidth + widthOf(tail)) / 2;
+    const left = c.x - half;
+    const { inset } = names;
+    if (
+      left < inset ||
+      c.x + half > env.size.w - inset ||
+      y < inset + px / 2 ||
+      y > env.size.h - inset - px / 2
+    ) {
+      continue;
+    }
+    ctx.fillText(head, left, y);
+    ctx.fillText(tail, left + headWidth, y);
+  }
+  ctx.restore();
 }
 
 export const HexgridAdapter: LayerAdapter<HexgridState> = {
@@ -239,17 +349,21 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
       ctx.globalAlpha = a;
       ctx.drawImage(scratch as CanvasImageSource, 0, 0);
       ctx.restore();
-      return;
+    } else {
+      ctx.save();
+      styleCtx(ctx, a);
+      paintInk(ctx);
+      ctx.restore();
     }
-    ctx.save();
-    styleCtx(ctx, a);
-    paintInk(ctx);
-    ctx.restore();
+    // after the lines and outside the ink noise's scratch, shifted with the lines but not
+    // jittered with their corners
+    if (state.names) drawNames(ctx, state, state.names, env, wobble?.shift ?? { x: 0, y: 0 });
   },
   getInvalidationKey(state) {
     const s = state;
     const colorKey = s.usePaletteColor ? 'palette' : s.color;
-    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}`;
+    const names = s.names ? `:${s.names.key}:${s.face}:${s.ink}` : '';
+    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}${names}`;
   },
 };
 

@@ -27,7 +27,7 @@ function deps(over: Partial<ExportDeps> = {}) {
     documentPath: vi.fn(async () => '/Users/g/Campaigns/doom.campaign' as string | null),
     chooseFile: vi.fn(async () => '/Users/g/Campaigns/Ashfall.png' as string | null),
     render: vi.fn(async () => ({ png: PNG, size: { w: 1, h: 1 }, dpi: 300, clamped: false })),
-    writePdf: vi.fn(async () => {}),
+    writePdf: vi.fn(async () => [] as string[]),
     writeFile: vi.fn(async () => {}),
     notify: vi.fn(),
     ...over,
@@ -161,6 +161,15 @@ describe('Export ▸ PDF…', () => {
     expect(d.notify).not.toHaveBeenCalled();
   });
 
+  it('says which of the key’s icons it couldn’t use, and still saves', async () => {
+    const d = deps({ writePdf: vi.fn(async () => ['art/wreck.svg']) });
+    expect(await exportMap('pdf', d)).toBe('saved');
+    expect(d.notify).toHaveBeenCalledWith(
+      'Exported PDF. Could not use the icon wreck.svg, so the key has no drawing there.',
+      'error',
+    );
+  });
+
   it('reports a failed write and a clamped map', async () => {
     const bad = deps({
       writePdf: vi.fn(async () => {
@@ -179,7 +188,7 @@ describe('Export ▸ Campaign as PDF…', () => {
     documentPath: vi.fn(async () => '/Users/g/Campaigns/doom.campaign' as string | null),
     chooseFile: vi.fn(async () => '/Users/g/Campaigns/Doom.pdf' as string | null),
     render: vi.fn(async () => maps),
-    writePdf: vi.fn(async () => {}),
+    writePdf: vi.fn(async () => [] as string[]),
     notify: vi.fn(),
   });
 
@@ -194,6 +203,18 @@ describe('Export ▸ Campaign as PDF…', () => {
     expect(path).toBe('/Users/g/Campaigns/Doom.pdf');
     expect(sheets.map((s) => s.mapPath)).toEqual(['/maps/fen', '/maps/orlo']);
     expect(d.notify).toHaveBeenCalledWith('Exported 2 maps as PDF.', 'info');
+  });
+
+  it('names every unusable icon after a campaign export', async () => {
+    const d = {
+      ...campaign([{ ...drawn, mapPath: '/maps/fen' }]),
+      writePdf: vi.fn(async () => ['C:\\art\\cave.png', 'wreck.svg']),
+    };
+    expect(await exportCampaign(d)).toBe('saved');
+    expect(d.notify).toHaveBeenCalledWith(
+      'Exported 1 map as PDF. Could not use the icons cave.png, wreck.svg, so the key has no drawing there.',
+      'error',
+    );
   });
 
   it('writes nothing for a campaign with no map, and names an unnamed one Campaign', async () => {

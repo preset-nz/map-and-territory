@@ -12,10 +12,16 @@ pub const FURNITURE: &str = "furniture";
 /// The scene panel's map order, on the `/maps` category.
 pub const MAPS: &str = "maps";
 
-pub const ASPECTS: &[&str] = &["square", "4:3", "16:10", "16:9"];
+pub const ASPECTS: &[&str] = &["square", "4:3", "16:10", "16:9", "18:5", "77:108"];
+/// The shapes made to be trimmed: Long and Page carry a bleed round them (epic 40), 1/72 of
+/// the long side on each edge (`print::paper_trim`).
+pub const TRIMMED_ASPECTS: &[&str] = &["18:5", "77:108"];
 /// A paper's aspect when it says none.
 pub const DEFAULT_ASPECT: &str = "16:10";
 pub const ORIENTATIONS: &[&str] = &["pointy", "flat"];
+pub const COORDINATES: &[&str] = &["none", "cells"];
+pub const COORDINATE_SCHEMES: &[&str] = &["chess", "numeric"];
+pub const ROWS_FROM: &[&str] = &["top", "bottom"];
 pub const PAGE_SIZES: &[&str] = &["a5", "a4"];
 pub const PAGE_ORIENTATIONS: &[&str] = &["portrait", "landscape"];
 /// The campaign's page when nothing is stored: A5 portrait with a 10 mm margin.
@@ -101,6 +107,9 @@ pub const MAP_LAYOUTS: &[&str] = &[
     "map-top-3col",
     "map-bottom",
     "map-full",
+    "map-outer",
+    "map-inner",
+    "map-band",
 ];
 /// What kind of place a location is: for filtering, and for the legend later.
 pub const LOCATION_CATEGORIES: &[&str] = &[
@@ -343,13 +352,16 @@ pub fn declare(k: &mut Kinds) {
                 "Notes about this map, such as the region it covers.",
             )
             .choice("layout", MAP_LAYOUTS, "map-top")
-            .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages.")
+            .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page.")
             .choice_labels(&[
                 ("map-top", "Map on top, key below"),
                 ("map-top-2col", "Map on top, key in two columns"),
                 ("map-top-3col", "Map on top, key in three columns"),
                 ("map-bottom", "Key on top, map below"),
                 ("map-full", "Map alone, key on its own pages"),
+                ("map-outer", "Map on the outer side, key beside it"),
+                ("map-inner", "Map on the inner side, key beside it"),
+                ("map-band", "Map in a band, key below"),
             ])
             .bool("visible", true)
             .described("Visible", "Whether the map is shown.")
@@ -379,8 +391,11 @@ pub fn declare(k: &mut Kinds) {
             .category("background")
             .in_categories(&["maps"])
             .choice("aspect", ASPECTS, DEFAULT_ASPECT)
-            .described("Aspect", "The shape of the sheet, as width to height.")
-            .choice_labels(&[("square", "Square"), ("4:3", "4:3"), ("16:10", "16:10"), ("16:9", "16:9")])
+            .described(
+                "Aspect",
+                "The shape of the sheet, long side to short, turned by Orientation. Long is a strip or a band beside text and Page a whole page; both are drawn with 3 mm of bleed on A5.",
+            )
+            .choice_labels(&[("square", "Square"), ("4:3", "4:3"), ("16:10", "16:10"), ("16:9", "16:9"), ("18:5", "Long"), ("77:108", "Page")])
             .choice("orientation", &["landscape", "portrait"], "landscape")
             .described("Orientation", "Lying down, wider than tall, or standing up, taller than wide. A square has none.")
             .choice_labels(&[("landscape", "Landscape"), ("portrait", "Portrait")])
@@ -551,7 +566,35 @@ pub fn declare(k: &mut Kinds) {
                         "The size of one patch of stronger or weaker ink.",
                     )
                     .unit("px"),
-            ),
+            )
+            .choice("coordinates", COORDINATES, "none")
+            .described(
+                "Coordinates",
+                "Whether every hex prints its name.",
+            )
+            .choice_labels(&[("none", "None"), ("cells", "In every hex")])
+            .choice("coordinateScheme", COORDINATE_SCHEMES, "chess")
+            .described(
+                "Naming",
+                "How hexes are named: a letter for the column and a number for the row (C4), or two numbers together (0304).",
+            )
+            .choice_labels(&[("chess", "Letter and number (C4)"), ("numeric", "Numbers (0304)")])
+            .int("startColumn", 1..=999, 1)
+            .described(
+                "First column",
+                "The number of the leftmost column; 3 makes it C. A map that carries on from another starts where that one stopped.",
+            )
+            .int("startRow", 1..=999, 1)
+            .described(
+                "First row",
+                "The number of the first row: the top one, or the bottom one when rows count up.",
+            )
+            .choice("rowsFrom", ROWS_FROM, "top")
+            .described(
+                "Count rows from",
+                "Whether row numbers run down the map from the top, or up it from the bottom.",
+            )
+            .choice_labels(&[("top", "Top"), ("bottom", "Bottom")]),
     )
     .max_per_parent(1)
     .not_deletable()

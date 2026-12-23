@@ -160,3 +160,50 @@ describe('active map', () => {
     expect(mapToFollow([], rows, 'm1')).toBeNull();
   });
 });
+
+describe('the hexes’ names on the grid’s state', () => {
+  const names = (key: string) => ({ key, q: [0], r: [0], name: ['C4'], anchor: 0.62, inset: 0 });
+  const projected = (key: string) => ({
+    papers: { m1: { w: 1200, h: 900 } },
+    coordinates: { m1: names(key) },
+    inks: { m1: '#000000' },
+  });
+  const rows = (coordinates: string) =>
+    doc({
+      g1: { values: { size: 24, color: [0, 0, 0, 1], visible: true, coordinates } },
+      m1: { values: { face: 'serif' } },
+    });
+  const grid = (b: ReturnType<typeof createFrameBuilder>, s: RowSource) =>
+    b.build(s, 'm1', SIZE, 1)!.layers.find((l) => l.type === 'hexgrid')!.state as Record<
+      string,
+      unknown
+    >;
+
+  it('carries the projection’s own names with the map’s face and the grid’s ink', () => {
+    const projection = projected('k1');
+    const state = grid(createFrameBuilder(schema), source(rows('cells'), projection));
+    expect(state.names).toBe(projection.coordinates.m1);
+    expect(state.face).toBe('serif');
+    expect(state.ink).toBe('#000000');
+  });
+
+  it('carries nothing when the map prints none', () => {
+    const state = grid(createFrameBuilder(schema), source(rows('none'), projected('k1')));
+    expect(state).not.toHaveProperty('names');
+    expect(state).not.toHaveProperty('face');
+  });
+
+  it('keeps the state and the names while they hold, across commits and pans', () => {
+    const builder = createFrameBuilder(schema);
+    const r = rows('cells');
+    const first = grid(builder, source(r, projected('k1')));
+    // a later commit mirrors an equal copy of the names
+    expect(grid(builder, source(r, projected('k1')))).toBe(first);
+    // the grid's row edited, the names as they were: a new state holding the same names
+    const edited = { ...r, g1: { ...r.g1!, values: { ...r.g1!.values } } };
+    const second = grid(builder, source(edited, projected('k1')));
+    expect(second).not.toBe(first);
+    expect(second.names).toBe(first.names);
+    expect(grid(builder, source(edited, projected('k2'))).names).not.toBe(first.names);
+  });
+});

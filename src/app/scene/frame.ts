@@ -5,6 +5,7 @@
 import type { CoastRegion, CoastShape, CoastState } from '@/layers/adapters/coast';
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
+import type { HexNames } from '@/layers/adapters/hexgrid';
 import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
@@ -47,6 +48,8 @@ interface FrameProjection {
   numbers?: Record<string, number>;
   /** Each map's paper in paper px. */
   papers?: Record<string, { w: number; h: number }>;
+  /** Each map's grid ink as a CSS colour, by map id (Rust's `print::grid_ink`). */
+  inks?: Record<string, string>;
   /** How each terrain hatches: palette node id, then terrain id (Rust's `hatch::styles`). */
   hatch?: HatchStyles;
   /** The hexes each Hex Noise layer covers, by layer id (Rust's `noise.rs`). */
@@ -57,6 +60,8 @@ interface FrameProjection {
   coast?: Record<string, CoastShape>;
   /** What a terrain id a palette lacks draws as, by palette node id (Rust's `terrain.rs`). */
   stands?: Record<string, Record<string, string>>;
+  /** Each map's named hexes, by map id (Rust's `coords.rs`). */
+  coordinates?: Record<string, HexNames>;
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {
@@ -91,15 +96,6 @@ export function withAlpha(css: string, alpha: number): string {
     .toString(16)
     .padStart(2, '0');
   return `#${m[1]}${aa}`;
-}
-
-/**
- * The grid's ink as the hexgrid adapter draws it: the palette's grid line while the grid
- * follows the palette, else its own colour. Furniture prints in it until palette roles exist
- * (epic 23, "Ink").
- */
-export function gridInk(grid: Record<string, unknown>, palette: MapPalette): string {
-  return grid.usePaletteColor ? palette.grid.line : (grid.color as string);
 }
 
 /**
@@ -457,6 +453,34 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return state;
   };
 
+  /**
+   * The hexgrid's adapter state: its values, and while the map prints names in its hexes, the
+   * projection's names (epic 38) with the map's face and the grid's ink. The names are the
+   * projection's own object, the first one seen with its key: a later commit mirrors an equal
+   * copy, which is not taken up, so the state stays put and nothing is posted again.
+   */
+  const hexgridStates = new WeakMap<FrameRow, Record<string, unknown>>();
+  // by map, across edits of the grid's row that leave the names as they were
+  const hexNames = new Map<string, HexNames>();
+  const hexgridState = (
+    row: FrameRow,
+    map: FrameRow,
+    ink: string,
+    carried: HexNames | undefined,
+  ): Record<string, unknown> => {
+    const base = stateOf(row);
+    if (base.coordinates !== 'cells' || !carried) return base;
+    const held = hexNames.get(map.id);
+    const names = held?.key === carried.key ? held : carried;
+    hexNames.set(map.id, names);
+    const face = map.values?.face;
+    const known = hexgridStates.get(row);
+    if (known && known.names === names && known.face === face && known.ink === ink) return known;
+    const state = { ...base, names, face, ink };
+    hexgridStates.set(row, state);
+    return state;
+  };
+
   /** The paper's adapter state: its values plus the texture's path, kept per row. */
   const paperStates = new WeakMap<FrameRow, Record<string, unknown>>();
   const paperState = (row: FrameRow): Record<string, unknown> => {
@@ -666,7 +690,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const derived = projectionOf(rows);
       const paperSize = derived.papers?.[map.id];
       if (!gridRow || !paperRow || !paperSize) return null;
-      const ink = gridInk(stateOf(gridRow), palette);
+      // Rust's `print::grid_ink`: the printed key is set in the same colour
+      const ink = derived.inks?.[map.id] ?? DefaultPalette.grid.line;
       const paper: PaperSpec = { size: paperSize, color: stateOf(paperRow).color as string };
       const paperColour = paper.color;
       // the second entry of each layer whose kind declares `drawOverGrid` (epic 28)
@@ -692,24 +717,26 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
               : freeformState(rows, row)
             : row.type === 'paper'
               ? paperState(row)
-              : row.type === 'hex-noise'
-                ? noiseState(row, derived.noise?.[row.id])
-                : row.type === 'image'
-                  ? imageState(row)
-                  : row.type === 'hatch'
-                    ? hatchState(
-                        rows,
-                        row,
-                        map,
-                        palette,
-                        derived.hatch,
-                        ink,
-                        derived.noise,
-                        derived.coast,
-                      )
-                    : row.type === 'coast'
-                      ? coastState(rows, row, derived.coast?.[row.id], palette, ink)
-                      : stateOf(row);
+              : row.type === 'hexgrid'
+                ? hexgridState(row, map, ink, derived.coordinates?.[map.id])
+                : row.type === 'hex-noise'
+                  ? noiseState(row, derived.noise?.[row.id])
+                  : row.type === 'image'
+                    ? imageState(row)
+                    : row.type === 'hatch'
+                      ? hatchState(
+                          rows,
+                          row,
+                          map,
+                          palette,
+                          derived.hatch,
+                          ink,
+                          derived.noise,
+                          derived.coast,
+                        )
+                      : row.type === 'coast'
+                        ? coastState(rows, row, derived.coast?.[row.id], palette, ink)
+                        : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean
           const paths = state.paths as { id: string; closed: boolean }[];
@@ -892,6 +919,18 @@ export function settingFacts(
 ): SettingFacts | undefined {
   const p = rows.projection as { settings?: Record<string, SettingFacts> } | null | undefined;
   return p?.settings?.[themeId];
+}
+
+/** What the hex at `hex` is called on this map (Rust's `coords.rs`); null where it has no name. */
+export function hexName(
+  rows: RowSource,
+  mapId: string,
+  hex: { q: number; r: number },
+): string | null {
+  const names = projectionOf(rows).coordinates?.[mapId];
+  if (!names) return null;
+  const i = names.q.findIndex((q, at) => q === hex.q && names.r[at] === hex.r);
+  return names.name[i] ?? null;
 }
 
 /** A setting's colour that isn't a terrain, as the strip's second row shows it. */

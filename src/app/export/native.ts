@@ -29,9 +29,10 @@ export function exportSheet(map: string): Promise<SheetSize> {
 /**
  * Has Rust build the PDF from the maps and write it to `path`. The body is the PNGs end to
  * end; the `manifest` header (percent-encoded JSON) lists each one's map path and byte length.
- * Rust lays every page out from the document (src-tauri/src/export.rs).
+ * Rust lays every page out from the document (src-tauri/src/export.rs) and returns the key
+ * icons it couldn't use.
  */
-export async function writeExportPdf(path: string, sheets: PdfSheet[]): Promise<void> {
+export async function writeExportPdf(path: string, sheets: PdfSheet[]): Promise<string[]> {
   const body = new Uint8Array(sheets.reduce((n, s) => n + s.png.byteLength, 0));
   let at = 0;
   for (const s of sheets) {
@@ -43,7 +44,7 @@ export async function writeExportPdf(path: string, sheets: PdfSheet[]): Promise<
     path: encodeURIComponent(path),
     manifest: encodeURIComponent(JSON.stringify(manifest)),
   };
-  await invoke('export_write_pdf', body, { headers });
+  return invoke<string[]>('export_write_pdf', body, { headers });
 }
 
 /** The campaign file's path, or null while Untitled. */
