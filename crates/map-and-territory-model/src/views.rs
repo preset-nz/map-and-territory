@@ -47,25 +47,37 @@ pub(crate) fn hidden(map: &Node<'_>) -> BTreeSet<String> {
     }
 }
 
-/// The layers `map` draws, bottom first. A view's own layer sits just above its `above` layer,
-/// hidden or not, and just below the hexgrid when that is gone.
+/// The layers `map` draws, bottom first.
 pub fn stack<'a>(map: &Node<'a>) -> Vec<Node<'a>> {
+    listed(map)
+        .into_iter()
+        .filter_map(|(n, drawn)| drawn.then_some(n))
+        .collect()
+}
+
+/// The layers `map` lists, bottom first, and whether it draws each: one it hides is listed,
+/// one a map below it hides is not. A view's own layer sits just above its `above` layer,
+/// hidden or not, and just below the hexgrid when that is gone.
+pub(crate) fn listed<'a>(map: &Node<'a>) -> Vec<(Node<'a>, bool)> {
     let mut maps = chain(map);
     let Some(bottom) = maps.pop() else {
         return Vec::new();
     };
-    // every layer of the chain, and whether it is drawn
-    let mut all: Vec<(Node<'a>, bool)> = bottom
+    // every layer of the chain: drawn, hidden by the view in hand, or (None) by one below it
+    let mut all: Vec<(Node<'a>, Option<bool>)> = bottom
         .order(LAYERS)
         .into_iter()
-        .map(|n| (n, true))
+        .map(|n| (n, Some(true)))
         .collect();
     for view in maps.into_iter().rev() {
         let hidden = hidden(&view);
         for (n, drawn) in &mut all {
-            if !matches!(n.type_name(), "paper" | "hexgrid") && hidden.contains(&n.id().to_string())
+            if *drawn == Some(false) {
+                *drawn = None;
+            } else if !matches!(n.type_name(), "paper" | "hexgrid")
+                && hidden.contains(&n.id().to_string())
             {
-                *drawn = false;
+                *drawn = drawn.map(|_| false);
             }
         }
         let own: Vec<_> = view
@@ -84,23 +96,23 @@ pub fn stack<'a>(map: &Node<'a>) -> Vec<Node<'a>> {
         let mut below_grid = false;
         for (n, drawn) in all {
             if n.type_name() == "hexgrid" {
-                next.extend(loose().map(|(l, _)| (*l, true)));
+                next.extend(loose().map(|(l, _)| (*l, Some(true))));
                 below_grid = true;
             }
             next.push((n, drawn));
             next.extend(
                 own.iter()
                     .filter(|(_, on)| *on == Some(n.id()))
-                    .map(|(l, _)| (*l, true)),
+                    .map(|(l, _)| (*l, Some(true))),
             );
         }
         if !below_grid {
-            next.extend(loose().map(|(l, _)| (*l, true)));
+            next.extend(loose().map(|(l, _)| (*l, Some(true))));
         }
         all = next;
     }
     all.into_iter()
-        .filter_map(|(n, drawn)| drawn.then_some(n))
+        .filter_map(|(n, drawn)| Some((n, drawn?)))
         .collect()
 }
 

@@ -41,7 +41,7 @@ export function StatusContent() {
       <StatusItem label="Hex" title={hex ? `${hex.q}, ${hex.r}` : undefined}>
         {name ?? '—'}
       </StatusItem>
-      {message && <StatusItem label="Export">{message.text}</StatusItem>}
+      {message && <StatusItem label={message.label}>{message.text}</StatusItem>}
       <StatusSpacer />
       {palette && <StatusItem label="Setting">{palette}</StatusItem>}
       {what && <StatusItem label="Selected">{what}</StatusItem>}

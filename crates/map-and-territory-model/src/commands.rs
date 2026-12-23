@@ -65,7 +65,7 @@ fn check(d: &Doc, a: &AddArgs) -> Result<(), String> {
             let n = d
                 .tree()
                 .at(above.as_str())
-                .filter(|n| views::stack(&map).iter().any(|l| l.id() == n.id()))
+                .filter(|n| views::listed(&map).iter().any(|(l, _)| l.id() == n.id()))
                 .ok_or_else(|| format!("{above} isn't a layer of {}", a.parent))?;
             if n.type_name() == "hexgrid" {
                 return Err("nothing goes above the hexgrid".into());
@@ -325,25 +325,29 @@ struct AtArgs {
     at: String,
 }
 
-/// The layer's map and its `layers` after the move, or why it can't move. The anchors hold the ends
-/// of `layers` (paper first, hexgrid last), so a move stays in `1..len-1`.
-fn moved(d: &Doc, at: &str, how: Move) -> Result<(NodeId, Vec<NodeId>), String> {
+/// What a move writes: the map's own `layers`, and in a view the layer's `above`.
+struct Moved {
+    map: NodeId,
+    layer: NodeId,
+    order: Vec<NodeId>,
+    above: Option<Option<NodeId>>,
+}
+
+/// One step, or all the way, in what the map draws, or why it can't. The paper is first and the
+/// hexgrid last, so a move stays in `1..len-1`.
+fn moved(d: &Doc, at: &str, how: Move) -> Result<Moved, String> {
     let node = d.tree().at(at).ok_or_else(|| format!("no node at {at}"))?;
     if layer_kind(node.type_name()).is_none() {
         return Err("only a layer between the anchors can be moved".into());
     }
     let map = node.parent().ok_or("a layer has a map")?;
-    // moving past a base layer has to rewrite `above` (epic 37 story 2)
-    if views::is_view(&map) {
-        return Err("a view's layers can't be moved yet".into());
-    }
-    let mut ids = layer_ids(map);
-    let from = ids
+    let mut drawn: Vec<NodeId> = views::stack(&map).iter().map(|n| n.id()).collect();
+    let from = drawn
         .iter()
         .position(|id| *id == node.id())
         .ok_or("the layer isn't in its map's order")?;
     // the top slot is just below the hexgrid, the bottom just above the paper
-    let (lo, hi) = (1, ids.len().saturating_sub(2));
+    let (lo, hi) = (1, drawn.len().saturating_sub(2));
     let to = match how {
         Move::Forward => (from + 1).min(hi),
         Move::Backward => from.saturating_sub(1).max(lo),
@@ -353,9 +357,51 @@ fn moved(d: &Doc, at: &str, how: Move) -> Result<(NodeId, Vec<NodeId>), String> 
     if to == from {
         return Err("it can't move any further".into());
     }
-    let id = ids.remove(from);
-    ids.insert(to, id);
-    Ok((map.id(), ids))
+    let id = drawn.remove(from);
+    let (order, above) = if views::is_view(&map) {
+        let (order, above) = place_among(d, &map, id, drawn[to - 1], to == hi);
+        (order, Some(above))
+    } else {
+        drawn.insert(to, id);
+        (drawn, None)
+    };
+    Ok(Moved {
+        map: map.id(),
+        layer: id,
+        order,
+        above,
+    })
+}
+
+/// A view's own order and `layer`'s `above` that draw it just over `below`. At the top it sits
+/// on no base layer, so it stays under the grid whatever the base adds.
+fn place_among(
+    d: &Doc,
+    view: &Node<'_>,
+    layer: NodeId,
+    below: NodeId,
+    top: bool,
+) -> (Vec<NodeId>, Option<NodeId>) {
+    let mut own: Vec<NodeId> = view.order(LAYERS).iter().map(|n| n.id()).collect();
+    own.retain(|id| *id != layer);
+    let listed = views::listed(view);
+    let anchor_of = |id: NodeId| {
+        let above = d.tree().get(id)?.resolve(ABOVE)?.id();
+        listed
+            .iter()
+            .any(|(n, _)| n.id() == above && n.type_name() != "hexgrid")
+            .then_some(above)
+    };
+    let (at, above) = if top {
+        (own.len(), None)
+    } else if let Some(i) = own.iter().position(|id| *id == below) {
+        (i + 1, anchor_of(below))
+    } else {
+        let first = own.iter().position(|id| anchor_of(*id) == Some(below));
+        (first.unwrap_or(own.len()), Some(below))
+    };
+    own.insert(at, layer);
+    (own, above)
 }
 
 fn declare_move(c: &mut Commands<MapAndTerritory>, id: &str, label: &'static str, how: Move) {
@@ -365,9 +411,21 @@ fn declare_move(c: &mut Commands<MapAndTerritory>, id: &str, label: &'static str
         move |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| moved(d, &a.at, how).is_ok()),
         move |d: &mut Doc, p: &Json| {
             let a: AtArgs = payload(p)?;
-            let (map, ids) = moved(d, &a.at, how).map_err(refuse)?;
+            let m = moved(d, &a.at, how).map_err(refuse)?;
             Ok(Outcome::from(
-                d.edit(label, |tx| tx.set_order(map, LAYERS, ids))?.1,
+                d.edit(label, |tx| {
+                    tx.set_order(m.map, LAYERS, m.order)?;
+                    match m.above {
+                        Some(Some(base)) => tx.set_ref(m.layer, ABOVE, Ref::here(base)),
+                        Some(None)
+                            if tx.at(m.layer).is_some_and(|n| n.reference(ABOVE).is_some()) =>
+                        {
+                            tx.clear_ref(m.layer, ABOVE)
+                        }
+                        _ => Ok(()),
+                    }
+                })?
+                .1,
             ))
         },
     );

@@ -62,12 +62,39 @@ interface FrameProjection {
   stands?: Record<string, Record<string, string>>;
   /** Each map's named hexes, by map id (Rust's `coords.rs`). */
   coordinates?: Record<string, HexNames>;
+  /** What each view draws, bottom first, by map id (Rust's `views.rs`). */
+  stacks?: Record<string, string[]>;
+  /** `stacks` with the layers the view hides, each in its place. */
+  listed?: Record<string, string[]>;
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {
   const p = rows.projection;
   return typeof p === 'object' && p !== null ? (p as FrameProjection) : {};
 };
+
+/** The layers a map draws, bottom first: its own, or a view's stack. */
+export function mapStack(rows: RowSource, map: FrameRow): readonly string[] {
+  return projectionOf(rows).stacks?.[map.id] ?? map.orders?.layers ?? [];
+}
+
+/** The layers a map lists, bottom first: a view's include the ones it hides. */
+export function mapListed(rows: RowSource, map: FrameRow): readonly string[] {
+  return projectionOf(rows).listed?.[map.id] ?? map.orders?.layers ?? [];
+}
+
+/** Whose setting a map draws with, nearest first: its own, its bases', the campaign's. */
+export function settingFollowers(rows: RowSource, map: FrameRow | undefined): FrameRow[] {
+  const out: FrameRow[] = [];
+  for (let m = map; m && !out.includes(m); ) {
+    out.push(m);
+    const base = m.refs?.base?.node;
+    m = base ? rows.node(base) : undefined;
+  }
+  const campaign = rows.nodeAt(CAMPAIGN_PATH);
+  if (campaign) out.push(campaign);
+  return out;
+}
 
 /** The part of the registry schema the frame reads: which values are colours. */
 export interface FrameSchema {
@@ -536,11 +563,11 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     return composed;
   };
 
-  /** Map, then campaign, then the code fallback. */
+  /** Map, its bases, then campaign, then the code fallback. */
   const resolvePalette = (rows: RowSource, map: FrameRow): MapPalette => {
     const stands = projectionOf(rows).stands;
-    for (const follower of [map, rows.nodeAt(CAMPAIGN_PATH)]) {
-      const id = follower?.refs?.palette?.node;
+    for (const follower of settingFollowers(rows, map)) {
+      const id = follower.refs?.palette?.node;
       const theme = id ? rows.node(id) : undefined;
       if (theme) return withStands(paletteOf(theme), stands?.[theme.id]);
     }
@@ -684,7 +711,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const layers: SceneLayer[] = [];
       const palette = resolvePalette(rows, map);
       // locations print in the grid's ink on the paper's colour, which come later in `layers`
-      const order = map.orders?.layers ?? [];
+      const order = mapStack(rows, map);
       const gridRow = order.map((id) => rows.node(id)).find((r) => r?.type === 'hexgrid');
       const paperRow = order.map((id) => rows.node(id)).find((r) => r?.type === 'paper');
       const derived = projectionOf(rows);
@@ -871,18 +898,18 @@ function paletteFromRow(row: FrameRow, keys: Set<string> | undefined): MapPalett
   return { terrains, grid: { line: line ?? DefaultPalette.grid.line } };
 }
 
-/** The theme a map draws with, by the cascade (map, then campaign); none for the code fallback. */
+/** The theme a map draws with, by the cascade (`settingFollowers`); none for the code fallback. */
 export function mapTheme(rows: RowSource, mapId: string | null): FrameRow | undefined {
   const map = mapId ? rows.node(mapId) : undefined;
-  for (const follower of [map, rows.nodeAt(CAMPAIGN_PATH)]) {
-    const id = follower?.refs?.palette?.node;
+  for (const follower of settingFollowers(rows, map)) {
+    const id = follower.refs?.palette?.node;
     const theme = id ? rows.node(id) : undefined;
     if (theme) return theme;
   }
   return undefined;
 }
 
-/** A map's palette by the cascade (map, then campaign, then the fallback), unmemoised: for UI. */
+/** A map's palette by the cascade (`settingFollowers`, then the fallback), unmemoised: for UI. */
 export function mapPalette(
   rows: RowSource,
   mapId: string | null,

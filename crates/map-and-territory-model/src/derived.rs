@@ -17,6 +17,7 @@ use super::noise::{self, HexNoise};
 use super::print::PaperSize;
 use super::setting::{self, SettingFacts};
 use super::{compass, locations, print, terrain, views};
+use rhizome_core::Node;
 
 /// The campaign's derived values, by node id.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
@@ -50,6 +51,9 @@ pub struct Derived {
     /// map draws its `layers` order and has no entry.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub stacks: BTreeMap<String, Vec<String>>,
+    /// `stacks` with the layers the view itself hides, each in its place: its layer list.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub listed: BTreeMap<String, Vec<String>>,
 }
 
 impl Derived {
@@ -110,11 +114,14 @@ impl Derived {
                 }
             }
             if views::is_view(&map) {
-                let drawn = views::stack(&map);
+                let listed = views::listed(&map);
+                let id = |(n, _): &(Node<'_>, bool)| n.id().to_string();
+                let id_of = map.id().to_string();
                 out.stacks.insert(
-                    map.id().to_string(),
-                    drawn.iter().map(|n| n.id().to_string()).collect(),
+                    id_of.clone(),
+                    listed.iter().filter(|(_, drawn)| *drawn).map(id).collect(),
                 );
+                out.listed.insert(id_of, listed.iter().map(id).collect());
             }
         }
         out

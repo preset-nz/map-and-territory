@@ -2,10 +2,10 @@
 //! built-in items `menu.toml` switches on: File's document slots and Undo/Redo are app-kit's,
 //! against the document host (`document.rs`).
 //!
-//! **Map** is the domain menu, one per collection (menu standard rule 1). Its only item is New
-//! Map, which runs `node.add` on the document in Rust and so never reaches the webview, on
-//! Opt+Cmd+N: Cmd+N is New (the campaign) in every app (Georg, 2026-10-28). Layer is the
-//! second collection and arrives with epic 16.
+//! **Map** is the domain menu, one per collection (menu standard rule 1). New Map runs `node.add`
+//! on the document in Rust and so never reaches the webview, on Opt+Cmd+N: Cmd+N is New (the
+//! campaign) in every app (Georg, 2026-10-28). Layer is the second collection and arrives with
+//! epic 16.
 
 use preset_app_kit::{shortcut, AppKit, Command, MenuName};
 use tauri::{AppHandle, Manager, Runtime};
@@ -29,11 +29,12 @@ pub const NEW_MAP: &str = "map-new";
 /// Commands the webview runs: they need its selection, so Rust forwards them untouched
 /// (`on_command` returns false for them).
 #[cfg(test)]
-const WEBVIEW: [&str; 33] = [
+const WEBVIEW: [&str; 34] = [
     "file.export-map-png",
     "file.export-pdf",
     "file.export-campaign-pdf",
     "pages.add",
+    "map.add-view",
     "layer.add-hex-noise",
     "layer.add-freeform",
     "layer.add-outline",
@@ -139,6 +140,10 @@ pub fn commands() -> Vec<Command> {
             .domain("Map")
             .section(0)
             .accelerator("CmdOrCtrl+Alt+N"),
+        // A view of the active map (epic 37): the webview knows which that is. No chord.
+        Command::item("map.add-view", "New View of Map")
+            .domain("Map")
+            .section(0),
         layer("layer.add-hex-noise", "Add Hex Noise Layer", 0),
         layer("layer.add-freeform", "Add Freeform Layer", 0),
         layer("layer.add-outline", "Add Outline Layer", 0),

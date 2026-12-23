@@ -37,6 +37,16 @@ Three layouts put a map beside its text: on the outer side of the page, on the i
 
 Face and Hand are the map's sheet style: every title and compass on the map left on Map letters itself in the map's face and is drawn in its hand, so one change restyles the whole sheet. A locations layer follows the map's Face but has no Hand.
 
+### Views
+
+A view is a map that draws another map's layers and adds its own. It is for one place in two states: low tide and high tide, day and night, before and after the fire. Select the map and choose Map ▸ New View of Map.
+
+Shared with the base map, and changed only there: the paper, the hex grid, and every layer and place the base holds. Paint on the base and the view follows. A place keeps one number in every view.
+
+The view's own: its name, the layers and places you add to it, its titles and compass, its Setting and its layout. Until you give it a Setting it follows the base's.
+
+The Scene panel lists a view's whole stack. A base layer's row is greyed, with a link icon: its eye leaves it out of this view and nowhere else, and a double click opens it on the base map. Your own layers move up and down between the base's with the Layer menu. A map with views can't be deleted until they are.
+
 ## Recipes
 
 **Clean map.** Face Condensed, Hand Clean, Layout Map on top, key below. Leave the Setting on Campaign's, with a muted setting such as Brittle Empire on the campaign.

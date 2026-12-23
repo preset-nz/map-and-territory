@@ -149,14 +149,134 @@ fn a_new_layer_in_a_view_is_numbered_past_the_bases() {
     assert_eq!(drawn(&d, VIEW)[3..5], ["Freeform 01", "Freeform 02"]);
 }
 
+/// Runs a move on `name` and returns what the view draws.
+fn moved(d: &mut Doc, id: &str, name: &str) -> Vec<String> {
+    let at = path_of(d, VIEW, name);
+    run(d, id, json!({ "at": at }));
+    drawn(d, VIEW)
+}
+
 #[test]
-fn a_views_layers_cannot_be_moved_yet() {
+fn a_views_layer_moves_one_step_in_what_is_drawn_across_the_bases() {
     let mut d = doc();
-    add(&mut d, VIEW, "freeform", "cloud");
-    let cloud = path_of(&d, VIEW, "cloud");
-    for id in ["edit.move-earlier", "edit.move-later"] {
-        refused(&mut d, id, json!({ "at": cloud }));
+    add(&mut d, VIEW, "freeform", "a");
+    add(&mut d, VIEW, "freeform", "b");
+    let start = ["paper", "low", "high", "a", "b", "hexgrid"];
+    assert_eq!(drawn(&d, VIEW), start);
+
+    let down = "edit.move-later";
+    let up = "edit.move-earlier";
+    assert_eq!(
+        moved(&mut d, down, "b"),
+        ["paper", "low", "high", "b", "a", "hexgrid"]
+    );
+    assert_eq!(
+        moved(&mut d, down, "b"),
+        ["paper", "low", "b", "high", "a", "hexgrid"]
+    );
+    assert_eq!(
+        moved(&mut d, down, "a"),
+        ["paper", "low", "b", "a", "high", "hexgrid"]
+    );
+    assert_eq!(
+        moved(&mut d, down, "a"),
+        ["paper", "low", "a", "b", "high", "hexgrid"]
+    );
+    assert_eq!(
+        moved(&mut d, up, "a"),
+        ["paper", "low", "b", "a", "high", "hexgrid"]
+    );
+    assert_eq!(
+        moved(&mut d, up, "a"),
+        ["paper", "low", "b", "high", "a", "hexgrid"]
+    );
+    assert_eq!(
+        moved(&mut d, down, "b"),
+        ["paper", "b", "low", "high", "a", "hexgrid"]
+    );
+    assert_eq!(drawn(&d, BASE), ["paper", "low", "high", "hexgrid"]);
+
+    // never under the paper nor over the grid
+    for (id, name) in [(down, "b"), (up, "a")] {
+        let at = path_of(&d, VIEW, name);
+        refused(&mut d, id, json!({ "at": at }));
     }
+}
+
+#[test]
+fn a_move_to_an_end_is_one_undo_step_and_the_top_holds_when_the_base_grows() {
+    let mut d = doc();
+    add(&mut d, VIEW, "freeform", "a");
+    let back = moved(&mut d, "edit.move-to-back", "a");
+    assert_eq!(back, ["paper", "a", "low", "high", "hexgrid"]);
+    d.undo().unwrap();
+    assert_eq!(drawn(&d, VIEW), ["paper", "low", "high", "a", "hexgrid"]);
+    d.redo().unwrap();
+    assert_eq!(drawn(&d, VIEW), back);
+
+    moved(&mut d, "edit.move-to-front", "a");
+    add(&mut d, BASE, "freeform", "newer");
+    assert_eq!(
+        drawn(&d, VIEW),
+        ["paper", "low", "high", "newer", "a", "hexgrid"]
+    );
+}
+
+#[test]
+fn a_move_counts_only_what_is_drawn() {
+    let mut d = doc();
+    add(&mut d, VIEW, "freeform", "a");
+    let high = id(&d, &path_of(&d, BASE, "high"));
+    run(
+        &mut d,
+        "map.set-hidden",
+        json!({ "at": VIEW, "layer": high, "hidden": true }),
+    );
+    assert_eq!(
+        moved(&mut d, "edit.move-later", "a"),
+        ["paper", "a", "low", "hexgrid"]
+    );
+}
+
+#[test]
+fn a_layer_can_be_added_above_one_the_view_hides() {
+    let mut d = doc();
+    let low = path_of(&d, BASE, "low");
+    let hidden = id(&d, &low);
+    run(
+        &mut d,
+        "map.set-hidden",
+        json!({ "at": VIEW, "layer": hidden, "hidden": true }),
+    );
+    add_above(&mut d, VIEW, "a", &low);
+    assert_eq!(drawn(&d, VIEW), ["paper", "a", "high", "hexgrid"]);
+}
+
+#[test]
+fn a_views_list_keeps_what_it_hides_in_place_but_not_what_its_base_hides() {
+    let mut d = doc();
+    let (low, high) = (path_of(&d, BASE, "low"), path_of(&d, BASE, "high"));
+    let (low, high) = (id(&d, &low), id(&d, &high));
+    run(
+        &mut d,
+        "map.set-hidden",
+        json!({ "at": VIEW, "layer": low, "hidden": true }),
+    );
+    run(&mut d, "map.add-view", json!({ "at": VIEW }));
+    let further = "/maps/map-3";
+    run(
+        &mut d,
+        "map.set-hidden",
+        json!({ "at": further, "layer": high, "hidden": true }),
+    );
+    let derived = Derived::of(d.tree());
+    let view = id(&d, VIEW);
+    assert_eq!(derived.listed[&view].len(), derived.stacks[&view].len() + 1);
+    assert_eq!(derived.listed[&view][1], low);
+    let further = id(&d, further);
+    assert!(!derived.listed[&further].contains(&low));
+    assert_eq!(derived.listed[&further][1], high);
+    assert!(!derived.stacks[&further].contains(&high));
 }
 
 #[test]
@@ -509,11 +629,12 @@ fn a_view_is_saved_and_reopened() {
         "map.set-hidden",
         json!({ "at": VIEW, "layer": high, "hidden": true }),
     );
+    moved(&mut d, "edit.move-later", "sea");
     d.save_as("/views.campaign").unwrap();
 
     let (open, report) = Document::<MapAndTerritory>::open(store, "/views.campaign").unwrap();
     assert!(report.issues.is_empty(), "{:?}", report.issues);
-    assert_eq!(drawn(&open, VIEW), ["paper", "low", "sea", "hexgrid"]);
+    assert_eq!(drawn(&open, VIEW), ["paper", "sea", "low", "hexgrid"]);
 }
 
 #[test]
@@ -529,6 +650,7 @@ fn a_plain_document_derives_nothing_new() {
     run(&mut d, "edit.delete", json!({ "at": VIEW }));
     let json = serde_json::to_value(MapAndTerritory::mirrored(&Derived::of(d.tree()))).unwrap();
     assert!(json.get("stacks").is_none());
+    assert!(json.get("listed").is_none());
     assert_eq!(json["numbers"].as_object().unwrap().len(), 1);
     let map = d.tree().at(BASE).unwrap();
     assert!(views::stack(&map)
