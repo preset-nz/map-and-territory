@@ -114,9 +114,9 @@ covers = "painting 2.8"
 steps = [
   { menu = "Map > New Map" },
   { menu = "Layer > Add Freeform Layer" },
-  { menu = "Edit > Duplicate" },
+  { menu = "Edit > Duplicate Layer" },
   { expect = "Edit > #1", title = "Undo Duplicate" },
-  { menu = "Edit > Delete" },
+  { menu = "Edit > Delete Layer" },
   { expect = "Edit > #1", title = "Undo Delete" },
 ]
 
@@ -230,7 +230,7 @@ steps = [
   # the new title is selected, and it can't move among the layers
   { expect = "Layer > Bring Forward", enabled = false },
   { expect = "Layer > Send Backward", enabled = false },
-  { menu = "Edit > Duplicate" },
+  { menu = "Edit > Duplicate Title" },
   { expect = "Edit > #1", title = "Undo Duplicate" },
 ]
 
