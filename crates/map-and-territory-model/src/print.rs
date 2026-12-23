@@ -19,6 +19,7 @@ use super::kinds::{
 };
 use super::locations::{self, Key, KeyEntry};
 use super::palette::palette_of;
+use super::views;
 use super::{MapAndTerritory, CAMPAIGN};
 
 type Doc = Document<MapAndTerritory>;
@@ -369,10 +370,7 @@ const DEFAULT_GRID_LINE: [f64; 4] = [0.2, 0.2, 0.2, 1.0];
 /// the grid's own colour. The one place it is worked out: the key prints in it, and the window
 /// draws furniture and hatching in it (`derived.rs`).
 pub fn grid_ink(tree: &Tree, map: &Node<'_>) -> [f64; 4] {
-    let grid = map
-        .order("layers")
-        .into_iter()
-        .find(|n| n.type_name() == "hexgrid");
+    let grid = views::anchor(map, "hexgrid");
     let value = |key: &str| grid.as_ref().and_then(|g| g.value(key));
     let colour = |v: Option<Value>| match v {
         Some(Value::Colour(c)) => Some(c),
@@ -882,9 +880,7 @@ pub fn lay_out_with(
 
 /// A map's paper layer.
 pub fn paper_of<'a>(map: &Node<'a>) -> Option<Node<'a>> {
-    map.order("layers")
-        .into_iter()
-        .find(|n| n.type_name() == "paper")
+    views::anchor(map, "paper")
 }
 
 /// A paper's choice value under `key`.

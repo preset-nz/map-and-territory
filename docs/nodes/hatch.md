@@ -24,7 +24,7 @@ Pen hatching over the hexes painted on a freeform layer: lines, dashes, dots or 
 | Variation | 0 to 1 | 0.5 | How much each line, cross or dot differs in shade from the next, as if inked one by one: 0 is every mark the same. |
 | Hexes taken out | structured | empty | Hexes the Erase tool took out of the hatching; Paint puts them back. Empty hatches every painted hex. |
 
-References: `source`.
+References: `above`, `source`.
 <!-- generated:end -->
 
 ## Using it

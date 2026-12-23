@@ -11,6 +11,7 @@ use serde_json::{json, Value as Json};
 use super::kinds::BASE_TYPES;
 use super::setting::built_in;
 use super::settings_2025::{Setting, SETTINGS};
+use super::views;
 use super::MapAndTerritory;
 
 type Doc = Document<MapAndTerritory>;
@@ -94,11 +95,18 @@ fn setting_named(name: &str) -> Option<&'static Setting> {
     SETTINGS.iter().find(|s| s.name == name)
 }
 
-/// The palette a map draws with, by the cascade: the map's own `palette` reference, else the
-/// campaign's.
+/// The palette a map draws with, by the cascade: the map's own `palette` reference, else its
+/// bases' (a view), else the campaign's.
 pub(crate) fn palette_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {
-    map.resolve(REF)
-        .or_else(|| tree.at(super::CAMPAIGN)?.resolve(REF))
+    follower_of(tree, map).map(|(_, theme)| theme)
+}
+
+/// [`palette_of`], with the map or campaign whose reference it is.
+pub(crate) fn follower_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<(Node<'a>, Node<'a>)> {
+    views::chain(map)
+        .into_iter()
+        .chain(tree.at(super::CAMPAIGN))
+        .find_map(|n| Some((n, n.resolve(REF)?)))
 }
 
 /// A `palette` node's terrains, in palette order.

@@ -27,7 +27,7 @@ Hexes you paint by hand, each filled with a terrain from the setting.
 | Texture tiling | Stretch (`stretch`), Fit (`fit`), Repeat (`repeat`) | Stretch (`stretch`) | Stretch fills the map, fit keeps the image's proportions, repeat tiles it. |
 | Mix with terrain | Image only (`normal`), Overlay (`overlay`), Screen (`screen`), Multiply (`multiply`) | Image only (`normal`) | How the image mixes with the painted hexes' terrain colours: image only, or the colours with the image's grain. Not used with Invert fill, where nothing painted is under the image. |
 
-References: `texture`.
+References: `above`, `texture`.
 <!-- generated:end -->
 
 ## Using it

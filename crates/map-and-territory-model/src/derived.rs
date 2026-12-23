@@ -16,7 +16,7 @@ use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
 use super::print::PaperSize;
 use super::setting::{self, SettingFacts};
-use super::{compass, locations, print, terrain};
+use super::{compass, locations, print, terrain, views};
 
 /// The campaign's derived values, by node id.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
@@ -46,6 +46,10 @@ pub struct Derived {
     /// Each map's named hexes, by map node id, whether or not the grid prints them
     /// (`coords.rs`, epic 38).
     pub coordinates: BTreeMap<String, HexNames>,
+    /// The layers each view draws, bottom first, by map node id (`views::stack`). A plain
+    /// map draws its `layers` order and has no entry.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub stacks: BTreeMap<String, Vec<String>>,
 }
 
 impl Derived {
@@ -104,6 +108,13 @@ impl Derived {
                 if let Some(n) = placed.number {
                     out.numbers.insert(placed.place.id().to_string(), n);
                 }
+            }
+            if views::is_view(&map) {
+                let drawn = views::stack(&map);
+                out.stacks.insert(
+                    map.id().to_string(),
+                    drawn.iter().map(|n| n.id().to_string()).collect(),
+                );
             }
         }
         out

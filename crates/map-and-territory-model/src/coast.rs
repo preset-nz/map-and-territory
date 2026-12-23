@@ -23,6 +23,7 @@ use super::hatch::fnv1a64;
 use super::kinds::COAST;
 use super::noise::Perlin;
 use super::terrain::Terrains;
+use super::views;
 use super::{print, voxels, MapAndTerritory};
 
 type Doc = Document<MapAndTerritory>;
@@ -329,10 +330,7 @@ pub(crate) fn inputs_of(
     map: &Node<'_>,
 ) -> Inputs {
     let terrains = Terrains::of(tree, map);
-    let grid = map
-        .order("layers")
-        .into_iter()
-        .find(|n| n.type_name() == "hexgrid");
+    let grid = views::anchor(map, "hexgrid");
     let size = match grid.as_ref().and_then(|g| g.value("size")) {
         Some(Value::Float(f)) => f,
         Some(Value::Int(i)) => i as f64,

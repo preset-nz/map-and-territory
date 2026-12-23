@@ -1,13 +1,15 @@
-//! M&T's commands: `node.add` and `edit.duplicate`, which replace POM's built-ins of the same
-//! ids (maps, layers and furniture, each kept in its own order), the four layer-order moves, and
-//! `node.rename` and `node.set-visible` for undo labels that say what happened.
+//! M&T's commands: `node.add`, `edit.duplicate` and `edit.delete`, which replace POM's
+//! built-ins of the same ids (maps, layers and furniture, each kept in its own order), the four
+//! layer-order moves, `map.add-view` and `map.set-hidden`, and `node.rename` and
+//! `node.set-visible` for undo labels that say what happened.
 
-use rhizome_core::{Edit, NodeId, Value};
+use rhizome_core::{Edit, Node, NodeId, Op, Ref, Value};
 use rhizome_pom::{payload, Commands, Document, Error, Outcome};
 use serde::Deserialize;
 use serde_json::Value as Json;
 
 use super::kinds::{LayerKind, FURNITURE, FURNITURE_KINDS, LAYERS, LAYER_KINDS, MAPS};
+use super::views::{self, ABOVE, BASE, HIDDEN};
 use super::MapAndTerritory;
 
 type Doc = Document<MapAndTerritory>;
@@ -63,7 +65,7 @@ fn check(d: &Doc, a: &AddArgs) -> Result<(), String> {
             let n = d
                 .tree()
                 .at(above.as_str())
-                .filter(|n| map.order(LAYERS).iter().any(|l| l.id() == n.id()))
+                .filter(|n| views::stack(&map).iter().any(|l| l.id() == n.id()))
                 .ok_or_else(|| format!("{above} isn't a layer of {}", a.parent))?;
             if n.type_name() == "hexgrid" {
                 return Err("nothing goes above the hexgrid".into());
@@ -91,32 +93,38 @@ fn check(d: &Doc, a: &AddArgs) -> Result<(), String> {
 /// "Map 01" style: one past the highest number any sibling name ends in (the 2025
 /// `generateName` rule, `src/stores/naming.ts`).
 pub(crate) fn next_name(tx: &Edit<'_>, parent: NodeId, base: &str) -> String {
-    let max = tx
-        .at(parent)
-        .map(|p| {
-            p.children()
-                .filter_map(|c| match c.value("name") {
-                    Some(Value::Text(t)) => Some(t),
-                    _ => None,
-                })
-                .filter(|t| t.to_lowercase().starts_with(&base.to_lowercase()))
-                .filter_map(|t| {
-                    let digits: String = t
-                        .trim_end()
-                        .chars()
-                        .rev()
-                        .take_while(char::is_ascii_digit)
-                        .collect::<Vec<_>>()
-                        .into_iter()
-                        .rev()
-                        .collect();
-                    digits.parse::<u64>().ok()
-                })
-                .max()
-                .unwrap_or(0)
+    let parent = tx.at(parent);
+    let children = parent.iter().flat_map(|p| p.children());
+    numbered(base, children)
+}
+
+/// `base` numbered one past the highest number `taken`'s names starting with it end in.
+fn numbered<'a>(base: &str, taken: impl Iterator<Item = Node<'a>>) -> String {
+    let max = taken
+        .map(|n| name_of(&n))
+        .filter(|t| t.to_lowercase().starts_with(&base.to_lowercase()))
+        .filter_map(|t| {
+            let digits: String = t
+                .trim_end()
+                .chars()
+                .rev()
+                .take_while(char::is_ascii_digit)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            digits.parse::<u64>().ok()
         })
+        .max()
         .unwrap_or(0);
     format!("{base} {:02}", max + 1)
+}
+
+fn name_of(n: &Node<'_>) -> String {
+    match n.value("name") {
+        Some(Value::Text(t)) => t,
+        _ => String::new(),
+    }
 }
 
 /// A map, its paper and its hexgrid, in the order `layers`, appended to `maps`: one edit.
@@ -134,15 +142,73 @@ fn add_map(tx: &mut Edit<'_>, parent: &str, name: Option<String>) -> rhizome_cor
     let paper = tx.add(map, "paper", "paper")?;
     let grid = tx.add(map, "hexgrid", "hexgrid")?;
     tx.set_order(map, LAYERS, [paper, grid])?;
+    place_map(tx, parent_id, map, None)?;
+    Ok(map)
+}
+
+/// Puts a new map in `maps`, straight after `after` or else at the end.
+fn place_map(
+    tx: &mut Edit<'_>,
+    parent: NodeId,
+    map: NodeId,
+    after: Option<NodeId>,
+) -> rhizome_core::Result<()> {
     let mut maps: Vec<NodeId> = tx
-        .at(parent_id)
+        .at(parent)
         .expect("the parent exists")
         .order(MAPS)
         .iter()
         .map(|n| n.id())
+        .filter(|id| *id != map)
         .collect();
-    maps.push(map);
-    tx.set_order(parent_id, MAPS, maps)?;
+    let at = after
+        .and_then(|a| maps.iter().position(|id| *id == a))
+        .map_or(maps.len(), |i| i + 1);
+    maps.insert(at, map);
+    tx.set_order(parent, MAPS, maps)
+}
+
+/// A view of the map at `base`, after it in `maps`, with a copy of its furniture and sheet
+/// style. It has no paper, grid or setting of its own.
+fn add_view(tx: &mut Edit<'_>, base: &str) -> rhizome_core::Result<NodeId> {
+    let source = tx
+        .at(base)
+        .ok_or_else(|| rhizome_core::Error::NotFound(base.into()))?;
+    let base_id = source.id();
+    let parent = source
+        .parent()
+        .ok_or_else(|| rhizome_core::Error::NotFound(base.into()))?;
+    let parent_id = parent.id();
+    let title = format!("{}, view", name_of(&source));
+    let name = if parent.children().any(|m| name_of(&m) == title) {
+        // the first is unnumbered, so the second is 02
+        let first = format!("{title} 02");
+        if parent.children().any(|m| name_of(&m) == first) {
+            numbered(&title, parent.children())
+        } else {
+            first
+        }
+    } else {
+        title
+    };
+    let style: Vec<(&str, Value)> = ["face", "hand", "layout"]
+        .into_iter()
+        .filter_map(|key| Some((key, source.value(key)?)))
+        .collect();
+    let furniture: Vec<NodeId> = source.order(FURNITURE).iter().map(|n| n.id()).collect();
+
+    let map = tx.add_unique(parent_id, "map", "map")?;
+    tx.set_value(map, "name", Value::Text(name))?;
+    for (key, value) in style {
+        tx.set_value(map, key, value)?;
+    }
+    tx.set_ref(map, BASE, Ref::here(base_id))?;
+    let copies = furniture
+        .into_iter()
+        .map(|id| tx.copy(id, map))
+        .collect::<rhizome_core::Result<Vec<_>>>()?;
+    tx.set_order(map, FURNITURE, copies)?;
+    place_map(tx, parent_id, map, Some(base_id))?;
     Ok(map)
 }
 
@@ -158,9 +224,11 @@ pub(crate) fn add_layer(
         .at(map)
         .map(|n| n.id())
         .ok_or_else(|| rhizome_core::Error::NotFound(map.into()))?;
-    let name = name
-        .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| next_name(tx, map_id, kind.base));
+    let name = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| {
+        // a view's layer list shows its bases' layers too, so it numbers past theirs
+        let map = tx.at(map_id).expect("the map exists");
+        numbered(kind.base, map.children().chain(views::stack(&map)))
+    });
     let above = above
         .map(|a| {
             tx.at(a.as_str())
@@ -172,6 +240,11 @@ pub(crate) fn add_layer(
     tx.set_value(layer, "name", Value::Text(name))?;
     let mut order = layer_ids(tx.at(map_id).expect("the map exists"));
     order.retain(|id| *id != layer);
+    if views::is_view(&tx.at(map_id).expect("the map exists")) {
+        place_in_view(tx, &mut order, layer, above)?;
+        tx.set_order(map_id, LAYERS, order)?;
+        return Ok(layer);
+    }
     let at = match above {
         Some(a) => order
             .iter()
@@ -183,6 +256,35 @@ pub(crate) fn add_layer(
     order.insert(at, layer);
     tx.set_order(map_id, LAYERS, order)?;
     Ok(layer)
+}
+
+/// Where a view's new layer goes among its own, and which base layer it sits on. Above one of
+/// its own it shares that one's anchor; with no `above` it has none, and so is under the grid.
+fn place_in_view(
+    tx: &mut Edit<'_>,
+    own: &mut Vec<NodeId>,
+    layer: NodeId,
+    above: Option<NodeId>,
+) -> rhizome_core::Result<()> {
+    let anchor_of = |tx: &Edit<'_>, id: NodeId| tx.at(id)?.reference(ABOVE)?.node;
+    let (at, anchor) = match above {
+        None => (own.len(), None),
+        Some(a) => match own.iter().position(|id| *id == a) {
+            Some(i) => (i + 1, anchor_of(tx, a)),
+            // under the others already on that base layer
+            None => (
+                own.iter()
+                    .position(|id| anchor_of(tx, *id) == Some(a))
+                    .unwrap_or(own.len()),
+                Some(a),
+            ),
+        },
+    };
+    own.insert(at, layer);
+    match anchor {
+        Some(a) => tx.set_ref(layer, ABOVE, Ref::here(a)),
+        None => Ok(()),
+    }
 }
 
 /// A furniture node of `kind`, appended to the map's `furniture`: on top of everything.
@@ -231,6 +333,10 @@ fn moved(d: &Doc, at: &str, how: Move) -> Result<(NodeId, Vec<NodeId>), String> 
         return Err("only a layer between the anchors can be moved".into());
     }
     let map = node.parent().ok_or("a layer has a map")?;
+    // moving past a base layer has to rewrite `above` (epic 37 story 2)
+    if views::is_view(&map) {
+        return Err("a view's layers can't be moved yet".into());
+    }
     let mut ids = layer_ids(map);
     let from = ids
         .iter()
@@ -301,6 +407,9 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
     declare_move(c, "edit.move-to-back", "Send to Back", Move::Back);
 
     declare_duplicate(c);
+    declare_delete(c);
+    declare_add_view(c);
+    declare_set_hidden(c);
     super::freeform::declare(c);
     super::texture::declare(c);
     super::outline::declare(c);
@@ -324,6 +433,122 @@ fn can_duplicate(d: &Doc, at: &str) -> bool {
             .count()
     });
     policy.duplicable && policy.max_per_parent.is_none_or(|max| siblings < max)
+}
+
+/// POM's own test for Delete.
+fn can_delete(d: &Doc, at: &str) -> bool {
+    d.tree().at(at).is_some_and(|n| {
+        !n.is_root() && !n.is_category() && !n.is_opaque() && d.policy(n.type_name()).deletable
+    })
+}
+
+/// A map can't go while it has views: says which.
+fn views_of(d: &Doc, at: &str) -> Result<(), String> {
+    let Some(map) = map_of(d, at) else {
+        return Ok(());
+    };
+    let views: Vec<String> = map
+        .referrers()
+        .into_iter()
+        .filter(|(m, key)| *key == BASE && m.type_name() == "map")
+        .map(|(m, _)| name_of(&m))
+        .collect();
+    if views.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} has views: {}. Delete them first.",
+            name_of(&map),
+            views.join("; ")
+        ))
+    }
+}
+
+/// `edit.delete { at }`, replacing POM's. It stays enabled on a map with views, since only a
+/// run's refusal can say why.
+fn declare_delete(c: &mut Commands<MapAndTerritory>) {
+    c.add(
+        "edit.delete",
+        |_| "Delete".into(),
+        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| can_delete(d, &a.at)),
+        |d: &mut Doc, p: &Json| {
+            let a: AtArgs = payload(p)?;
+            views_of(d, &a.at).map_err(refuse)?;
+            Ok(d.edit_ops("Delete", &[Op::Remove { at: a.at }])?.into())
+        },
+    );
+}
+
+/// `map.add-view { at }`: a view of the map at `at` (`add_view`).
+fn declare_add_view(c: &mut Commands<MapAndTerritory>) {
+    c.add(
+        "map.add-view",
+        |_| "New View of Map".into(),
+        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| map_of(d, &a.at).is_some()),
+        |d: &mut Doc, p: &Json| {
+            let a: AtArgs = payload(p)?;
+            map_of(d, &a.at).ok_or_else(|| refuse(format!("{} isn't a map", a.at)))?;
+            Ok(Outcome::from(
+                d.edit("New View of Map", |tx| add_view(tx, &a.at))?.1,
+            ))
+        },
+    );
+}
+
+#[derive(Deserialize)]
+struct HiddenArgs {
+    /// The view.
+    at: String,
+    /// The base layer, by node id or path.
+    layer: String,
+    hidden: bool,
+}
+
+/// The view's hidden list after the change.
+fn with_hidden(d: &Doc, a: &HiddenArgs) -> Result<Vec<String>, String> {
+    let view = map_of(d, &a.at)
+        .filter(views::is_view)
+        .ok_or_else(|| format!("{} isn't a view", a.at))?;
+    let base = view.resolve(BASE).ok_or("the view's base map is gone")?;
+    let layer = views::stack(&base)
+        .into_iter()
+        .find(|n| n.id().to_string() == a.layer || n.path().to_string() == a.layer);
+    let mut hidden = views::hidden(&view);
+    match layer {
+        Some(n) if matches!(n.type_name(), "paper" | "hexgrid") => {
+            return Err(format!("a view always draws its base's {}", n.type_name()));
+        }
+        Some(n) if a.hidden => {
+            hidden.insert(n.id().to_string());
+        }
+        Some(n) => {
+            hidden.remove(&n.id().to_string());
+        }
+        // a layer the base no longer has can still be taken off the list
+        None if !a.hidden && hidden.remove(&a.layer) => {}
+        None => return Err(format!("{} isn't a layer of the view's base", a.layer)),
+    }
+    Ok(hidden.into_iter().collect())
+}
+
+/// `map.set-hidden { at, layer, hidden }`: a view hides or shows one of its base's layers.
+fn declare_set_hidden(c: &mut Commands<MapAndTerritory>) {
+    c.add(
+        "map.set-hidden",
+        |_| "Hide Layer".into(),
+        |d: &Doc, p: &Json| payload::<HiddenArgs>(p).is_ok_and(|a| with_hidden(d, &a).is_ok()),
+        |d: &mut Doc, p: &Json| {
+            let a: HiddenArgs = payload(p)?;
+            let hidden = with_hidden(d, &a).map_err(refuse)?;
+            let label = if a.hidden { "Hide Layer" } else { "Show Layer" };
+            Ok(Outcome::from(
+                d.edit(label, |tx| {
+                    tx.set_value(a.at.as_str(), HIDDEN, Value::Shaped(hidden.into()))
+                })?
+                .1,
+            ))
+        },
+    );
 }
 
 /// `edit.duplicate { at }`, replacing POM's. rhizome's copy puts the copy into every order its

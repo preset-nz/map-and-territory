@@ -28,6 +28,8 @@ Fills hexes from smooth noise, as greys to shape a landmass or as terrain colour
 | Maximum | 0 to 1 | 1 | Hexes whose noise is above this are left empty. |
 | Mode | Shape (`shape`), Paint (`paint`) | Shape (`shape`) | Shape fills hexes with grey for use as a mask; paint fills them with terrain colour. |
 | Terrain | text | empty | The setting's terrain painted in paint mode; empty paints its first. |
+
+References: `above`.
 <!-- generated:end -->
 
 ## Using it
