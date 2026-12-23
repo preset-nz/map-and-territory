@@ -36,6 +36,11 @@ The hex grid drawn over the map, and the grid every other layer is laid out on.
 | Join at corners | on or off | on | Make the lines that meet at a corner the same width there, so they join cleanly. Off, each line has its own swells and widths jump at corners. Solid lines only. |
 | Ink noise | 0 to 1 | 0 | How uneven the ink is: patches where the line is stronger and weaker, with a fine grain over them, like a print with uneven ink. It never goes lighter than the line's colour at full strength, and some ink always remains. |
 | Ink scale | 4 px to 400 px, or more | 40 px | The size of one patch of stronger or weaker ink. |
+| Coordinates | None (`none`), In every hex (`cells`) | None (`none`) | Whether every hex prints its name. |
+| Naming | Letter and number (C4) (`chess`), Numbers (0304) (`numeric`) | Letter and number (C4) (`chess`) | How hexes are named: a letter for the column and a number for the row (C4), or two numbers together (0304). |
+| First column | 1 to 999 | 1 | The number of the leftmost column; 3 makes it C. A map that carries on from another starts where that one stopped. |
+| First row | 1 to 999 | 1 | The number of the first row: the top one, or the bottom one when rows count up. |
+| Count rows from | Top (`top`), Bottom (`bottom`) | Top (`top`) | Whether row numbers run down the map from the top, or up it from the bottom. |
 <!-- generated:end -->
 
 ## Using it

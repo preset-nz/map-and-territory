@@ -16,6 +16,9 @@ pub const ASPECTS: &[&str] = &["square", "4:3", "16:10", "16:9"];
 /// A paper's aspect when it says none.
 pub const DEFAULT_ASPECT: &str = "16:10";
 pub const ORIENTATIONS: &[&str] = &["pointy", "flat"];
+pub const COORDINATES: &[&str] = &["none", "cells"];
+pub const COORDINATE_SCHEMES: &[&str] = &["chess", "numeric"];
+pub const ROWS_FROM: &[&str] = &["top", "bottom"];
 pub const PAGE_SIZES: &[&str] = &["a5", "a4"];
 pub const PAGE_ORIENTATIONS: &[&str] = &["portrait", "landscape"];
 /// The campaign's page when nothing is stored: A5 portrait with a 10 mm margin.
@@ -545,7 +548,35 @@ pub fn declare(k: &mut Kinds) {
                         "The size of one patch of stronger or weaker ink.",
                     )
                     .unit("px"),
-            ),
+            )
+            .choice("coordinates", COORDINATES, "none")
+            .described(
+                "Coordinates",
+                "Whether every hex prints its name.",
+            )
+            .choice_labels(&[("none", "None"), ("cells", "In every hex")])
+            .choice("coordinateScheme", COORDINATE_SCHEMES, "chess")
+            .described(
+                "Naming",
+                "How hexes are named: a letter for the column and a number for the row (C4), or two numbers together (0304).",
+            )
+            .choice_labels(&[("chess", "Letter and number (C4)"), ("numeric", "Numbers (0304)")])
+            .int("startColumn", 1..=999, 1)
+            .described(
+                "First column",
+                "The number of the leftmost column; 3 makes it C. A map that carries on from another starts where that one stopped.",
+            )
+            .int("startRow", 1..=999, 1)
+            .described(
+                "First row",
+                "The number of the first row: the top one, or the bottom one when rows count up.",
+            )
+            .choice("rowsFrom", ROWS_FROM, "top")
+            .described(
+                "Count rows from",
+                "Whether row numbers run down the map from the top, or up it from the bottom.",
+            )
+            .choice_labels(&[("top", "Top"), ("bottom", "Bottom")]),
     )
     .max_per_parent(1)
     .not_deletable()

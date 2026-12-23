@@ -50,6 +50,17 @@ interface FrameProjection {
   noise?: Record<string, NoiseCells>;
   /** Each compass's four words, north, east, south, west, by node id (Rust's `compass.rs`). */
   compass?: Record<string, string[]>;
+  /** Each map's named hexes, by map id (Rust's `coords.rs`). */
+  coordinates?: Record<string, HexNames>;
+}
+
+/** A map's named hexes, parallel arrays: hex `i` is axial `(q[i], r[i])`, called `name[i]`. */
+export interface HexNames {
+  /** Changes whenever the names can. */
+  key: string;
+  q: number[];
+  r: number[];
+  name: string[];
 }
 
 const projectionOf = (rows: RowSource): FrameProjection => {
@@ -716,6 +727,18 @@ export function mapPaletteName(rows: RowSource, mapId: string | null): string | 
   const theme = mapTheme(rows, mapId);
   if (!theme) return null;
   return typeof theme.values?.name === 'string' ? theme.values.name : null;
+}
+
+/** What the hex at `hex` is called on this map (Rust's `coords.rs`); null where it has no name. */
+export function hexName(
+  rows: RowSource,
+  mapId: string,
+  hex: { q: number; r: number },
+): string | null {
+  const names = projectionOf(rows).coordinates?.[mapId];
+  if (!names) return null;
+  const i = names.q.findIndex((q, at) => q === hex.q && names.r[at] === hex.r);
+  return names.name[i] ?? null;
 }
 
 /** A setting's colour that isn't a terrain, as the strip's second row shows it. */

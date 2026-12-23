@@ -9,6 +9,7 @@
 mod booklet;
 mod commands;
 mod compass;
+pub mod coords;
 mod derived;
 pub mod field;
 mod freeform;
@@ -32,6 +33,8 @@ mod booklet_tests;
 mod commands_tests;
 #[cfg(test)]
 mod compass_tests;
+#[cfg(test)]
+mod coords_tests;
 #[cfg(test)]
 mod derived_tests;
 #[cfg(test)]

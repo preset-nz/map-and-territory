@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use rhizome_core::Tree;
 use serde::Serialize;
 
+use super::coords::{self, HexNames};
 use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
 use super::print::PaperSize;
@@ -30,6 +31,9 @@ pub struct Derived {
     pub noise: BTreeMap<String, HexNoise>,
     /// Each compass's four words, north, east, south, west, by node id (`compass::labels_of`).
     pub compass: BTreeMap<String, [String; 4]>,
+    /// Each map's named hexes, by map node id, whether or not the grid prints them
+    /// (`coords.rs`, epic 38).
+    pub coordinates: BTreeMap<String, HexNames>,
 }
 
 impl Derived {
@@ -37,8 +41,9 @@ impl Derived {
         Self::reusing(tree, Self::default())
     }
 
-    /// [`Derived::of`], taking from `before` the hexes of every noise layer whose inputs are
-    /// unchanged: working them out is the one costly part, and most edits don't touch them.
+    /// [`Derived::of`], taking from `before` the hexes of every noise layer and the names of
+    /// every map whose inputs are unchanged: working them out is the costly part, and most
+    /// edits don't touch them.
     pub fn reusing(tree: &Tree, mut before: Self) -> Self {
         let mut out = Self {
             hatch: hatch::styles(tree),
@@ -63,6 +68,11 @@ impl Derived {
                         .insert(node.id().to_string(), compass::labels_of(&node));
                 }
             }
+            let grid = coords::Grid::of(&map);
+            let id = map.id().to_string();
+            let kept = before.coordinates.remove(&id).filter(|n| n.grid == grid);
+            out.coordinates
+                .insert(id, kept.unwrap_or_else(|| coords::names(grid)));
             out.papers.insert(
                 map.id().to_string(),
                 print::paper_size(print::paper_of(&map).as_ref()),

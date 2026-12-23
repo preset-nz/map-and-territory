@@ -1,4 +1,4 @@
-import { mapPaletteName, type RowSource } from '@/app/scene/frame';
+import { hexName, mapPaletteName, type RowSource } from '@/app/scene/frame';
 
 const rows = (mapRef?: string, campaignRef?: string): RowSource => {
   const all = [
@@ -28,5 +28,25 @@ describe('the status bar’s palette name', () => {
     expect(mapPaletteName(rows('space', 'doom'), 'm')).toBe('Space Opera');
     expect(mapPaletteName(rows(undefined, 'doom'), 'm')).toBe('Doom Forge');
     expect(mapPaletteName(rows(), 'm')).toBeNull();
+  });
+});
+
+describe('the status bar’s hex name', () => {
+  const named: RowSource = {
+    ...rows(),
+    projection: {
+      coordinates: { m: { key: 'k', q: [0, 1], r: [0, -1], name: ['C4', 'D4'] } },
+    },
+  };
+
+  it('is the one the projection gives the hex', () => {
+    expect(hexName(named, 'm', { q: 0, r: 0 })).toBe('C4');
+    expect(hexName(named, 'm', { q: 1, r: -1 })).toBe('D4');
+  });
+
+  it('is none off the named hexes, on another map and before the projection', () => {
+    expect(hexName(named, 'm', { q: 1, r: 0 })).toBeNull();
+    expect(hexName(named, 'other', { q: 0, r: 0 })).toBeNull();
+    expect(hexName(rows(), 'm', { q: 0, r: 0 })).toBeNull();
   });
 });
