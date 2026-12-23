@@ -19,6 +19,8 @@ One named place on the map: a hex, its name and what is there.
 | Size | 0.5 to 3 | 1 | Its marker and name against the layer's size: 2 for a city among villages. |
 | Hexes | structured | empty | Where it is: one hex for a place, several for an area. |
 | Hidden | on or off | off | A secret for the map's owner: dashed and faint in the window, left out of an export. |
+
+References: `icon`.
 <!-- generated:end -->
 
 ## Using it
@@ -26,6 +28,8 @@ One named place on the map: a hex, its name and what is there.
 A location is one place in a locations layer. Its name prints beside its marker; the note prints as a short second line under it ("ford, deep in spring"). The description is for the key and for you. Category says what kind of place it is.
 
 A place can cover an area, a marsh or a forest. Select it, then shift-click hexes with Add Location to grow it into them, or shift-click one of its own to take it out. An area draws a faint tint inside a dashed edge, with its marker and name in the middle.
+
+A place can have a drawing of its own. Under Icon in the inspector, choose an SVG, or a PNG with a transparent background. It stands on the hex in place of the dot or number, whatever the layer's Marker says, in the hex grid's ink, with the name beside it, and it grows with both Sizes. The drawing's own colours aren't kept. Text in an SVG has to be turned into paths first; blurs and other filters, markers and patterns are refused, and pictures inside an SVG aren't drawn. The campaign holds the file's path, not the file, so keep the drawing with your campaign. When the file can't be read, a dashed box with its name stands in its place, on screen and in an export. The key prints the drawing too, where the number would be.
 
 Hidden makes it a secret: it draws faint, with a dashed ring, so you can see it while you run the game, and an export leaves it out. The other places keep their numbers, so the printed map matches your window.
 

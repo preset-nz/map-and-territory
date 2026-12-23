@@ -1415,6 +1415,9 @@
       "group": "object",
       "label": "Location",
       "name": "location",
+      "refs": [
+        "icon"
+      ],
       "summary": "One named place on the map: a hex, its name and what is there.",
       "values": [
         {

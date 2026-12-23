@@ -49,7 +49,7 @@ export function createRenderSurface(
   }
 
   // The builder's memo is per schema: a new document brings a new one.
-  const textures = tauriTextureLoader((path, bitmap) => svc.texture(path, bitmap));
+  const textures = tauriTextureLoader(svc);
   let schema = mirror.schema;
   let builder: FrameBuilder = createFrameBuilder(schema);
   let lastSize = { w: 0, h: 0, dpr: 0 };

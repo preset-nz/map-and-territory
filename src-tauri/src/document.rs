@@ -125,6 +125,17 @@ impl DocumentHost {
         std::fs::read(&path).map_err(|e| format!("can't read {}: {e}", path.display()))
     }
 
+    /// The mask of the icon a location's `icon` names, as a PNG (black, the shape in its
+    /// alpha) for the webview to decode. The path is as written, and the file is checked
+    /// again, as for [`Self::texture_bytes`].
+    pub fn icon_bytes(&self, file: &str) -> Result<Vec<u8>, String> {
+        let path = self
+            .pom
+            .read(|d| map_and_territory_model::texture::resolve(d.path(), file))
+            .ok_or_else(|| "save the campaign first, or use the icon's full path".to_string())?;
+        map_and_territory_model::icon::mask_file(&path)?.to_png()
+    }
+
     /// The map at `map` laid out on the campaign's page, for an export; None when there is no
     /// map there.
     pub fn sheet(&self, map: &str) -> Option<map_and_territory_model::print::Sheet> {

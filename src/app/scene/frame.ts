@@ -595,7 +595,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     const layerMarker = base.marker as LocationMarker;
     const locations: PlacedLocation[] = children.map((c) => {
       const v = c.values ?? {};
+      // the icon's path as written: a reference's file, never bytes
+      const icon = c.refs?.icon?.file;
       return {
+        ...(icon ? { icon } : {}),
         id: c.id,
         name: v.name as string,
         note: v.note as string,

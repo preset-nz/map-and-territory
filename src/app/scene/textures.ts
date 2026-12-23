@@ -1,4 +1,5 @@
-// Loads the images freeform layers refer to (epic 18). The renderer never touches Tauri, and
+// Loads the images layers refer to (epic 18): textures, pictures and places' icons (epic 39).
+// The renderer never touches Tauri, and
 // a worker could not anyway, so the main thread fetches the bytes, decodes them and hands the
 // bitmap over. A reference is a path as written; Rust resolves a relative one against the
 // campaign file and checks the file, so what arrives here has passed the limits.
@@ -11,6 +12,10 @@ export interface TextureLoaderDeps {
   load(path: string): Promise<ArrayBuffer>;
   decode(bytes: ArrayBuffer): Promise<ImageBitmap>;
   send(path: string, bitmap: ImageBitmap): void;
+  /** Lets a sent bitmap go from the worker. */
+  drop(path: string): void;
+  /** Says a file can't be read, for what draws that (an icon's dashed box). */
+  missing?(path: string): void;
 }
 
 export interface TextureLoader {
@@ -44,33 +49,88 @@ export function texturePaths(frame: SceneFrame): string[] {
   return [...out];
 }
 
+// an icon and a texture of one path are different images; no path holds a NUL
+const ICON = '\u0000icon:';
+
+/** The loader's key for the icon at `path`. */
+export const iconKey = (path: string) => ICON + path;
+
+/** The icon's path when `key` is an icon's, else null. */
+export const iconPath = (key: string) => (key.startsWith(ICON) ? key.slice(ICON.length) : null);
+
+/** Everything the frame needs loaded: its textures' paths and its icons' keys. */
+export function imageKeys(frame: SceneFrame): string[] {
+  const out = new Set(texturePaths(frame));
+  for (const l of frame.layers) {
+    if (l.type !== 'locations') continue;
+    const places = (l.state as { locations?: { icon?: unknown }[] }).locations ?? [];
+    for (const p of places) if (typeof p.icon === 'string' && p.icon) out.add(iconKey(p.icon));
+  }
+  return [...out];
+}
+
+/** How many images stay in the worker once nothing on screen or in the export names them. */
+const KEEP = 8;
+
 export function createTextureLoader(deps: TextureLoaderDeps): TextureLoader {
   const known = new Map<string, TextureStatus>();
   const pending = new Map<string, Promise<void>>();
-  const loader: TextureLoader = {
-    want(frame) {
-      for (const path of texturePaths(frame)) {
-        if (known.has(path)) continue;
-        known.set(path, 'loading');
-        const done = deps
-          .load(path)
-          .then((bytes) => deps.decode(bytes))
-          .then((bitmap) => {
-            if (known.get(path) !== 'loading') return;
-            known.set(path, 'ready');
-            deps.send(path, bitmap);
-          })
-          .catch((e) => {
-            known.set(path, 'missing');
-            console.warn('[textures] could not load', path, e);
-          })
-          .finally(() => pending.delete(path));
-        pending.set(path, done);
+  // what the screen and the last export draw: never let go, however many there are
+  let onScreen: string[] = [];
+  let exporting: string[] = [];
+
+  // Past `KEEP`, the images named longest ago go. Their paths are forgotten with them, so the
+  // next frame that names one loads it again.
+  const letGo = () => {
+    const ready = [...known].filter(([, status]) => status === 'ready').map(([path]) => path);
+    let over = ready.length - KEEP;
+    for (const path of ready) {
+      if (over <= 0) return;
+      if (onScreen.includes(path) || exporting.includes(path)) continue;
+      known.delete(path);
+      deps.drop(path);
+      over--;
+    }
+  };
+
+  const load = (paths: string[]) => {
+    for (const path of paths) {
+      const status = known.get(path);
+      if (status) {
+        // `known` runs from the path named longest ago to the latest
+        known.delete(path);
+        known.set(path, status);
+        continue;
       }
+      known.set(path, 'loading');
+      const done = deps
+        .load(path)
+        .then((bytes) => deps.decode(bytes))
+        .then((bitmap) => {
+          if (known.get(path) !== 'loading') return;
+          known.set(path, 'ready');
+          deps.send(path, bitmap);
+          letGo();
+        })
+        .catch((e) => {
+          known.set(path, 'missing');
+          console.warn('[textures] could not load', iconPath(path) ?? path, e);
+          deps.missing?.(path);
+        })
+        .finally(() => pending.delete(path));
+      pending.set(path, done);
+    }
+  };
+
+  return {
+    want(frame) {
+      onScreen = imageKeys(frame);
+      load(onScreen);
     },
     async ready(frame) {
-      loader.want(frame);
-      await Promise.all(texturePaths(frame).map((p) => pending.get(p)));
+      exporting = imageKeys(frame);
+      load(exporting);
+      await Promise.all(exporting.map((p) => pending.get(p)));
     },
     status: (path) => known.get(path),
     retry(path) {
@@ -86,14 +146,39 @@ export function createTextureLoader(deps: TextureLoaderDeps): TextureLoader {
       return any;
     },
   };
-  return loader;
 }
 
-/** The loader over Tauri: bytes from Rust, decoded in the webview. */
-export function tauriTextureLoader(send: TextureLoaderDeps['send']): TextureLoader {
+/** Where loaded images go: the render service fits it. */
+export interface ImageSink {
+  texture(path: string, bitmap: ImageBitmap): void;
+  dropTexture(path: string): void;
+  icon(path: string, bitmap: ImageBitmap | null): void;
+  dropIcon(path: string): void;
+}
+
+/** The loader over Tauri: bytes from Rust, decoded in the webview, each to its place in `sink`. */
+export function tauriTextureLoader(sink: ImageSink): TextureLoader {
   return createTextureLoader({
-    load: (file) => invoke<ArrayBuffer>('texture_bytes', { file }),
+    load: (key) => {
+      const icon = iconPath(key);
+      return icon === null
+        ? invoke<ArrayBuffer>('texture_bytes', { file: key })
+        : invoke<ArrayBuffer>('icon_bytes', { file: icon });
+    },
     decode: (bytes) => createImageBitmap(new Blob([bytes])),
-    send,
+    send: (key, bitmap) => {
+      const icon = iconPath(key);
+      if (icon === null) sink.texture(key, bitmap);
+      else sink.icon(icon, bitmap);
+    },
+    drop: (key) => {
+      const icon = iconPath(key);
+      if (icon === null) sink.dropTexture(key);
+      else sink.dropIcon(icon);
+    },
+    missing: (key) => {
+      const icon = iconPath(key);
+      if (icon !== null) sink.icon(icon, null);
+    },
   });
 }

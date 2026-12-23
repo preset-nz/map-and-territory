@@ -5,7 +5,9 @@
 // A place on more than one hex is an area: a tint over its hexes inside a dashed edge, with
 // its marker and name at their middle. The layer draws in two passes: `drawMain` the
 // areas at its place in the stack, `drawOverGrid` the markers and names after the grid, so no
-// grid line or tint crosses a name.
+// grid line or tint crosses a name. A place with an icon (epic 39) has it for its marker, in
+// the same ink (`location-icon.ts`).
+import { drawIcon, iconSize } from '@/layers/adapters/location-icon';
 import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { corners, fromPoint, toPoint } from '@/lib/hex/layout';
 import type { Axial, Layout, Point } from '@/lib/hex/types';
@@ -28,6 +30,8 @@ export interface PlacedLocation {
   hidden: boolean;
   /** Its marker and name against the layer's size. */
   size: number;
+  /** Its own drawing's path as written; the mask arrives through `env.icons`. */
+  icon?: string;
 }
 
 export interface LocationsState {
@@ -71,10 +75,20 @@ const NAME_GAP = 0.15;
 const UNDER_MARKER = 0.7;
 const NAME_RISE = 0.4;
 const NOTE_DROP = 0.55;
+/** An icon's long side, as a fraction of the size. */
+export const ICON_SIDE = 0.9;
+/** The room between a hidden place's icon and its ring. */
+const ICON_RING_PAD = 0.04;
+/** A missing file's box: its line, and its file name's centre under it. */
+const MISSING_LINE = 0.04;
+const MISSING_DROP = 0.27;
 /** An area's tint, as a strength of the ink. */
 export const AREA_TINT = 0.1;
 /** How faint a hidden place draws. */
 export const HIDDEN_ALPHA = 0.45;
+
+/** A marker's size from its place: the hex, the layer's size and the place's own. */
+export const markerUnit = (hex: number, layer: number, place: number) => hex * layer * place;
 
 function layoutOf(env: RenderEnv): Layout {
   const { size, orientation } = env.grid;
@@ -175,8 +189,68 @@ function drawArea(
   ctx.setLineDash([]);
 }
 
+/**
+ * A circle's path. The `moveTo` matters: WKWebView strokes a path that is one arc alone without
+ * its dashes.
+ */
+function circle(ctx: CanvasRenderingContext2D, c: Point, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(c.x + r, c.y);
+  ctx.arc(c.x, c.y, r, 0, 2 * Math.PI);
+}
+
+/** A hidden place's ring round what marks it. */
+function hiddenRing(ctx: CanvasRenderingContext2D, c: Point, r: number, s: number) {
+  circle(ctx, c, r);
+  ctx.lineWidth = Math.max(1, s * DOT_RING_LINE);
+  ctx.setLineDash(HIDDEN_DASH.map((d) => d * s));
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/**
+ * The place's icon in the ink, or, with its file missing, a dashed box over the file's name.
+ * While the file is still loading nothing is drawn. Returns how far the mark reaches from the
+ * place to the side, where the name goes, and downwards, where an area's name goes.
+ */
+function drawPlaceIcon(
+  ctx: CanvasRenderingContext2D,
+  path: string,
+  c: Point,
+  s: number,
+  hidden: boolean,
+  state: LocationsState,
+  env: RenderEnv,
+): { x: number; y: number } {
+  const { ink, paper, face } = state;
+  const side = s * ICON_SIDE;
+  const mask = env.icons?.get(path);
+  const size = mask ? iconSize(mask, side) : { w: side, h: side };
+  const ring = Math.hypot(size.w, size.h) / 2 + s * ICON_RING_PAD;
+  const reach = { x: hidden ? ring : size.w / 2, y: hidden ? ring : size.h / 2 };
+  if (mask) {
+    drawIcon(ctx, mask, ink, c.x, c.y, size, env.deviceScale ?? 1);
+  } else if (mask === null) {
+    ctx.beginPath();
+    ctx.rect(c.x - side / 2, c.y - side / 2, side, side);
+    ctx.lineWidth = Math.max(1, s * MISSING_LINE);
+    ctx.setLineDash(HIDDEN_DASH.map((d) => d * s));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const file = path.split(/[\\/]/).pop() ?? path;
+    const y = c.y + reach.y + s * NOTE_SIZE * 0.5 + s * PAD * 0.5;
+    ctx.font = faceFont(face, s * NOTE_SIZE);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    styledText(ctx, file, c.x, y, s * NOTE_SIZE, state.labelStyle, s, paper, ink);
+    reach.y += s * MISSING_DROP;
+  }
+  if (hidden) hiddenRing(ctx, c, ring, s);
+  return reach;
+}
+
 /** Where a place's marker sits: its hex, or the middle of an area's hexes. */
-function anchorOf(hexes: readonly Axial[], layout: Layout): Point {
+export function anchorOf(hexes: readonly Axial[], layout: Layout): Point {
   const pts = hexes.map((h) => toPoint(h, layout));
   return {
     x: pts.reduce((t, p) => t + p.x, 0) / pts.length,
@@ -207,15 +281,21 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
       const area = loc.hexes.length > 1;
       const c = anchorOf(loc.hexes, layout);
       // markers and names scale with the hex, the layer's size and the place's own
-      const s = layout.size * state.size * loc.size;
+      const s = markerUnit(layout.size, state.size, loc.size);
       ctx.save();
       if (loc.hidden) ctx.globalAlpha *= HIDDEN_ALPHA;
       ctx.fillStyle = ink;
       ctx.strokeStyle = ink;
       let reach = 0;
-      if (loc.marker === 'number' && loc.number !== null) {
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, s * RING, 0, 2 * Math.PI);
+      // how far down the mark goes, where an area's name sits under it
+      let below = 0;
+      if (loc.icon) {
+        // a set icon is the marker, whatever the layer's Marker says
+        const r = drawPlaceIcon(ctx, loc.icon, c, s, loc.hidden, state, env);
+        reach = r.x;
+        below = r.y;
+      } else if (loc.marker === 'number' && loc.number !== null) {
+        circle(ctx, c, s * RING);
         ctx.fillStyle = paper;
         ctx.fill();
         ctx.lineWidth = Math.max(1, s * RING_LINE);
@@ -228,30 +308,25 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
         ctx.textBaseline = 'middle';
         ctx.fillText(String(loc.number), c.x, c.y);
         reach = s * RING;
+        below = reach;
       } else if (loc.marker !== 'none') {
         ctx.beginPath();
         ctx.arc(c.x, c.y, s * DOT, 0, 2 * Math.PI);
         ctx.fill();
-        if (loc.hidden) {
-          ctx.beginPath();
-          ctx.arc(c.x, c.y, s * RING, 0, 2 * Math.PI);
-          ctx.lineWidth = Math.max(1, s * DOT_RING_LINE);
-          ctx.setLineDash(HIDDEN_DASH.map((d) => d * s));
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
+        if (loc.hidden) hiddenRing(ctx, c, s * RING, s);
         reach = s * (loc.hidden ? RING : DOT);
+        below = reach;
       }
       if (state.showLabels && loc.name) {
         // a point's name sits beside its marker; an area's is centred, under the marker
-        const beside = !area && loc.marker !== 'none';
+        const beside = !area && (loc.marker !== 'none' || !!loc.icon);
         const x = beside ? c.x + reach + s * NAME_GAP : c.x;
         ctx.textAlign = beside ? 'left' : 'center';
         ctx.textBaseline = 'middle';
         const style = state.labelStyle;
         ctx.font = faceFont(face, s * NAME_SIZE);
         const note = loc.note?.trim();
-        const middle = area && reach > 0 ? c.y + reach + s * NAME_SIZE * UNDER_MARKER : c.y;
+        const middle = area && below > 0 ? c.y + below + s * NAME_SIZE * UNDER_MARKER : c.y;
         const y = note ? middle - s * NAME_SIZE * NAME_RISE : middle;
         styledText(
           ctx,

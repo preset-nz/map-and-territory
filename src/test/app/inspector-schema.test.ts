@@ -178,6 +178,28 @@ describe('the inspector schema', () => {
     });
   });
 
+  describe('the location icon', () => {
+    const values = [{ key: 'category', kind: 'choice', choices: ['landmark'] }];
+
+    it('runs location.set-icon and reads the path as written', () => {
+      expect(fileRefCommand('location', 'icon')).toBe('location.set-icon');
+      expect(readRefs({ icon: { file: 'icons/light.svg' } }, ['icon'], 'location')).toEqual({
+        icon: 'icons/light.svg',
+      });
+      expect(readRefs(undefined, ['icon'], 'location')).toEqual({ icon: null });
+    });
+
+    it('is a file field after Category, choosing an SVG or PNG', () => {
+      const rows = schemaFor(values, ['icon'], 'location').groups[0]?.rows ?? [];
+      expect(rows.map((r) => (r as { id: string }).id)).toEqual(['category', 'icon']);
+      expect(rows[1]).toMatchObject({
+        kind: 'file',
+        title: 'Choose an Icon',
+        filters: [{ extensions: ['svg', 'png'] }],
+      });
+    });
+  });
+
   describe('the freeform texture', () => {
     const values = [
       { key: 'renderMode', kind: 'choice', choices: ['paint', 'texture-fill'] },

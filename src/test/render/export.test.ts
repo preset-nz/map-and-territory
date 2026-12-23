@@ -173,6 +173,17 @@ describe('export render', () => {
     expect(seen[0]!.textures?.get('paper.png')).toBe(bmp);
   });
 
+  it('holds every image it is handed until told to let one go', () => {
+    const backend = new Canvas2DBackend();
+    const images = Array.from({ length: 9 }, () => ({ close: vi.fn() }));
+    images.forEach((b, i) => {
+      backend.setTexture(`${i}.png`, b as unknown as ImageBitmap);
+    });
+    expect(images.filter((b) => b.close.mock.calls.length > 0)).toEqual([]);
+    backend.dropTexture('0.png');
+    expect(images[0]?.close).toHaveBeenCalledOnce();
+  });
+
   it('composites a layer with opacity through a scratch at the output size', () => {
     const f = frame();
     f.layers[1] = { ...f.layers[1]!, state: { opacity: 0.5 } };

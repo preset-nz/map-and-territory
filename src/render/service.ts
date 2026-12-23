@@ -60,6 +60,20 @@ export class RenderService {
     this.post({ type: 'texture', id, bitmap }, [bitmap]);
   }
 
+  /** Lets an image go from the worker; the next frame that names it needs it handed over again. */
+  dropTexture(id: string) {
+    this.post({ type: 'texture-drop', id });
+  }
+
+  /** Hands a place's icon mask to the worker, or null for a file that can't be read. */
+  icon(path: string, bitmap: ImageBitmap | null) {
+    this.post({ type: 'icon', path, bitmap }, bitmap ? [bitmap] : undefined);
+  }
+
+  dropIcon(path: string) {
+    this.post({ type: 'icon-drop', path });
+  }
+
   /**
    * The map drawn at `out` pixels from paper space `logical` (epic 07 story 3), as PNG bytes.
    * `frame` goes whole, beside the screen's delta stream, not through it.

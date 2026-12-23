@@ -203,6 +203,11 @@ function handleTexture(msg: Extract<RenderMessage, { type: 'texture' }>) {
   redraw();
 }
 
+function handleIcon(msg: Extract<RenderMessage, { type: 'icon' }>) {
+  backend?.setIcon(msg.path, msg.bitmap);
+  redraw();
+}
+
 async function handleExport(msg: Extract<RenderMessage, { type: 'export' }>) {
   try {
     // the export measures its text in the faces, never in a fallback that is about to change
@@ -239,8 +244,17 @@ self.onmessage = (ev: MessageEvent<RenderMessage>) => {
     case 'render':
       handleRender(msg);
       break;
+    case 'texture-drop':
+      backend?.dropTexture(msg.id);
+      break;
     case 'texture':
       handleTexture(msg);
+      break;
+    case 'icon':
+      handleIcon(msg);
+      break;
+    case 'icon-drop':
+      backend?.dropIcon(msg.path);
       break;
     case 'export':
       void handleExport(msg);

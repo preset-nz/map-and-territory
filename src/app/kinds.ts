@@ -116,6 +116,13 @@ export const FILE_REFS: Record<string, FileRef> = {
     after: 'blend',
     label: 'Image',
   },
+  'location.icon': {
+    command: 'location.set-icon',
+    recentKey: 'icon',
+    filters: [{ name: 'Icons', extensions: ['svg', 'png'] }],
+    title: 'Choose an Icon',
+    after: 'category',
+  },
   'paper.texture': {
     command: 'paper.set-texture',
     recentKey: 'texture',

@@ -7,6 +7,7 @@ import {
 import { activeMapId } from '@/app/selection';
 import { addedPath, locationAt, locationsTarget, reshapeTarget } from '@/app/tools/pointer-tools';
 import type { PlacedLocation } from '@/layers/adapters/locations';
+import type { SceneFrame } from '@/render/types';
 
 const schema: FrameSchema = {
   types: [
@@ -239,5 +240,57 @@ describe('the location tool', () => {
     expect(reshapeTarget(rows, { kind: 'layer', id: 'a2' })).toBe('/maps/map/a/a2');
     expect(reshapeTarget(rows, { kind: 'layer', id: 'a' })).toBeNull();
     expect(reshapeTarget(rows, { kind: 'none' })).toBeNull();
+  });
+});
+
+describe('location icons', () => {
+  const size = { w: 800, h: 600 };
+
+  it('reach the adapter as the path written, and only where one is set', () => {
+    const rows = doc();
+    rows.a1 = { ...rows.a1, refs: { icon: { file: 'icons/light.svg' } } };
+    const [a1, a2] = placed(rows, 'a');
+    expect(a1?.icon).toBe('icons/light.svg');
+    expect('icon' in (a2 ?? {})).toBe(false);
+  });
+
+  it('are redrawn when set, changed or cleared', () => {
+    const rows = doc();
+    const builder = createFrameBuilder(schema);
+    const icon = () => {
+      const state = builder.build(source(rows), 'm', size, 1)?.layers.find((l) => l.id === 'b')
+        ?.state as { locations: PlacedLocation[] };
+      return state.locations[0]?.icon;
+    };
+    const b1 = rows.b1 as Row;
+    expect(icon()).toBeUndefined();
+    rows.b1 = { ...b1, refs: { icon: { file: 'a.svg' } } };
+    expect(icon()).toBe('a.svg');
+    rows.b1 = { ...b1, refs: { icon: { file: 'b.svg' } } };
+    expect(icon()).toBe('b.svg');
+    rows.b1 = { ...b1 };
+    expect(icon()).toBeUndefined();
+  });
+
+  it('are hit over their whole drawing, past the edge of the hex', () => {
+    const rows = doc();
+    rows.g = { ...rows.g, values: { ...rows.g?.values, size: 40, orientation: 'pointy' } } as Row;
+    // three times the size: 108 px square on the paper's middle, over the neighbouring hexes
+    rows.b1 = {
+      ...rows.b1,
+      values: { ...rows.b1?.values, hexes: [{ q: 0, r: 0 }], size: 3 },
+    } as Row;
+    rows.b = { ...rows.b, values: { ...rows.b?.values, size: 1 } } as Row;
+    const without = createFrameBuilder(schema).build(source(rows), 'm', size, 1);
+    rows.b1 = { ...(rows.b1 as Row), refs: { icon: { file: 'a.svg' } } };
+    const frame = createFrameBuilder(schema).build(source(rows), 'm', size, 1);
+    const next = { q: 1, r: 0 };
+    // the paper is 1200 x 750: its middle is 600, 375
+    const inside = { x: 600 + 50, y: 375 };
+    expect(locationAt(frame as SceneFrame, next, inside)).toBe('b1');
+    expect(locationAt(without as SceneFrame, next, inside)).toBeNull();
+    expect(locationAt(frame as SceneFrame, next, { x: 660, y: 375 })).toBeNull();
+    // the hex under an icon still picks the place up
+    expect(locationAt(frame as SceneFrame, { q: 0, r: 0 }, { x: 600, y: 375 })).toBe('b1');
   });
 });
