@@ -4,10 +4,12 @@ use rhizome_core::IdSource;
 use rhizome_pom::{Document, MemoryStore};
 use serde_json::json;
 
+use super::icon::Mask;
 use super::kinds::{ASPECTS, MAP_LAYOUTS};
 use super::locations::{Key, KeyEntry};
 use super::print::{
-    lay_out, mm_to_pt, sheet, text_width, wrap, MapLayout, PageSize, PageSpec, Sheet,
+    lay_out, lay_out_with, mm_to_pt, sheet, sheet_with, text_width, wrap, IconAt, Icons, MapLayout,
+    PageSize, PageSpec, Rect, Sheet,
 };
 use super::{MapAndTerritory, CAMPAIGN};
 
@@ -41,6 +43,7 @@ fn place(n: u32, name: &str, hidden: bool) -> KeyEntry {
         name: name.into(),
         category: "Landmark".into(),
         description: "Held by the Vane since the flood (they say).".into(),
+        icon: None,
         hidden,
     }
 }
@@ -355,6 +358,134 @@ fn the_layout_name_list_and_the_enum_agree() {
     assert_eq!(MAP_LAYOUTS.len(), 5);
 }
 
+// ---- icons (epic 39) ----
+
+fn mask_of(width: u32, height: u32) -> Mask {
+    Mask {
+        width,
+        height,
+        alpha: vec![255; (width * height) as usize],
+    }
+}
+
+/// Three places, the second with the icon `light.svg`.
+fn lit_key() -> Key {
+    let mut key = key_of(3);
+    key.entries[1].icon = Some("light.svg".into());
+    key
+}
+
+fn icons_of(mask: Mask) -> Icons {
+    Icons::from([("light.svg".to_string(), mask)])
+}
+
+/// The one icon's rectangle, and the baseline of its place's name.
+fn placed_icon(mask: Mask) -> (Rect, f64) {
+    let s = lay_out_with(
+        a4(10.0),
+        1.6,
+        MapLayout::Alone,
+        Some(&lit_key()),
+        &icons_of(mask),
+    );
+    let [IconAt { icon: 0, rect }] = s.key[0].icons[..] else {
+        panic!("{:?}", s.key[0].icons)
+    };
+    let name = s.key[0].runs.iter().find(|r| r.text == "Place 2").unwrap();
+    (rect, name.y)
+}
+
+#[test]
+fn an_icon_stands_where_its_places_number_would_and_the_rest_is_unmoved() {
+    let plain = lay_out(a4(10.0), 1.6, MapLayout::Alone, Some(&lit_key()));
+    let lit = lay_out_with(
+        a4(10.0),
+        1.6,
+        MapLayout::Alone,
+        Some(&lit_key()),
+        &icons_of(mask_of(512, 512)),
+    );
+    // the same lines in the same places, less the one number; the numbering doesn't change
+    let mut want = plain.key[0].runs.clone();
+    want.retain(|r| r.text != "2");
+    assert_eq!(lit.key[0].runs, want);
+    assert!(lit.key[0].runs.iter().any(|r| r.text == "3"));
+    assert_eq!(lit.icons, [mask_of(512, 512)]);
+    let (rect, baseline) = placed_icon(mask_of(512, 512));
+    near(rect.x, mm_to_pt(10.0));
+    near(rect.w, rect.h);
+    // centred on the name's capitals (0.72 of 11 pt), and inside its line
+    near(rect.y + rect.h / 2.0, baseline - 11.0 * 0.72 / 2.0);
+    assert!(rect.y >= baseline - 11.0 && rect.y + rect.h <= baseline + 11.0 * 0.25 + 1e-9);
+}
+
+#[test]
+fn wide_and_tall_icons_keep_their_shape_inside_the_numbers_column() {
+    let indent = text_width("000 ", 11.0);
+    let (square, _) = placed_icon(mask_of(512, 512));
+    let (wide, baseline) = placed_icon(mask_of(512, 128));
+    let (tall, _) = placed_icon(mask_of(128, 512));
+    near(wide.w, indent - 4.0);
+    near(wide.w / wide.h, 4.0);
+    near(tall.h, square.h);
+    near(tall.h / tall.w, 4.0);
+    for r in [square, wide, tall] {
+        near(r.x, mm_to_pt(10.0));
+        near(r.y + r.h / 2.0, baseline - 11.0 * 0.72 / 2.0);
+        assert!(r.w <= indent - 4.0 + 1e-9 && r.h <= square.h + 1e-9);
+    }
+}
+
+#[test]
+fn places_sharing_a_picture_share_one_mask_and_a_hidden_place_draws_none() {
+    let mut key = key_of(3);
+    for (e, file) in key
+        .entries
+        .iter_mut()
+        .zip(["a.svg", "copy-of-a.png", "a.svg"])
+    {
+        e.icon = Some(file.into());
+    }
+    key.entries[2].hidden = true;
+    let icons = Icons::from([
+        ("a.svg".to_string(), mask_of(2, 2)),
+        ("copy-of-a.png".to_string(), mask_of(2, 2)),
+    ]);
+    let s = lay_out_with(a4(10.0), 1.6, MapLayout::Alone, Some(&key), &icons);
+    assert_eq!(s.icons.len(), 1);
+    assert_eq!(s.key[0].icons.len(), 2);
+}
+
+#[test]
+fn an_icon_goes_to_the_column_and_page_of_its_name() {
+    let mut key = key_of(90);
+    for e in &mut key.entries {
+        e.icon = Some("light.svg".into());
+        e.description = "A long line about what waits there, ".repeat(3);
+    }
+    let s = lay_out_with(
+        a4(10.0),
+        1.6,
+        MapLayout::Top(3),
+        Some(&key),
+        &icons_of(mask_of(128, 512)),
+    );
+    assert!(s.key.len() > 1);
+    for page in &s.key {
+        let names: Vec<_> = page
+            .runs
+            .iter()
+            .filter(|r| r.text.starts_with("Place "))
+            .collect();
+        assert_eq!(names.len(), page.icons.len());
+        for (name, icon) in names.iter().zip(&page.icons) {
+            assert!(icon.rect.x < name.x && name.x - icon.rect.x < 22.0);
+            assert!((icon.rect.y - name.y).abs() < 11.0, "{icon:?} {name:?}");
+            assert!(icon.rect.y + icon.rect.h <= s.page.1 - mm_to_pt(10.0) + 1e-9);
+        }
+    }
+}
+
 // ---- from the document ----
 
 const MAP: &str = "/maps/map";
@@ -449,4 +580,40 @@ fn the_maps_key_is_laid_out_without_its_hidden_places() {
         .collect();
     assert!(texts.iter().any(|t| t == "Reedwall Keep"));
     assert!(!texts.iter().any(|t| t == "Sunken Chapel"));
+}
+
+#[test]
+fn a_places_icon_reaches_the_sheet_by_the_path_as_written() {
+    let mut d = doc();
+    d.run("node.add", &json!({ "parent": MAP, "type": "locations" }))
+        .unwrap();
+    let layer = format!("{MAP}/locations");
+    d.run(
+        "locations.add",
+        &json!({ "at": layer, "q": 0, "r": 0, "name": "The Light" }),
+    )
+    .unwrap();
+    let dir = std::env::temp_dir().join(format!("mt-print-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("light.svg");
+    std::fs::write(
+        &file,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 8"><rect width="4" height="8"/></svg>"#,
+    )
+    .unwrap();
+    let file = file.to_str().unwrap().to_string();
+    let at = format!("{layer}/location");
+    d.run("location.set-icon", &json!({ "at": at, "file": file }))
+        .unwrap();
+    let key = super::locations::key(&d, MAP).unwrap();
+    assert_eq!(key.entries[0].icon.as_deref(), Some(file.as_str()));
+    // without its mask the number prints; with it, the icon
+    let plain = sheet(&d, MAP).unwrap();
+    assert!(plain.icons.is_empty() && plain.key[0].icons.is_empty());
+    let icons = Icons::from([(file, mask_of(256, 512))]);
+    let s = sheet_with(&d, MAP, &icons).unwrap();
+    assert_eq!(s.key[0].icons.len(), 1);
+    assert!(!s.key[0].runs.iter().any(|r| r.text == "1"));
+    assert_eq!(s.map, plain.map);
+    std::fs::remove_dir_all(dir).unwrap();
 }

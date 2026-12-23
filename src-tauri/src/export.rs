@@ -1,8 +1,10 @@
 //! Export's native half (epic 07): the Save dialog and the file write. The webview draws the
 //! PNG and hands the bytes over; it has no fs plugin, so nothing else can write to disk.
 
-use map_and_territory_model::print::{Sheet, PRINT_DPI};
+use map_and_territory_model::icon;
+use map_and_territory_model::print::{Icons, Sheet, PRINT_DPI};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::DialogExt;
@@ -136,14 +138,39 @@ fn sheets_of(
         .collect()
 }
 
+/// The masks of the keys' icons, by path as written, and the paths that couldn't be used:
+/// missing, refused, or relative in a campaign with no file. Each file is read once.
+fn load_icons(wanted: Vec<(String, Option<PathBuf>)>) -> (Icons, Vec<String>) {
+    let mut read = HashMap::new();
+    let mut icons = Icons::new();
+    let mut unused = BTreeSet::new();
+    for (written, on_disk) in wanted {
+        let mask = on_disk.and_then(|path| {
+            read.entry(path)
+                .or_insert_with_key(|path| icon::mask_file(path).ok())
+                .clone()
+        });
+        match mask {
+            Some(mask) => {
+                icons.insert(written, mask);
+            }
+            None => {
+                unused.insert(written);
+            }
+        }
+    }
+    (icons, unused.into_iter().collect())
+}
+
 /// Builds the PDF from the request's maps (see [`split_manifest`]), each laid out from the
 /// document with its key, and writes it to the path in the `path` header (percent-encoded).
-/// The webview only draws the PNGs; the page is Rust's.
+/// The webview only draws the PNGs; the page is Rust's. Returns the key icons that couldn't
+/// be used: their places are printed with their numbers.
 #[tauri::command]
 pub fn export_write_pdf(
     request: tauri::ipc::Request<'_>,
     document: tauri::State<'_, DocumentHost>,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
         return Err("expected the PNGs as raw bytes".into());
     };
@@ -155,10 +182,13 @@ pub fn export_write_pdf(
             .ok_or_else(|| format!("missing {name} header"))
     };
     let parts = split_manifest(body, &percent_decode(header("manifest")?)?)?;
-    let laid = sheets_of(parts, |map| document.sheet(map))?;
+    let wanted = parts.iter().flat_map(|(_, map)| document.key_icons(map));
+    let (icons, unused) = load_icons(wanted.collect());
+    let laid = sheets_of(parts, |map| document.sheet_with(map, &icons))?;
     let sheets: Vec<(&[u8], &Sheet)> = laid.iter().map(|(png, s)| (*png, s)).collect();
     let pdf = build_pdf(&sheets)?;
-    write_file(Path::new(&percent_decode(header("path")?)?), "pdf", &pdf).map(|_| ())
+    write_file(Path::new(&percent_decode(header("path")?)?), "pdf", &pdf)?;
+    Ok(unused)
 }
 
 /// A map's place on its page, for the webview to size its drawing by: the page and the map's
@@ -304,6 +334,37 @@ mod tests {
         assert_eq!(ok.len(), 1);
         let err = sheets_of(vec![(&b"a"[..], "/maps/gone".into())], there).unwrap_err();
         assert!(err.contains("/maps/gone"), "{err}");
+    }
+
+    #[test]
+    fn icons_load_once_per_path_and_the_unusable_are_named() {
+        let dir = std::env::temp_dir().join(format!("mt-export-icons-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("light.svg");
+        std::fs::write(
+            &good,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 8"><rect width="4" height="8"/></svg>"#,
+        )
+        .unwrap();
+        let bad = dir.join("notes.svg");
+        std::fs::write(&bad, "not a drawing").unwrap();
+        let want = |written: &str, path: Option<PathBuf>| (written.to_string(), path);
+        let (icons, unused) = load_icons(vec![
+            want("light.svg", Some(good.clone())),
+            want("./light.svg", Some(good)),
+            want("gone.svg", Some(dir.join("gone.svg"))),
+            want("gone.svg", Some(dir.join("gone.svg"))),
+            want("notes.svg", Some(bad)),
+            // relative in a campaign with no file
+            want("unsaved.svg", None),
+        ]);
+        assert_eq!(
+            icons.keys().collect::<Vec<_>>(),
+            ["./light.svg", "light.svg"]
+        );
+        assert_eq!(icons["light.svg"], icons["./light.svg"]);
+        assert_eq!(unused, ["gone.svg", "notes.svg", "unsaved.svg"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
