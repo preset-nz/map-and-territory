@@ -94,6 +94,11 @@ export function MakeItOurs({ mapId, className }: { mapId: string; className?: st
   );
 }
 
+interface TerrainShape {
+  choice?: string[];
+  optional?: TerrainShape;
+}
+
 interface Terrain {
   id: string;
   name?: string;
@@ -101,22 +106,35 @@ interface Terrain {
   colour?: unknown;
   description?: string | null;
   inkOnDark?: boolean | null;
+  symbol?: string | null;
 }
 
-/** The types a terrain can be, from the `palette` kind's shape for its terrains. */
-export function terrainTypes(mirror: Pick<Mirror, 'schema'>): string[] {
+/** What a terrain's `key` can be, from the `palette` kind's shape for its terrains. */
+export function terrainChoices(
+  mirror: Pick<Mirror, 'schema'>,
+  key: 'baseType' | 'symbol',
+): string[] {
   const value = mirror.schema.types
     .find((t) => t.name === 'palette')
     ?.values?.find((v) => v.key === 'terrains') as
-    | { shape?: { list?: { record?: [string, { choice?: string[] }][] } } }
+    | { shape?: { list?: { record?: [string, TerrainShape][] } } }
     | undefined;
-  return value?.shape?.list?.record?.find(([key]) => key === 'baseType')?.[1].choice ?? [];
+  const shape = value?.shape?.list?.record?.find(([k]) => k === key)?.[1];
+  return shape?.choice ?? shape?.optional?.choice ?? [];
 }
+
+/** A symbol left to the terrain's type. */
+const AUTO = 'auto';
 
 const title = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
-/** The panel's fields: a terrain's four, or a role's colour alone. */
-function fieldsFor(terrain: boolean, types: string[], used: number, locked: boolean): FieldDef[] {
+/** The panel's fields: a terrain's own, or a role's colour alone. */
+function fieldsFor(
+  terrain: boolean,
+  choices: { types: string[]; symbols: string[] },
+  used: number,
+  locked: boolean,
+): FieldDef[] {
   const rows: FieldDef[] = [
     {
       kind: 'color',
@@ -138,7 +156,18 @@ function fieldsFor(terrain: boolean, types: string[], used: number, locked: bool
       id: 'baseType',
       path: 'baseType',
       label: 'Type',
-      options: types.map((value) => ({ value, label: title(value) })),
+      options: choices.types.map((value) => ({ value, label: title(value) })),
+    },
+    {
+      kind: 'select',
+      id: 'symbol',
+      path: 'symbol',
+      label: 'Symbol',
+      help: 'Drawn by a Terrain Edge layer. By type gives water waves, and the others nothing.',
+      options: [
+        { value: AUTO, label: 'By type' },
+        ...choices.symbols.map((value) => ({ value, label: title(value) })),
+      ],
     },
     { kind: 'textarea', id: 'description', path: 'description', label: 'Description' },
     {
@@ -153,6 +182,9 @@ function fieldsFor(terrain: boolean, types: string[], used: number, locked: bool
     },
   ];
 }
+
+/** The fields picked from a list, each pick an undo step of its own. */
+const PICKED: ReadonlySet<string> = new Set(['baseType', 'symbol', 'inkOnDark']);
 
 interface Ctx {
   version: number;
@@ -203,7 +235,10 @@ export function SettingEditor({ mapId, theme, slot, onClose }: Props) {
           id: 'slot',
           rows: fieldsFor(
             terrainId !== null,
-            terrainTypes(mirror),
+            {
+              types: terrainChoices(mirror, 'baseType'),
+              symbols: terrainChoices(mirror, 'symbol'),
+            },
             // mid-drag the count holds, though the colour may pass through another
             drag.current?.slots.length ?? linked.length,
             facts.locked,
@@ -218,6 +253,7 @@ export function SettingEditor({ mapId, theme, slot, onClose }: Props) {
         justOne: ctx.justOne,
         name: t?.name ?? '',
         baseType: t?.baseType,
+        symbol: t?.symbol ?? AUTO,
         description: t?.description ?? '',
         inkOnDark: String(t?.inkOnDark === true),
       };
@@ -234,7 +270,7 @@ export function SettingEditor({ mapId, theme, slot, onClose }: Props) {
       return run(
         'setting.set-terrain',
         { at: theme.path, id: terrainId, key, value },
-        key === 'baseType' || key === 'inkOnDark' ? undefined : `${theme.id}:${slot}:${key}`,
+        PICKED.has(key) ? undefined : `${theme.id}:${slot}:${key}`,
       );
     },
     gesture: {

@@ -40,9 +40,9 @@ export interface CoastShape {
   band?: CoastCurve[];
   /** A terrain edge's floor, which the grid and the hex names are kept to. */
   floor?: CoastFloor;
-  /** The rows across a terrain edge's flooded floor. */
-  flooded?: CoastCurve[];
-  /** The single marks on the water outside its wall. */
+  /** Each terrain's symbol across a terrain edge's floor. */
+  marks?: CoastCurve[];
+  /** The few outside its wall. */
   strays?: CoastCurve[];
 }
 
@@ -82,8 +82,8 @@ const RIPPLES = [
   { width: 0.5, alpha: 0.38 },
   { width: 0.45, alpha: 0.24 },
 ];
-/** A terrain edge's water marks, against its wall's width. */
-const FLOODED = { width: 0.3, alpha: 0.85 };
+/** A terrain edge's symbols, inside and out, against its wall's width. */
+const MARKS = { width: 0.3, alpha: 0.85 };
 const STRAYS = { width: 0.3, alpha: 0.6 };
 /** The high-water line and the dashes, the same way. */
 const TIDE = { width: 0.45, alpha: 0.8 };
@@ -152,7 +152,7 @@ function strokeLine(
     to.lineJoin = 'round';
     to.lineCap = 'round';
     for (const [i, look] of RIPPLES.entries()) fine(to, shape.ripples?.[i], look, under);
-    fine(to, shape.flooded, FLOODED, under);
+    fine(to, shape.marks, MARKS, under);
     fine(to, shape.strays, STRAYS, under);
   };
   // the waves take the ink on dark over marked ground; the coast's own line keeps the ink

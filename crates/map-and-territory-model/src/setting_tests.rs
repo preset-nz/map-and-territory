@@ -348,3 +348,18 @@ fn marking_a_terrain_is_one_undo_step_and_the_lock_refuses_it() {
     d.undo().unwrap();
     assert_eq!(state(&d, OURS), before);
 }
+
+#[test]
+fn a_terrain_takes_a_symbol_and_gives_it_back_to_its_type() {
+    let mut d = new_doc();
+    make_ours(&mut d, CAMPAIGN, "Our Forge").unwrap();
+    let set = |to: &str| json!({ "at": OURS, "id": "bone-fields", "key": "symbol", "value": to });
+    let symbol = |d: &Doc| state(d, OURS).terrains[1].symbol.clone();
+    assert_eq!(symbol(&d), None);
+    run(&mut d, "setting.set-terrain", set("stones")).unwrap();
+    assert_eq!(symbol(&d).as_deref(), Some("stones"));
+    assert_eq!(d.tree().undo_label(), Some("Set Symbol"));
+    run(&mut d, "setting.set-terrain", set("turrets")).unwrap_err();
+    run(&mut d, "setting.set-terrain", set("auto")).unwrap();
+    assert_eq!(symbol(&d), None);
+}

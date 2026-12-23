@@ -1150,9 +1150,9 @@ fn water_marks_keep_to_water_hexes_on_their_own_side_of_the_wall() {
         let derived = Derived::of(d.tree());
         let edge = shape(&derived);
         let wall = flatten(&edge.line);
-        assert!(edge.flooded.len() > 10, "{hand}: {}", edge.flooded.len());
+        assert!(edge.marks.len() > 10, "{hand}: {}", edge.marks.len());
         assert!(edge.strays.len() > 10, "{hand}: {}", edge.strays.len());
-        for p in along(&edge.flooded) {
+        for p in along(&edge.marks) {
             assert!(wet.contains(&g.hex_at(p.0, p.1)), "{hand}: {p:?}");
             let (inside, off) = against(&wall, p);
             assert!(inside && off > 0.15 * g.size, "{hand}: {p:?} {off}");
@@ -1163,7 +1163,7 @@ fn water_marks_keep_to_water_hexes_on_their_own_side_of_the_wall() {
             assert!(!inside && off > BAND * g.size, "{hand}: {p:?} {off}");
         }
         let again = Derived::of(d.tree());
-        assert_eq!(edge.flooded, shape(&again).flooded, "seeded");
+        assert_eq!(edge.marks, shape(&again).marks, "seeded");
         assert_eq!(edge.strays, shape(&again).strays, "seeded");
     }
 }
@@ -1172,7 +1172,7 @@ fn water_marks_keep_to_water_hexes_on_their_own_side_of_the_wall() {
 fn a_dry_floor_has_no_rows_and_a_coast_no_floor() {
     let (mut d, ..) = floors();
     let derived = Derived::of(d.tree());
-    assert!(shape(&derived).flooded.is_empty());
+    assert!(shape(&derived).marks.is_empty());
     assert!(!shape(&derived).strays.is_empty());
     run(&mut d, "coast.add", json!({ "at": SOURCE }));
     set_coast_at(&mut d, EDGE, "visible", json!(false));
@@ -1563,4 +1563,56 @@ fn a_source_outside_the_bases_is_refused() {
         refused(&mut d, id, json!({ "at": mine, "view": MAP }));
     }
     run(&mut d, "coast.link", json!({ "at": coast, "source": mine }));
+}
+
+// --- a terrain's symbol (disco-12) ----------------------------------------------------------
+
+fn set_symbol(d: &mut Doc, id: &str, to: &str) {
+    run(
+        d,
+        "setting.set-terrain",
+        json!({ "at": "/themes/ours", "id": id, "key": "symbol", "value": to }),
+    );
+}
+
+#[test]
+fn any_terrain_takes_a_symbol_and_it_keeps_to_its_own_side_of_the_wall() {
+    let (mut d, g, floor, wet) = flooded();
+    let [sand, _, sea, pool] = four(&d);
+    let _ = pool;
+    set_symbol(&mut d, &sea, "none");
+    let bare = Derived::of(d.tree());
+    assert!(shape(&bare).strays.is_empty(), "still water outside");
+    let waves = shape(&bare).marks.clone();
+    assert!(!waves.is_empty(), "the pool keeps its waves");
+    for symbol in ["stones", "dots", "tufts"] {
+        set_symbol(&mut d, &sand, symbol);
+        set_symbol(&mut d, &sea, symbol);
+        let derived = Derived::of(d.tree());
+        let edge = shape(&derived);
+        let wall = flatten(&edge.line);
+        let own: Vec<_> = edge
+            .marks
+            .iter()
+            .filter(|m| !waves.contains(m))
+            .cloned()
+            .collect();
+        assert_eq!(edge.marks.len() - own.len(), waves.len(), "{symbol}");
+        assert!(own.len() > 20, "{symbol}: {}", own.len());
+        assert!(edge.strays.len() > 10, "{symbol}: {}", edge.strays.len());
+        for p in along(&own) {
+            let hex = g.hex_at(p.0, p.1);
+            assert!(
+                floor.contains(&hex) && !wet.contains(&hex),
+                "{symbol}: {p:?}"
+            );
+            let (inside, off) = against(&wall, p);
+            assert!(inside && off > 0.15 * g.size, "{symbol}: {p:?} {off}");
+        }
+        for p in along(&edge.strays) {
+            let (inside, off) = against(&wall, p);
+            assert!(!inside && off > BAND * g.size, "{symbol}: {p:?} {off}");
+        }
+        assert_eq!(edge.marks, shape(&Derived::of(d.tree())).marks, "seeded");
+    }
 }

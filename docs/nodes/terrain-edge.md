@@ -29,7 +29,7 @@ Paint the floor of a building or a cave on a Freeform layer, with water or anyth
 
 Floor lists the terrains inside the wall. When the layer is added these are all the painted terrains that aren't water.
 
-Water reads as water. A floor painted with a water terrain and listed in Floor is flooded: broken wavy rows run across it, leaving room for the hex names. Water outside the wall gets a few single marks, none on the band. The marks are drawn in the grid's ink, and in the setting's ink on dark over terrains it marks as dark.
+Each terrain is drawn with its Symbol: waves, stones, dots, tufts or none. Inside the wall the symbol covers the floor, leaving room for the hex names; outside there are a few, none on the band. You set it beside the terrain's Type in the setting strip, and it holds for every map that uses the setting. Left at By type, water gets waves and every other terrain nothing. A setting with a lock needs Make It Ours first. The marks are drawn in the grid's ink, and in the setting's ink on dark over terrains it marks as dark.
 
 While a Terrain Edge layer shows, the hex grid's lines stop at the inner side of its wall and hex names print only in floor hexes; a name the wall would cover moves in to clear it. With more than one, the grid covers all their floors.
 

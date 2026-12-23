@@ -134,7 +134,7 @@ describe('a terrain edge', () => {
 
   it('draws the water marks with the layer, before the wall', () => {
     const wave = { closed: false, points: [0, 0, 1, 1, 2, 1, 3, 0] };
-    const marked = drawn({ ...shape, flooded: [wave], strays: [wave] });
+    const marked = drawn({ ...shape, marks: [wave], strays: [wave] });
     expect(marked.filter((c) => c.startsWith('stroke')).map((c) => c.slice(7))).toEqual([
       '1.7999999999999998',
       '1.7999999999999998',

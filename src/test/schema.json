@@ -2264,6 +2264,20 @@
                   {
                     "optional": "bool"
                   }
+                ],
+                [
+                  "symbol",
+                  {
+                    "optional": {
+                      "choice": [
+                        "none",
+                        "waves",
+                        "stones",
+                        "dots",
+                        "tufts"
+                      ]
+                    }
+                  }
                 ]
               ]
             }
