@@ -1,3 +1,4 @@
+import { type CoastFloor, trace } from '@/layers/adapters/coast';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import {
   type Edge,
@@ -50,6 +51,14 @@ export interface HexgridState {
   /** The map's face and the grid's ink, for the names; with `names` only. */
   face?: string;
   ink?: string;
+  /** While the map has a terrain edge: where the lines and the names are kept to. */
+  floor?: HexFloor;
+}
+
+/** The union of the floors of a map's terrain edges, as the frame gathers it (epic 41). */
+export interface HexFloor extends CoastFloor {
+  /** Changes whenever a floor can. */
+  key: string;
 }
 
 /** A map's named hexes as Rust derives them (`coords.rs`): hex `i` is axial `(q[i], r[i])`. */
@@ -134,11 +143,16 @@ function drawNames(
     origin: { x: env.size.w / 2 + shift.x, y: env.size.h / 2 + shift.y },
   };
   ctx.save();
-  ctx.globalAlpha *= MUTED_INK_ALPHA;
+  const full = ctx.globalAlpha;
+  ctx.globalAlpha = full * MUTED_INK_ALPHA;
   ctx.fillStyle = state.ink ?? env.palette.grid.line;
   ctx.font = faceFont(state.face ?? 'condensed', px);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
+  const { floor } = state;
+  // each floor hex, and how far its name moves to clear the wall
+  const floored =
+    floor && new Map(floor.q.map((q, i) => [`${q},${floor.r[i]}`, [floor.dx[i]!, floor.dy[i]!]]));
   const widths = new Map<string, number>();
   const widthOf = (piece: string) => {
     let width = widths.get(piece);
@@ -149,8 +163,11 @@ function drawNames(
     return width;
   };
   for (let i = 0; i < names.name.length; i++) {
+    const moved = floored?.get(`${names.q[i]},${names.r[i]}`);
+    if (floored && !moved) continue;
+    const [dx, dy] = moved ?? [0, 0];
     const c = toPoint({ q: names.q[i]!, r: names.r[i]! }, layout);
-    const y = c.y - names.anchor * size;
+    const y = c.y - names.anchor * size + dy!;
     // a name is narrower than the hex's radius either side of its middle
     if (
       view &&
@@ -167,11 +184,11 @@ function drawNames(
     const tail = name.slice(at);
     const headWidth = widthOf(head);
     const half = (headWidth + widthOf(tail)) / 2;
-    const left = c.x - half;
+    const left = c.x + dx! - half;
     const { inset } = names;
     if (
       left < inset ||
-      c.x + half > env.size.w - inset ||
+      left + half * 2 > env.size.w - inset ||
       y < inset + px / 2 ||
       y > env.size.h - inset - px / 2
     ) {
@@ -180,10 +197,15 @@ function drawNames(
     // one name, one ink: that of most of the ground under it
     const dark = env.ground?.isDark(left, y - px / 2, half * 2, px);
     const own: string | CanvasGradient | CanvasPattern = ctx.fillStyle;
-    if (dark) ctx.fillStyle = env.ground!.ink;
+    if (dark) {
+      ctx.fillStyle = env.ground!.ink;
+      // muted light ink sinks into a dark ground
+      ctx.globalAlpha = full;
+    }
     ctx.fillText(head, left, y);
     ctx.fillText(tail, left + headWidth, y);
     ctx.fillStyle = own;
+    if (dark) ctx.globalAlpha = full * MUTED_INK_ALPHA;
   }
   ctx.restore();
 }
@@ -362,8 +384,18 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
         ctx.restore();
       }
     };
-    if (env.ground) env.ground.tint(ctx, lines);
-    else lines(ctx);
+    const inked = () => {
+      if (env.ground) env.ground.tint(ctx, lines);
+      else lines(ctx);
+    };
+    if (state.floor) {
+      // the smooth line, not hex steps; nonzero, so floors that overlap are both kept
+      ctx.save();
+      trace(ctx, state.floor.path);
+      ctx.clip('nonzero');
+      inked();
+      ctx.restore();
+    } else inked();
     // after the lines and outside the ink noise's scratch, shifted with the lines but not
     // jittered with their corners
     if (state.names) drawNames(ctx, state, state.names, env, wobble?.shift ?? { x: 0, y: 0 });
@@ -372,7 +404,8 @@ export const HexgridAdapter: LayerAdapter<HexgridState> = {
     const s = state;
     const colorKey = s.usePaletteColor ? 'palette' : s.color;
     const names = s.names ? `:${s.names.key}:${s.face}:${s.ink}` : '';
-    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}${names}`;
+    const floor = s.floor ? `:floor:${s.floor.key}` : '';
+    return `hexgrid:${s.size}:${s.orientation}:${colorKey}:${s.alpha}:${s.lineWidth}:${s.hairline}:${s.lineStyle}:${s.dashLength}:${s.gapLength}:${s.seed}:${s.misregistration}:${s.cornerJitter}:${s.widthNoise}:${s.noiseScale}:${s.joinCorners}:${s.inkNoise}:${s.inkScale}${names}${floor}`;
   },
 };
 

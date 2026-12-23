@@ -73,4 +73,6 @@ First column and First row set where counting starts, for a map that carries on 
 *Line width 2, Misregistration 3, Corner jitter 2, Width noise 0.6 and Ink noise 0.4: a grid inked by hand.*
 <!-- examples:end -->
 
+On a map with a [Terrain Edge](terrain-edge.md) layer showing, the lines and the names keep to its floor.
+
 Over ground the setting marks dark, the grid and hex names take the setting's ink on dark ([Setting](palette.md)).

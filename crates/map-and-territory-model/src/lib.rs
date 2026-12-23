@@ -29,6 +29,7 @@ mod terrain;
 pub mod texture;
 pub mod views;
 mod voxels;
+mod water;
 
 pub use derived::Derived;
 

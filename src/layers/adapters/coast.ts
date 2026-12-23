@@ -38,6 +38,22 @@ export interface CoastShape {
   hachures?: number[];
   /** A terrain edge's band: what is inside it, even-odd, is paper under the floor. */
   band?: CoastCurve[];
+  /** A terrain edge's floor, which the grid and the hex names are kept to. */
+  floor?: CoastFloor;
+  /** The rows across a terrain edge's flooded floor. */
+  flooded?: CoastCurve[];
+  /** The single marks on the water outside its wall. */
+  strays?: CoastCurve[];
+}
+
+/** The inner side of a wall, filled nonzero, and the hexes inside it (`Floor`, `coast.rs`). */
+export interface CoastFloor {
+  path: CoastCurve[];
+  q: number[];
+  r: number[];
+  /** How far each hex's name moves from its usual place to clear the wall, in paper px. */
+  dx: number[];
+  dy: number[];
 }
 
 /** The layer kinds drawn from a `CoastShape`. */
@@ -66,11 +82,14 @@ const RIPPLES = [
   { width: 0.5, alpha: 0.38 },
   { width: 0.45, alpha: 0.24 },
 ];
+/** A terrain edge's water marks, against its wall's width. */
+const FLOODED = { width: 0.3, alpha: 0.85 };
+const STRAYS = { width: 0.3, alpha: 0.6 };
 /** The high-water line and the dashes, the same way. */
 const TIDE = { width: 0.45, alpha: 0.8 };
 const BROKEN = { width: 0.65, alpha: 0.75 };
 
-function trace(ctx: CanvasRenderingContext2D, curves: CoastCurve[]) {
+export function trace(ctx: CanvasRenderingContext2D, curves: CoastCurve[]) {
   ctx.beginPath();
   for (const { closed, points: p } of curves) {
     ctx.moveTo(p[0]!, p[1]!);
@@ -133,6 +152,8 @@ function strokeLine(
     to.lineJoin = 'round';
     to.lineCap = 'round';
     for (const [i, look] of RIPPLES.entries()) fine(to, shape.ripples?.[i], look, under);
+    fine(to, shape.flooded, FLOODED, under);
+    fine(to, shape.strays, STRAYS, under);
   };
   // the waves take the ink on dark over marked ground; the coast's own line keeps the ink
   if (ground) ground.tint(ctx, (to) => waves(to, 1));

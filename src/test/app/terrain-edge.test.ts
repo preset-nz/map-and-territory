@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFrameBuilder, type FrameRow, type RowSource } from '@/app/scene/frame';
 import { type CoastShape, TerrainEdgeType } from '@/layers/adapters/coast';
+import { type HexFloor, HexgridAdapter, type HexgridState } from '@/layers/adapters/hexgrid';
 
 const square = (from: number, to: number) => ({
   closed: true,
@@ -42,7 +43,7 @@ const layers = (edge: CoastShape | undefined) => {
     camera: { x: 0, y: 0, zoom: 1 },
   });
   const of = (id: string) => frame?.layers.find((l) => l.id === id);
-  return { source: of('f')!, edge: of('e')! };
+  return { source: of('f')!, edge: of('e')!, grid: of('g')! };
 };
 
 describe('a terrain edge', () => {
@@ -50,6 +51,36 @@ describe('a terrain edge', () => {
     const coasted = (state: unknown) => (state as { coasted?: boolean }).coasted === true;
     expect(coasted(layers(shape).source.state)).toBe(true);
     expect(coasted(layers(undefined).source.state)).toBe(false);
+  });
+
+  const floored: CoastShape = {
+    ...shape,
+    floor: { path: [square(23, 77)], q: [0], r: [0], dx: [0], dy: [0] },
+  };
+  const floorOf = (of: CoastShape | undefined) =>
+    (layers(of).grid.state as unknown as { floor?: HexFloor }).floor;
+
+  it('keeps the grid to its floor, and the grid as it was without one', () => {
+    expect(floorOf(floored)).toMatchObject({ key: 'k1', q: [0], r: [0] });
+    expect(floorOf(undefined)).toBeUndefined();
+    // nothing ticked as floor yet: the grid stays over the whole paper
+    expect(
+      floorOf({ ...floored, floor: { path: [], q: [], r: [], dx: [], dy: [] } }),
+    ).toBeUndefined();
+  });
+
+  it('moves both layers’ keys on a repaint', () => {
+    const keys = (of: CoastShape) => {
+      const { edge, grid } = layers(of);
+      return [
+        TerrainEdgeType.adapter.getInvalidationKey(edge.state as never),
+        HexgridAdapter.getInvalidationKey(grid.state as unknown as HexgridState),
+      ];
+    };
+    const [edge, grid] = keys(floored);
+    const [edgeAfter, gridAfter] = keys({ ...floored, key: 'k2' });
+    expect(edgeAfter).not.toBe(edge);
+    expect(gridAfter).not.toBe(grid);
   });
 
   const drawn = (of: CoastShape, more: { lineOnly?: boolean } = {}) => {
@@ -99,6 +130,16 @@ describe('a terrain edge', () => {
         "stroke 6",
       ]
     `);
+  });
+
+  it('draws the water marks with the layer, before the wall', () => {
+    const wave = { closed: false, points: [0, 0, 1, 1, 2, 1, 3, 0] };
+    const marked = drawn({ ...shape, flooded: [wave], strays: [wave] });
+    expect(marked.filter((c) => c.startsWith('stroke')).map((c) => c.slice(7))).toEqual([
+      '1.7999999999999998',
+      '1.7999999999999998',
+      '6',
+    ]);
   });
 
   it('keeps the hachures where the source’s image leaves it the line alone', () => {

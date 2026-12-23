@@ -171,6 +171,31 @@ describe('the names in the hexes', () => {
     expect(draw(named(), env({ deviceScale: 0.6, exporting: true })).texts).toHaveLength(3);
   });
 
+  const floor = {
+    key: 'floor-1',
+    path: [{ closed: true, points: [50, 40, 150, 40, 150, 120, 50, 120] }],
+    q: [0, 1],
+    r: [0, 0],
+    dx: [0, -2],
+    dy: [0, 5],
+  };
+
+  it('keeps the lines and the names to a terrain edge’s floor', () => {
+    const { log, texts } = draw(named({ floor }));
+    expect(texts.map((t) => t.text)).toEqual(['C4', 'D4']);
+    // D4 moved off the wall
+    const usual = draw(named()).texts[1]!;
+    expect(texts[1]!.x).toBeCloseTo(usual.x - 2);
+    expect(texts[1]!.y).toBeCloseTo(usual.y + 5);
+    const clip = log.findIndex((l) => l.startsWith('clip(["nonzero"]'));
+    expect(clip).toBeGreaterThan(-1);
+    expect(log.findIndex((l) => l.startsWith('stroke('))).toBeGreaterThan(clip);
+    expect(draw(named()).log.some((l) => l.startsWith('clip('))).toBe(false);
+    const key = (s: HexgridState) => HexgridAdapter.getInvalidationKey(s);
+    expect(key(named({ floor }))).not.toBe(key(named()));
+    expect(key(named({ floor: { ...floor, key: 'floor-2' } }))).not.toBe(key(named({ floor })));
+  });
+
   it('keys on the names, the face and the ink', () => {
     const key = (s: HexgridState) => HexgridAdapter.getInvalidationKey(s);
     const base = key(named());

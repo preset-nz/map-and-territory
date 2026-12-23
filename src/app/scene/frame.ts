@@ -10,7 +10,7 @@ import {
 } from '@/layers/adapters/coast';
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
-import type { HexNames } from '@/layers/adapters/hexgrid';
+import type { HexFloor, HexNames } from '@/layers/adapters/hexgrid';
 import type { LocationMarker, PlacedLocation } from '@/layers/adapters/locations';
 import { MUTED_INK_ALPHA } from '@/layers/adapters/title';
 import { BUILTIN_LAYER_TYPES } from '@/layers/builtin';
@@ -498,7 +498,53 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
   const hexgridStates = new WeakMap<FrameRow, Record<string, unknown>>();
   // by map, across edits of the grid's row that leave the names as they were
   const hexNames = new Map<string, HexNames>();
+  // by map: the union of its terrain edges' floors, the same object while their shapes are
+  const hexFloors = new Map<string, HexFloor>();
+  const hexFloor = (
+    rows: RowSource,
+    mapId: string,
+    order: readonly string[],
+    shapes: Record<string, CoastShape> | undefined,
+  ): HexFloor | undefined => {
+    const edges = order.flatMap((id) => {
+      const shape = shapes?.[id];
+      return shape?.floor && rows.node(id)?.values?.visible !== false ? [shape] : [];
+    });
+    // an edge with no floor ticked yet leaves the grid over the whole paper
+    if (!edges.some((e) => e.floor!.q.length > 0)) return undefined;
+    const key = edges.map((e) => e.key).join();
+    const held = hexFloors.get(mapId);
+    if (held?.key === key) return held;
+    const floor = {
+      key,
+      path: edges.flatMap((e) => e.floor!.path),
+      q: edges.flatMap((e) => e.floor!.q),
+      r: edges.flatMap((e) => e.floor!.r),
+      dx: edges.flatMap((e) => e.floor!.dx),
+      dy: edges.flatMap((e) => e.floor!.dy),
+    };
+    hexFloors.set(mapId, floor);
+    return floor;
+  };
+
   const hexgridState = (
+    row: FrameRow,
+    map: FrameRow,
+    ink: string,
+    carried: HexNames | undefined,
+    floor: HexFloor | undefined,
+  ): Record<string, unknown> => {
+    const named = namedState(row, map, ink, carried);
+    if (!floor) return named;
+    const known = flooredStates.get(named);
+    if (known?.floor === floor) return known;
+    const state = { ...named, floor };
+    flooredStates.set(named, state);
+    return state;
+  };
+  const flooredStates = new WeakMap<object, Record<string, unknown>>();
+
+  const namedState = (
     row: FrameRow,
     map: FrameRow,
     ink: string,
@@ -767,7 +813,13 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
             : row.type === 'paper'
               ? paperState(row)
               : row.type === 'hexgrid'
-                ? hexgridState(row, map, ink, derived.coordinates?.[map.id])
+                ? hexgridState(
+                    row,
+                    map,
+                    ink,
+                    derived.coordinates?.[map.id],
+                    hexFloor(rows, map.id, order, shapes),
+                  )
                 : row.type === 'hex-noise'
                   ? noiseState(row, derived.noise?.[row.id])
                   : row.type === 'image'

@@ -9,7 +9,7 @@ use serde_json::{json, Value as Json};
 
 use super::cliffs::{apart, CLOSEST, ROCK_APART, ROCK_MOST, STRIDE};
 use super::coast::{Coast, Curve, Region, BAND};
-use super::field::{Grid, Hand, STEP};
+use super::field::{Grid, Hand, Hexes, STEP};
 use super::terrain::Terrains;
 use super::{Derived, MapAndTerritory};
 
@@ -1113,11 +1113,140 @@ fn set_coast_at(d: &mut Doc, at: &str, key: &str, to: Json) {
     run(d, "value.set", json!({ "at": at, "key": key, "value": to }));
 }
 
+/// `floors` with its lower left floor flooded: a second water terrain, painted over it and
+/// ticked as floor. Returns that floor's hexes too.
+fn flooded() -> (Doc, Grid, Hexes, Hexes) {
+    let (mut d, g, floor) = floors();
+    let [sand, _, _, pool] = four(&d);
+    run(
+        &mut d,
+        "setting.make-ours",
+        json!({ "at": MAP, "name": "Ours" }),
+    );
+    run(
+        &mut d,
+        "setting.set-terrain",
+        json!({ "at": "/themes/ours", "id": pool, "key": "baseType", "value": "water" }),
+    );
+    let wet: BTreeSet<_> = disc(g.hex_at(300.0, 500.0), 3).collect();
+    let cells: Vec<_> = wet
+        .iter()
+        .map(|&(q, r)| json!({ "q": q, "r": r, "terrainId": pool }))
+        .collect();
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": cells }),
+    );
+    set_coast_at(&mut d, EDGE, "inside", json!([sand, pool]));
+    (d, g, floor, wet)
+}
+
+#[test]
+fn water_marks_keep_to_water_hexes_on_their_own_side_of_the_wall() {
+    for hand in ["clean", "drawn", "scratched"] {
+        let (mut d, g, floor, wet) = flooded();
+        set_coast_at(&mut d, MAP, "hand", json!(hand));
+        let derived = Derived::of(d.tree());
+        let edge = shape(&derived);
+        let wall = flatten(&edge.line);
+        assert!(edge.flooded.len() > 10, "{hand}: {}", edge.flooded.len());
+        assert!(edge.strays.len() > 10, "{hand}: {}", edge.strays.len());
+        for p in along(&edge.flooded) {
+            assert!(wet.contains(&g.hex_at(p.0, p.1)), "{hand}: {p:?}");
+            let (inside, off) = against(&wall, p);
+            assert!(inside && off > 0.15 * g.size, "{hand}: {p:?} {off}");
+        }
+        for p in along(&edge.strays) {
+            assert!(!floor.contains(&g.hex_at(p.0, p.1)), "{hand}: {p:?}");
+            let (inside, off) = against(&wall, p);
+            assert!(!inside && off > BAND * g.size, "{hand}: {p:?} {off}");
+        }
+        let again = Derived::of(d.tree());
+        assert_eq!(edge.flooded, shape(&again).flooded, "seeded");
+        assert_eq!(edge.strays, shape(&again).strays, "seeded");
+    }
+}
+
+#[test]
+fn a_dry_floor_has_no_rows_and_a_coast_no_floor() {
+    let (mut d, ..) = floors();
+    let derived = Derived::of(d.tree());
+    assert!(shape(&derived).flooded.is_empty());
+    assert!(!shape(&derived).strays.is_empty());
+    run(&mut d, "coast.add", json!({ "at": SOURCE }));
+    set_coast_at(&mut d, EDGE, "visible", json!(false));
+    let derived = Derived::of(d.tree());
+    let coast = shape(&derived);
+    assert!(coast.floor.is_none() && coast.strays.is_empty());
+}
+
+/// Twice the signed area of a loop.
+fn turn(p: &[(f64, f64)]) -> f64 {
+    (0..p.len())
+        .map(|i| (p[i], p[(i + 1) % p.len()]))
+        .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+        .sum()
+}
+
+#[test]
+fn a_floor_round_a_pillar_runs_the_other_way_so_floors_add_up() {
+    let (mut d, g, _) = floors();
+    let [_, _, sea, _] = four(&d);
+    let (q, r) = g.hex_at(600.0, 150.0);
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": [{ "q": q, "r": r, "terrainId": sea }] }),
+    );
+    let derived = Derived::of(d.tree());
+    let loops = flatten(&shape(&derived).floor.as_ref().unwrap().path);
+    let holes = loops.iter().filter(|l| turn(l) < 0.0).count();
+    assert_eq!((loops.len() - holes, holes), (3, 1));
+}
+
+#[test]
+fn the_floor_is_the_inside_of_the_wall_and_moves_with_the_paint() {
+    let (mut d, g, floor) = floors();
+    let derived = Derived::of(d.tree());
+    let edge = shape(&derived);
+    let kept = edge.floor.as_ref().expect("a floor");
+    let hexes: BTreeSet<(i64, i64)> = kept
+        .q
+        .iter()
+        .zip(&kept.r)
+        .map(|(&q, &r)| (q.into(), r.into()))
+        .collect();
+    assert_eq!(hexes, floor);
+    let (inner, wall) = (flatten(&kept.path), flatten(&edge.line));
+    for p in along(&kept.path) {
+        let (inside, off) = against(&wall, p);
+        assert!(
+            inside && off > 0.05 * g.size && off < 0.25 * g.size,
+            "{p:?} {off}"
+        );
+    }
+    for &h in &floor {
+        assert!(against(&inner, g.centre(h)).0, "{h:?}");
+    }
+    let key = edge.key.clone();
+    let more = g.hex_at(900.0, 300.0);
+    let [sand, ..] = four(&d);
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": [{ "q": more.0, "r": more.1, "terrainId": sand }] }),
+    );
+    let derived = Derived::of(d.tree());
+    assert_ne!(shape(&derived).key, key);
+    assert!(shape(&derived).floor.as_ref().unwrap().q.len() == floor.len() + 1);
+}
+
 /// The terrain edge on the whole of `floors`, timed.
 #[test]
 #[ignore = "a measurement: cargo test --release terrain_edge_timing -- --ignored --nocapture"]
 fn terrain_edge_timing() {
-    let (mut d, ..) = floors();
+    let (mut d, ..) = flooded();
     for hand in ["clean", "drawn", "scratched"] {
         run(
             &mut d,

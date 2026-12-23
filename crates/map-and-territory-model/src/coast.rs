@@ -29,7 +29,7 @@ use super::kinds::{COAST, TERRAIN_EDGE};
 use super::noise::Perlin;
 use super::terrain::Terrains;
 use super::views;
-use super::{print, voxels, MapAndTerritory};
+use super::{coords, print, voxels, water, MapAndTerritory};
 
 type Doc = Document<MapAndTerritory>;
 
@@ -67,6 +67,8 @@ const SPECK_ACROSS: f64 = 0.2;
 /// A piece of a ripple or a tide line with ends is left out when shorter than this, in hex
 /// radii.
 const STUB: f64 = 1.0;
+/// Half a hex name's width and height on a terrain edge's floor, in hex radii.
+const NAME: (f64, f64) = (0.27, 0.13);
 /// The tide lines are drawn where high and low water are this far apart, in hex radii.
 const APART: f64 = 0.5;
 /// Where the two broken lines of the wet sand run, from high water (0) to low (1).
@@ -131,6 +133,8 @@ struct Painted {
     terrain: String,
     /// Its own colour, when it was painted with one.
     colour: Option<[f64; 4]>,
+    /// Whether it draws as a terrain whose base type is water.
+    water: bool,
 }
 
 impl Painted {
@@ -162,12 +166,14 @@ fn painted(source: &Node<'_>, terrains: &Terrains) -> BTreeMap<(i64, i64), Paint
             let stored = voxel["terrainId"].as_str().unwrap_or_default();
             let base = voxel["baseType"].as_str().unwrap_or_default();
             let slot = slot as i64;
+            let terrain = terrains.resolve(stored, base).unwrap_or(stored);
             out.insert(
                 (cq * CHUNK + slot % CHUNK, cr * CHUNK + slot / CHUNK),
                 Painted {
                     stored: stored.to_string(),
-                    terrain: terrains.resolve(stored, base).unwrap_or(stored).to_string(),
+                    terrain: terrain.to_string(),
                     colour: serde_json::from_value(voxel["color"].clone()).ok(),
+                    water: terrains.base_of(terrain).unwrap_or(base) == "water",
                 },
             );
         }
@@ -572,6 +578,20 @@ pub struct Region {
     pub path: Vec<Curve>,
 }
 
+/// A terrain edge's floor: what the grid and the hex names are kept to.
+#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+pub struct Floor {
+    /// The inner side of the wall. Filled nonzero it is the floor, and several floors' paths
+    /// filled together are their union: outer loops run one way round and holes the other.
+    pub path: Vec<Curve>,
+    /// The floor's hexes, as parallel arrays.
+    pub q: Vec<i32>,
+    pub r: Vec<i32>,
+    /// How far each hex's name moves from its usual place, in paper px, to clear the wall.
+    pub dx: Vec<f32>,
+    pub dy: Vec<f32>,
+}
+
 /// What one coast layer draws.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
 pub struct Coast {
@@ -604,6 +624,15 @@ pub struct Coast {
     /// A terrain edge's band: what is inside it, even-odd, is paper under the floor.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub band: Vec<Curve>,
+    /// A terrain edge's floor; a coast has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub floor: Option<Floor>,
+    /// The rows across a terrain edge's flooded floor (`water.rs`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub flooded: Vec<Curve>,
+    /// The single marks on the water outside its wall.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub strays: Vec<Curve>,
     #[serde(skip)]
     inputs: Inputs,
 }
@@ -790,6 +819,37 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
         // from the first line alone; the scratched hand's second go has no strokes
         let floor = Classes::of(grid, &core, reach);
         out.hachures = rock(&high, &open, grid, &floor, &inputs.seed);
+
+        // the floor stops at the wall's inner side, so nothing kept to it rides onto the wall
+        let mut inner = open.contours(-WALL / 2.0 * grid.size);
+        wind(&mut inner);
+        let mut kept = Floor {
+            path: curves(&inner),
+            ..Floor::default()
+        };
+        let mut names = BTreeMap::new();
+        for &h in core.iter().filter(|&&h| near(h, grid.size)) {
+            let (x, y) = grid.centre(h);
+            let (x, y) = (x, y - coords::ANCHOR * grid.size);
+            let (dx, dy) = clear_of_wall(&open, (x, y), grid.size);
+            names.insert(h, (x + dx, y + dy));
+            kept.q.push(h.0 as i32);
+            kept.r.push(h.1 as i32);
+            kept.dx.push(dx as f32);
+            kept.dy.push(dy as f32);
+        }
+        out.floor = Some(kept);
+        let wet: Hexes = inputs
+            .painted
+            .iter()
+            .filter(|(_, p)| p.water)
+            .map(|(&h, _)| h)
+            .collect();
+        let flooded: Hexes = wet.intersection(&core).copied().collect();
+        out.flooded = curves(&water::rows(&open, grid, &flooded, &names, &inputs.seed));
+        let sea: Hexes = wet.difference(&core).copied().collect();
+        let clear = BAND * grid.size;
+        out.strays = curves(&water::strays(&open, grid, &sea, clear, &inputs.seed));
     }
     if inputs.ripple {
         out.ripples = ripples(&low, &edge, grid.size);
@@ -809,6 +869,68 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     out.line = line;
     out.inputs = inputs;
     out
+}
+
+/// The shortest move that takes a name at `(x, y)` off the wall, down or to a side, in paper
+/// px: none where it is clear already, or where nowhere near is.
+fn clear_of_wall(wall: &Field, (x, y): (f64, f64), size: f64) -> (f64, f64) {
+    let most = -(WALL / 2.0 + 0.02) * size;
+    let fits = |x: f64, y: f64| {
+        [-NAME.0, 0.0, NAME.0].iter().all(|&a| {
+            [-NAME.1, NAME.1]
+                .iter()
+                .all(|&b| wall.at(x + a * size, y + b * size) <= most)
+        })
+    };
+    if fits(x, y) {
+        return (0.0, 0.0);
+    }
+    let step = 0.05 * size;
+    let mut best: Option<(f64, f64)> = None;
+    for down in 0..=14 {
+        for across in -10..=10 {
+            let by = (f64::from(across) * step, f64::from(down) * step);
+            if best.is_none_or(|b| by.0.hypot(by.1) < b.0.hypot(b.1)) && fits(x + by.0, y + by.1) {
+                best = Some(by);
+            }
+        }
+    }
+    best.unwrap_or_default()
+}
+
+/// Turns each loop so that one inside an even number of others runs one way round, and one
+/// inside an odd number the other: filled nonzero, several such sets are then their union.
+fn wind(loops: &mut [Path]) {
+    let points: Vec<Vec<(f64, f64)>> = loops.iter().map(pairs).collect();
+    for (i, path) in loops.iter_mut().enumerate() {
+        let (x, y) = points[i][0];
+        let mut hole = false;
+        for (j, other) in points.iter().enumerate() {
+            let mut a = other[other.len() - 1];
+            for &b in other {
+                if i != j
+                    && (a.1 > y) != (b.1 > y)
+                    && x < a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1)
+                {
+                    hole = !hole;
+                }
+                a = b;
+            }
+        }
+        let mut twice = 0.0;
+        let mut a = points[i][points[i].len() - 1];
+        for &b in &points[i] {
+            twice += a.0 * b.1 - b.0 * a.1;
+            a = b;
+        }
+        if (twice < 0.0) != hole {
+            path.points = points[i]
+                .iter()
+                .rev()
+                .flat_map(|p| [p.0 as f32, p.1 as f32])
+                .collect();
+        }
+    }
 }
 
 /// The ripples: lines at each of `RIPPLES` out from `edge`, the low-water line.
