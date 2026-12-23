@@ -13,6 +13,7 @@ use serde::Serialize;
 use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
 use super::print::PaperSize;
+use super::setting::{self, SettingFacts};
 use super::{compass, locations, print};
 
 /// The campaign's derived values, by node id.
@@ -30,6 +31,8 @@ pub struct Derived {
     pub noise: BTreeMap<String, HexNoise>,
     /// Each compass's four words, north, east, south, west, by node id (`compass::labels_of`).
     pub compass: BTreeMap<String, [String; 4]>,
+    /// Each setting's lock, linked colours and followers, by palette node id (`setting.rs`).
+    pub settings: BTreeMap<String, SettingFacts>,
 }
 
 impl Derived {
@@ -42,6 +45,7 @@ impl Derived {
     pub fn reusing(tree: &Tree, mut before: Self) -> Self {
         let mut out = Self {
             hatch: hatch::styles(tree),
+            settings: setting::facts(tree),
             ..Self::default()
         };
         for map in tree.nodes().into_iter().filter(|n| n.type_name() == "map") {

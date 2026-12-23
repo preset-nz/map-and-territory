@@ -60,8 +60,12 @@ fn add_terrains(d: &mut Doc) {
             { "id": id, "baseType": base, "traits": [], "name": id, "colour": colour }
         ));
     }
-    let args = json!({ "at": theme, "key": "terrains", "value": terrains });
-    run(d, "value.set", args).unwrap();
+    // past the lock: these stand for terrains the seed's setting came with
+    let terrains = Value::Shaped(Json::Array(terrains));
+    d.edit("Add Terrains", |tx| {
+        tx.set_value(theme, "terrains", terrains)
+    })
+    .unwrap();
 }
 
 fn run(d: &mut Doc, id: &str, p: Json) -> rhizome_pom::Result<Outcome> {

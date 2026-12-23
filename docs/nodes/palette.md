@@ -27,7 +27,11 @@ The world a map is drawn in: its terrains and their colours, for the maps that f
 
 A setting is the world a map is drawn in: its terrains and their colours. The terrains are what Freeform and Hex Noise paint with, and the grid line colour is what the hex grid uses by default. Maps and the campaign follow a setting, so changing the one they follow recolours every layer drawn from it.
 
-The strip under the inspector shows the active map's setting: a swatch for each terrain, its name and type on hover, and its other colours in a row below. Click a terrain to paint with it.
+The strip under the inspector shows the active map's setting: a swatch for each terrain, its name and type on hover, and its other colours in a row below. Click a terrain to paint with it. The click also opens it below the swatches, with its colour, name, type and description. A colour from the row below opens with just its colour.
+
+A lock beside the setting's name means it is one of the ready-made ones: you can look at it but not change it. **Make It Ours** copies it under a name you give, and the map or campaign that used it follows the copy. Your settings are listed above the ready-made ones in the **Setting** field.
+
+In your own setting, a colour used in more than one place changes everywhere it is used; tick **Just This One** to change only the one you opened. Changing a terrain's type leaves cells you have already painted showing that terrain. If more than one map uses the setting, the editor names them.
 
 The app ships with nine ready-made settings to start from. To pick one, select the campaign and choose it in the **Setting** field. To draw one map in another, select the map and choose a different setting in its **Setting** field. Choose the first entry, **Campaign's**, to follow the campaign again.
 

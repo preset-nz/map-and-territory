@@ -454,6 +454,9 @@ fn declare_rename(c: &mut Commands<MapAndTerritory>) {
             if !has_value(d, &a.at, "name") {
                 return Err(refuse(format!("{} has no name", a.at)));
             }
+            if let Some(locked) = super::setting::refusal(d.tree(), &a.at) {
+                return Err(refuse(locked));
+            }
             Ok(Outcome::from(
                 d.edit("Rename", |tx| {
                     tx.set_value(a.at.as_str(), "name", Value::Text(a.name))

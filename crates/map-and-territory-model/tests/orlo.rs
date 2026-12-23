@@ -15,7 +15,7 @@ use std::path::PathBuf;
 mod common;
 
 use map_and_territory_model::MapAndTerritory;
-use rhizome_core::IdSource;
+use rhizome_core::{IdSource, Value};
 use rhizome_pom::{Document, FileStore, MemoryStore};
 use serde::Deserialize;
 use serde_json::{json, Value as Json};
@@ -125,7 +125,11 @@ fn campaign(d: &mut Doc) {
         "palette.use",
         json!({ "at": "/campaign/campaign", "preset": "Space Opera" }),
     );
-    set(d, THEME, "name", json!("Orlo Survey"));
+    // past the lock: the sheets keep the seed's node as their own setting
+    d.edit("Rename", |tx| {
+        tx.set_value(THEME, "name", Value::Text("Orlo Survey".into()))
+    })
+    .unwrap();
     set(
         d,
         THEME,

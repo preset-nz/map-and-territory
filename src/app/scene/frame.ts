@@ -731,6 +731,24 @@ export function mapPaletteName(rows: RowSource, mapId: string | null): string | 
   return typeof theme.values?.name === 'string' ? theme.values.name : null;
 }
 
+/** What the model derives about one setting (`setting.rs`, `SettingFacts`). */
+export interface SettingFacts {
+  /** A built-in's copy: shown, never edited. */
+  locked: boolean;
+  /** For each colour slot (`terrain:<id>`, `role:<key>`), every slot of the same colour. */
+  uses: Record<string, string[]>;
+  /** The names of the maps that draw with it. */
+  maps: string[];
+}
+
+export function settingFacts(
+  rows: { projection?: unknown },
+  themeId: string,
+): SettingFacts | undefined {
+  const p = rows.projection as { settings?: Record<string, SettingFacts> } | null | undefined;
+  return p?.settings?.[themeId];
+}
+
 /** A setting's colour that isn't a terrain, as the strip's second row shows it. */
 export interface RoleSwatch {
   key: string;

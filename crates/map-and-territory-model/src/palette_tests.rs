@@ -111,11 +111,11 @@ fn use_reuses_a_theme_that_already_matches() {
 fn an_edited_theme_no_longer_matches_so_use_makes_a_fresh_one() {
     let mut d = new_doc();
     let map = add_map(&mut d);
-    run(
-        &mut d,
-        "value.set",
-        json!({ "at": "/themes/doom-forge", "key": "gridLine", "value": [1.0, 0.0, 0.0, 1.0] }),
-    )
+    // edited past the lock, as a setting saved before it could be
+    let red = Value::Colour([1.0, 0.0, 0.0, 1.0]);
+    d.edit("Edit", |tx| {
+        tx.set_value("/themes/doom-forge", "gridLine", red)
+    })
     .unwrap();
     use_preset(&mut d, &map, "Doom Forge");
     assert_eq!(themes(&d), ["/themes/doom-forge", "/themes/doom-forge-2"]);

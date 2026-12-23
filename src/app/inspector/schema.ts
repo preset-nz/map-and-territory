@@ -12,7 +12,9 @@ import {
   STRIP_VALUES,
   VALUE_COMMANDS,
 } from '../kinds';
+import type { OwnSetting } from '../mirror';
 import { cssColour } from '../scene/colour';
+import { settingFacts } from '../scene/frame';
 
 export interface ValueInfo {
   key: string;
@@ -103,21 +105,33 @@ export function settingRef(type: string, key: string): { follows: boolean } | un
   return SETTING_REFS[`${type}.${key}`];
 }
 
-/** The mirror, as far as a setting's name needs it: the theme node's `name`. */
+/** The mirror, as far as a setting field needs it: the theme's name, and whether it's ours. */
 export interface ThemeNames {
   node(id: string): { values?: Record<string, unknown> } | undefined;
+  projection?: unknown;
 }
 
-/** The select's options for a setting field; a map's lead with the follow entry. */
+/** The select's value for a setting of one's own: its node, since a name can be shared. */
+export const OWN = 'theme:';
+
+/** The select's options for a setting field: a map's follow entry, ours, then the built-ins. */
 export function settingOptions(
   names: readonly string[],
   follows: boolean,
   campaignSetting: string | null,
+  own: readonly OwnSetting[] = [],
 ): { value: string; label: string }[] {
-  const own = names.map((n) => ({ value: n, label: n }));
-  if (!follows) return own;
+  const all = [
+    // one saved before the lock can be edited and still carry a built-in's name
+    ...own.map((s) => ({
+      value: `${OWN}${s.id}`,
+      label: names.includes(s.name) ? `${s.name} (Edited)` : s.name,
+    })),
+    ...names.map((n) => ({ value: n, label: n })),
+  ];
+  if (!follows) return all;
   const label = campaignSetting ? `Campaign's (${campaignSetting})` : "Campaign's";
-  return [{ value: FOLLOW, label }, ...own];
+  return [{ value: FOLLOW, label }, ...all];
 }
 
 /** Whether a type's reference is a file field, and the command a change to it runs. */
@@ -247,6 +261,7 @@ export function schemaFor(
   settings: readonly string[] = [],
   campaignSetting: (ctx: unknown) => string | null = () => null,
   layerChoices: (ctx: unknown, key: string) => { value: string; label: string }[] = () => [],
+  ownSettings: (ctx: unknown) => readonly OwnSetting[] = () => [],
 ): PropertySchema {
   const rows: FieldDef[] = [];
   const layerFields = refs.flatMap((key): FieldDef[] => {
@@ -274,7 +289,8 @@ export function schemaFor(
           path: key,
           label: 'Setting',
           help: ref.help,
-          optionsProvider: (ctx) => settingOptions(settings, ref.follows, campaignSetting(ctx)),
+          optionsProvider: (ctx) =>
+            settingOptions(settings, ref.follows, campaignSetting(ctx), ownSettings(ctx)),
         };
         return [{ field, after: ref.after }];
       })
@@ -353,7 +369,9 @@ export function readRefs(
     if (setting) {
       const id = refs?.[key]?.node;
       const name = id ? rows?.node(id)?.values?.name : undefined;
-      out[key] = typeof name === 'string' ? name : setting.follows ? FOLLOW : null;
+      const own = id && rows && settingFacts(rows, id)?.locked === false;
+      const unset = setting.follows ? FOLLOW : null;
+      out[key] = own ? `${OWN}${id}` : typeof name === 'string' ? name : unset;
     }
   }
   return out;
