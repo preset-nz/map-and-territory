@@ -1,4 +1,4 @@
-import { useChildren, useMirror, useNode, useNodeAt } from '@preset.nz/pom';
+import { useMirror } from '@preset.nz/pom';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -11,8 +11,17 @@ import {
   cn,
   Icons,
 } from '@preset.nz/ux-kit';
-import { type KeyboardEvent, useState, useSyncExternalStore } from 'react';
+import { type KeyboardEvent, memo, useState } from 'react';
 import { useRun } from '../document';
+import {
+  PAGES_PATH,
+  useFreeMaps,
+  useHatchingRows,
+  useOrder,
+  useOrderAt,
+  useShownRow,
+  useShownRowAt,
+} from '../mirror';
 import { type Selected, selection } from '../selection';
 import { useDelete } from './commands';
 import { CAMPAIGN_PATH } from './frame';
@@ -24,16 +33,11 @@ import {
   type HatchingLine,
   type HatchingMode,
   type HatchingRow,
-  hatchingRows,
   hatchLink,
   isBooklet,
-  layersTopFirst,
-  mapsOffPages,
   pageMap,
   type TreeRow,
 } from './tree';
-
-const PAGES_PATH = '/pages';
 
 const isSelected = (s: Selected, kind: Selected['kind'], id?: string) =>
   s.kind === kind && (id === undefined || ('id' in s && s.id === id));
@@ -43,9 +47,12 @@ const isSelected = (s: Selected, kind: Selected['kind'], id?: string) =>
  * epic 23 story 1). Furniture is drawn over the grid, so it lists above the layers. The
  * campaign is the panel's heading: there is one per window, so its maps aren't indented under
  * it (Georg, 2026-10-28).
+ *
+ * Memoised, and read through selectors: the app re-renders on every edit, the panel only when
+ * something it shows changes.
  */
-export function ScenePanel() {
-  const campaign = useNodeAt(CAMPAIGN_PATH);
+export const ScenePanel = memo(function ScenePanel() {
+  const campaign = useShownRowAt(CAMPAIGN_PATH);
   const maps = useMapIds();
   const selected = selection.use();
   return (
@@ -72,20 +79,15 @@ export function ScenePanel() {
       </div>
     </div>
   );
-}
+});
 
 /**
  * A booklet's pages, cover first and back last, each with its map under it (epic 32 story 4).
  * The maps on no page follow under their own heading, so every map stays in reach.
  */
 function Pages({ maps, selected }: { maps: readonly string[]; selected: Selected }) {
-  const pages = useNodeAt(PAGES_PATH);
-  const ids = useChildren(pages?.id, 'pages');
-  const mirror = useMirror();
-  // which maps are free changes with any page's map, not only with the page list
-  useSyncExternalStore(mirror.subscribe, () => mirror.seq);
-  const rows = ids.map((id) => mirror.node(id) as TreeRow | undefined);
-  const free = mapsOffPages(maps, rows);
+  const ids = useOrderAt(PAGES_PATH, 'pages');
+  const free = useFreeMaps(maps);
   return (
     <>
       {ids.map((id) => (
@@ -99,8 +101,8 @@ function Pages({ maps, selected }: { maps: readonly string[]; selected: Selected
           className="mt-2 border-sidebar-border border-t pt-1"
         >
           <p className="px-2 py-1 text-muted-foreground text-xs">Not on a page</p>
-          {free.map((id) => (
-            <MapItem key={id} id={id} selected={selected} />
+          {free.map((map) => (
+            <MapItem key={map.id} id={map.id} selected={selected} />
           ))}
         </div>
       )}
@@ -114,14 +116,14 @@ function PageItem({
   selected,
 }: {
   id: string;
-  free: readonly string[];
+  free: readonly TreeRow[];
   selected: Selected;
 }) {
-  const row = useNode(id);
+  const row = useShownRow(id);
   const run = useRun();
   const mirror = useMirror();
   if (!row) return null;
-  const map = pageMap(row as TreeRow);
+  const map = pageMap(row);
   const setMap = (path: string | null) => run('page.set-map', { at: row.path, map: path });
   return (
     <>
@@ -135,14 +137,11 @@ function PageItem({
           <ContextMenuSub>
             <ContextMenuSubTrigger>Map</ContextMenuSubTrigger>
             <ContextMenuSubContent>
-              {free.map((m) => {
-                const r = mirror.node(m) as TreeRow | undefined;
-                return r ? (
-                  <ContextMenuItem key={m} onClick={() => setMap(r.path)}>
-                    {displayName(r, mirror.schema)}
-                  </ContextMenuItem>
-                ) : null;
-              })}
+              {free.map((m) => (
+                <ContextMenuItem key={m.id} onClick={() => setMap(m.path)}>
+                  {displayName(m, mirror.schema)}
+                </ContextMenuItem>
+              ))}
               {free.length > 0 && <ContextMenuSeparator />}
               <ContextMenuItem disabled={map === null} onClick={() => setMap(null)}>
                 No Map
@@ -157,18 +156,15 @@ function PageItem({
 }
 
 function MapItem({ id, selected, depth = 0 }: { id: string; selected: Selected; depth?: number }) {
-  const row = useNode(id);
-  const layers = useChildren(id, 'layers');
-  const furniture = useChildren(id, 'furniture');
+  const row = useShownRow(id);
+  const layers = useOrder(id, 'layers');
+  const furniture = useOrder(id, 'furniture');
   const [open, setOpen] = useState(true);
   const [mode, setMode] = useState<HatchingMode>('hatch');
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
-  const mirror = useMirror();
-  // a hatch's source can change without the layer list changing
-  useSyncExternalStore(mirror.subscribe, () => mirror.seq);
+  const top = [...layers].reverse();
+  const hatching = useHatchingRows(top, mode, folded);
   if (!row) return null;
-  const top = layersTopFirst({ ...row, orders: { layers: [...layers] } });
-  const hatching = hatchingRows(top, (n) => mirror.node(n) as TreeRow | undefined, mode, folded);
   const toggleFold = (layer: string) =>
     setFolded((f) => {
       const next = new Set(f);
@@ -259,7 +255,7 @@ function HatchingItem({
   open: boolean;
   onToggle: () => void;
 }) {
-  const row = useNode(hatching.layer);
+  const row = useShownRow(hatching.layer);
   if (!row) return null;
   const child = hatching.role === 'child';
   const pad = 4 + depth * 12;
@@ -322,9 +318,9 @@ function LayerItem({
   icon?: React.ReactNode;
   depth?: number;
 }) {
-  const row = useNode(id);
+  const row = useShownRow(id);
   const mirror = useMirror();
-  const source = useNode(row?.type === 'hatch' ? (row.refs?.source?.node ?? null) : null);
+  const source = useShownRow(row?.type === 'hatch' ? row.refs?.source?.node : null);
   if (!row) return null;
   const link = hatchLink(row, source, mirror.schema);
   return (
@@ -354,12 +350,12 @@ function LocationItems({
   selected: Selected;
   depth: number;
 }) {
-  const ids = useChildren(layerId, 'locations');
+  const ids = useOrder(layerId, 'locations');
   return ids.map((id) => <LocationItem key={id} id={id} selected={selected} depth={depth} />);
 }
 
 function LocationItem({ id, selected, depth }: { id: string; selected: Selected; depth: number }) {
-  const row = useNode(id);
+  const row = useShownRow(id);
   if (!row) return null;
   return (
     <Item

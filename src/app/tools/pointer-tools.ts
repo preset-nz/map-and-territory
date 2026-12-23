@@ -7,6 +7,7 @@ import { floodFill } from '@/lib/flood-fill';
 import type { SceneFrame } from '@/render/types';
 import type { OnPointer } from '../canvas-host';
 import { useChannel } from '../document';
+import { type DocRows, outlineLayer } from '../mirror';
 import { gridOf, hitTest, type PointerHit } from '../scene/pointer';
 import { activeMapId, selection } from '../selection';
 import { brush } from './brush';
@@ -16,7 +17,7 @@ import { tools } from './tools';
 
 /** The selected layer's path and kind, when Paint, Erase and Fill can act on it. */
 function brushTarget(
-  mirror: ReturnType<typeof useMirror>,
+  mirror: Pick<DocRows, 'node'>,
 ): { at: string; kind: 'freeform' | 'hatch' } | null {
   const s = selection.get();
   if (s.kind !== 'layer') return null;
@@ -91,20 +92,20 @@ function hexCentre(frame: SceneFrame, q: number, r: number): { x: number; y: num
  * selected location, else the topmost locations layer on the active map.
  */
 export function locationsTarget(
-  rows: Pick<ReturnType<typeof useMirror>, 'node'>,
+  rows: Pick<DocRows, 'node'>,
   selected: ReturnType<typeof selection.get>,
   mapId: string | null,
 ): string | null {
   if (selected.kind === 'layer') {
-    const row = rows.node(selected.id) as { type: string; path: string; parent?: string | null };
+    const row = rows.node(selected.id);
     if (row?.type === 'locations') return row.path;
     const parent = row?.parent ? rows.node(row.parent) : undefined;
-    if (row?.type === 'location' && parent?.type === 'locations') return parent.path ?? null;
+    if (row?.type === 'location' && parent?.type === 'locations') return parent.path;
   }
   const map = mapId ? rows.node(mapId) : undefined;
   for (const id of [...(map?.orders?.layers ?? [])].reverse()) {
     const row = rows.node(id);
-    if (row?.type === 'locations') return row.path ?? null;
+    if (row?.type === 'locations') return row.path;
   }
   return null;
 }
@@ -123,12 +124,12 @@ export function locationAt(frame: SceneFrame, hex: { q: number; r: number }): st
 
 /** The selected place's path, which a shift-click grows or shrinks; null with none selected. */
 export function reshapeTarget(
-  rows: Pick<ReturnType<typeof useMirror>, 'node'>,
+  rows: Pick<DocRows, 'node'>,
   selected: ReturnType<typeof selection.get>,
 ): string | null {
   if (selected.kind !== 'layer') return null;
-  const row = rows.node(selected.id) as { type: string; path?: string } | undefined;
-  return row?.type === 'location' ? (row.path ?? null) : null;
+  const row = rows.node(selected.id);
+  return row?.type === 'location' ? row.path : null;
 }
 
 /** The path of the node of `type` a command added, from its commit. */
@@ -140,20 +141,12 @@ export function addedPath(ran: unknown, type: string): string | null {
   return null;
 }
 
-/** The selected layer's id and path, when it is an outline layer. */
-function outlineTarget(mirror: ReturnType<typeof useMirror>) {
-  const s = selection.get();
-  if (s.kind !== 'layer') return null;
-  const row = mirror.node(s.id);
-  return row?.type === 'outline' ? { id: s.id, at: row.path, paths: row.values?.paths } : null;
-}
-
 /** An outline tool event: hover shows the corner a click would take; a click extends the path. */
 function outlineEvent(
   kind: 'down' | 'move',
   hit: PointerHit | null,
   frame: SceneFrame,
-  target: NonNullable<ReturnType<typeof outlineTarget>>,
+  target: NonNullable<ReturnType<typeof outlineLayer>>,
   run: (paths: StoredPath[]) => void,
 ) {
   const grid = gridOf(frame);
@@ -163,7 +156,7 @@ function outlineEvent(
     return;
   }
   if (!corner || !grid) return;
-  const paths = (Array.isArray(target.paths) ? target.paths : []) as unknown as StoredPath[];
+  const { paths } = target;
   const draft = outlineDraft.get();
   const step = click(paths, openPath(paths, draft, target.id), corner, layoutOf(frame, grid));
   if (!step) return;
@@ -278,7 +271,8 @@ export function useToolPointer(): OnPointer {
         return;
       }
       if (tool === 'outline') {
-        const target = outlineTarget(mirror);
+        const s = selection.get();
+        const target = s.kind === 'layer' ? outlineLayer(mirror, s.id) : null;
         if (!target || (kind !== 'down' && kind !== 'move')) return;
         if (kind === 'down' && e.button !== 0) return;
         outlineEvent(kind, hit, frame, target, (paths) =>

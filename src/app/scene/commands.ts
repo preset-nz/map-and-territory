@@ -2,7 +2,7 @@
 // and forwards them here because only the webview knows what is selected.
 import type { Binding } from '@preset.nz/app-kit/core';
 import { useMirror } from '@preset.nz/pom';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useChannel, useRun } from '../document';
 import {
   ADD_LAYERS,
@@ -14,15 +14,13 @@ import {
   kindTitle,
   NAMED_IN_MENU,
 } from '../kinds';
+import { type DocRows, useDocumentVersion } from '../mirror';
 import { activeMapId, type Selected, selection } from '../selection';
-import { CAMPAIGN_PATH, type RowSource } from './frame';
+import { CAMPAIGN_PATH } from './frame';
 import { dropOrderChordRepeats } from './key-repeat';
-import { isBooklet, type TreeRow } from './tree';
+import { isBooklet } from './tree';
 
-type Rows = {
-  node(id: string): (TreeRow & { parent?: string | null }) | undefined;
-  readonly schema: KindSchema;
-} & RowSource;
+type Rows = DocRows & { readonly schema: KindSchema };
 
 export interface SceneCommandState {
   /** The selected node's path and title, when something deletable or duplicable is selected. */
@@ -76,11 +74,7 @@ export function sceneCommandState(selected: Selected, rows: Rows): SceneCommandS
  */
 export function useCommandEnabled(id: string, payload: unknown | null): boolean {
   const channel = useChannel();
-  const mirror = useMirror();
-  const version = useSyncExternalStore(
-    mirror.subscribe,
-    () => mirror.seq * 1e6 + mirror.generation,
-  );
+  const version = useDocumentVersion();
   const key = JSON.stringify(payload);
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
@@ -126,20 +120,12 @@ export function useSceneBindings(): Record<string, Binding> {
   const run = useRun();
   const remove = useDelete();
   useEffect(() => dropOrderChordRepeats(), []);
-  const subscribe = (f: () => void) => {
-    const a = mirror.subscribe(f);
-    const b = selection.subscribe(f);
-    return () => {
-      a();
-      b();
-    };
-  };
   // A fresh state object each read would loop; read the inputs, derive in useMemo.
-  const selected = useSyncExternalStore(subscribe, selection.get);
-  const version = useSyncExternalStore(subscribe, () => mirror.seq * 1e6 + mirror.generation);
+  const selected = selection.use();
+  const version = useDocumentVersion();
   const layerPath = useMemo(() => {
     void version;
-    return sceneCommandState(selected, mirror as unknown as Rows).layerPath;
+    return sceneCommandState(selected, mirror).layerPath;
   }, [selected, version, mirror]);
   const hatchEnabled = useCommandEnabled(HATCH_ADD.runs, layerPath ? { at: layerPath } : null);
   // enabled by Rust: the selected layer is a hatch layer whose source resolves
@@ -149,7 +135,7 @@ export function useSceneBindings(): Record<string, Binding> {
   );
   return useMemo(() => {
     void version;
-    const s = sceneCommandState(selected, mirror as unknown as Rows);
+    const s = sceneCommandState(selected, mirror);
     const at = s.target?.path;
     const editable = s.target !== null && !s.target.anchor;
     // furniture always lands on top of the map's `furniture`, whatever is selected
@@ -174,7 +160,7 @@ export function useSceneBindings(): Record<string, Binding> {
         run: () => at && remove(at),
       },
       'pages.add': {
-        enabled: isBooklet(mirror.nodeAt(CAMPAIGN_PATH) as TreeRow | undefined),
+        enabled: isBooklet(mirror.nodeAt(CAMPAIGN_PATH)),
         run: () => run('pages.add', {}),
       },
       ...Object.fromEntries(
