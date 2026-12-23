@@ -3,7 +3,7 @@ import type { RenderEnv } from '@/layers/types';
 import { layerComposite } from '@/render/composite';
 import { bitmapSize, paperView, visiblePaper } from '@/render/geometry';
 import { gridEnv } from '@/render/grid-env';
-import { groundEnv } from '@/render/ground';
+import { GroundCache, groundEnv, groundKey } from '@/render/ground';
 import { PrefixPlanner } from '@/render/prefixCache';
 import type { RenderBackend, SceneFrame } from '@/render/types';
 
@@ -31,6 +31,8 @@ export class Canvas2DBackend implements RenderBackend {
   // bumped when a texture, an icon or the faces arrive: the planner redraws from layer 0 on a change
   private resources = 0;
   private ground = '';
+  // the screen's ground masks, kept from frame to frame while what they are made of holds
+  private groundCache = new GroundCache();
 
   // the bitmap's size is the worker's to set, never the backend's: setting it clears the canvas
   init(canvas: OffscreenCanvas | HTMLCanvasElement) {
@@ -97,7 +99,10 @@ export class Canvas2DBackend implements RenderBackend {
     );
     // No map: the frame has no layers (a map always has its paper and grid), so the canvas
     // stays empty, with no paper edge.
-    if (frame.layers.length === 0) return;
+    if (frame.layers.length === 0) {
+      this.groundCache.release();
+      return;
+    }
     // Now draw in CSS pixels by applying dpr transform
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -135,16 +140,19 @@ export class Canvas2DBackend implements RenderBackend {
       device,
     };
 
-    envLocal.ground = groundEnv(frame, envLocal);
     // a mark or the other ink changing changes layers whose own state doesn't
     const ground = JSON.stringify(frame.ground ?? null);
     if (ground !== this.ground) {
       this.ground = ground;
       this.resourcesChanged();
     }
+    if (!frame.ground) this.groundCache.release();
+    // the ground the ink layers read, which a fill above one of them can change
+    const under = groundKey(frame, envLocal, this.resources);
+    envLocal.ground = groundEnv(frame, envLocal, this.groundCache, under);
 
     const plan = this.useCache
-      ? this.planner.plan(frame, this.resources)
+      ? this.planner.plan(frame, this.resources, under)
       : ({ reuse: 0, snapshotAt: null } as const);
     if (plan.reuse > 0 && this.prefix) {
       ctx.save();
@@ -304,5 +312,6 @@ export class Canvas2DBackend implements RenderBackend {
     this.prefix = null;
     this.ctx = null;
     this.scratch = null;
+    this.groundCache.release();
   }
 }
