@@ -21,6 +21,7 @@ mod noise;
 mod outline;
 mod palette;
 pub mod print;
+mod setting;
 mod settings_2025;
 mod terrain;
 pub mod texture;
@@ -58,6 +59,8 @@ mod outline_tests;
 mod palette_tests;
 #[cfg(test)]
 mod print_tests;
+#[cfg(test)]
+mod setting_tests;
 #[cfg(test)]
 mod terrain_tests;
 #[cfg(test)]
@@ -110,5 +113,7 @@ impl ObjectModel for MapAndTerritory {
         hatch::declare(c);
         locations::declare(c);
         palette::declare(c);
+        // after the built-ins: its value.set and values.set replace POM's
+        setting::declare(c);
     }
 }

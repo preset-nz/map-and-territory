@@ -4,11 +4,12 @@
 //! campaign, then the code fallback) is the webview's.
 
 use rhizome_core::{Edit, Node, NodeId, Ref, Tree, Value};
-use rhizome_pom::{payload, Aggregate, Commands, Document, Error, Outcome, PresetRef, Report};
+use rhizome_pom::{payload, Aggregate, Commands, Document, Error, Outcome, Report};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
 use super::kinds::BASE_TYPES;
+use super::setting::built_in;
 use super::settings_2025::{Setting, SETTINGS};
 use super::MapAndTerritory;
 
@@ -237,16 +238,12 @@ fn plan(d: &Doc, a: &UseArgs) -> Result<Use, String> {
     }
 }
 
-/// An existing theme that is the built-in `setting` as it stands.
+/// An existing theme that is the built-in `setting` as it stands: the locked one.
 fn matching_theme(d: &Doc, setting: &Setting) -> Option<NodeId> {
     let themes = d.tree().at(THEMES)?;
     themes
         .children()
-        .filter(|n| n.type_name() == "palette")
-        .find(|n| {
-            d.current_preset(n.id()).ok().flatten()
-                == Some(PresetRef::Catalogue(setting.name.into()))
-        })
+        .find(|n| built_in(n) == Some(setting.name))
         .map(|n| n.id())
 }
 

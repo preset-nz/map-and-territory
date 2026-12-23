@@ -13,6 +13,7 @@ import { type Channel, type Mirror, useMirror, useNode } from '@preset.nz/pom';
 import { useEffect, useMemo, useState } from 'react';
 import { useChannel } from '../document';
 import { setDocumentFolder } from '../files';
+import { type OwnSetting, useOwnSettings } from '../mirror';
 import { CAMPAIGN_PATH, mapTerrains } from '../scene/frame';
 import { selection } from '../selection';
 import {
@@ -25,6 +26,7 @@ import {
   layerRefCommand,
   messageOf,
   NONE,
+  OWN,
   readCoast,
   readRefs,
   readValues,
@@ -45,6 +47,8 @@ interface Ctx {
   folder?: string | null;
   /** The node the panel shows, for a field whose options depend on it (a layer reference). */
   target?: string | null;
+  /** The settings of one's own, listed above the built-ins. */
+  own?: readonly OwnSetting[];
 }
 interface Target {
   id: string;
@@ -108,10 +112,18 @@ export function scopeOf(
 ): Scope<Target, Record<string, unknown>> {
   const byKey = new Map(info.map((v) => [v.key, v]));
   const pathOf = (id: string, ctx: Ctx) => ctx.mirror.node(id)?.path;
-  const schema = schemaFor(info, refs, type, settings, campaignSettingName, (ctx, key) => {
-    const c = ctx as Ctx | undefined;
-    return c ? layerOptions(c.mirror, c.target ?? undefined, type, key) : [];
-  });
+  const schema = schemaFor(
+    info,
+    refs,
+    type,
+    settings,
+    campaignSettingName,
+    (ctx, key) => {
+      const c = ctx as Ctx | undefined;
+      return c ? layerOptions(c.mirror, c.target ?? undefined, type, key) : [];
+    },
+    (ctx) => (ctx as Ctx | undefined)?.own ?? [],
+  );
   if (type === 'coast') schema.groups[0]!.rows.push(...coastFields(terrains));
   return {
     schema,
@@ -128,7 +140,13 @@ export function scopeOf(
       if (!at) return;
       if (settingRef(type, key)) {
         // A setting field: the model makes or reuses the theme; follow clears a map's reference.
-        const args = value === FOLLOW || !value ? { at } : { at, preset: value };
+        const picked = String(value ?? '');
+        const args =
+          value === FOLLOW || !value
+            ? { at }
+            : picked.startsWith(OWN)
+              ? { at, theme: pathOf(picked.slice(OWN.length), ctx) }
+              : { at, preset: value };
         ctx.channel
           .run('palette.use', args)
           .catch((e) => console.error('[inspector] palette.use refused', e));
@@ -200,9 +218,10 @@ export function Inspector() {
   // it is current before the fields below read it; a new folder gives a new ctx, so they re-check.
   const documentPath = useDocument()?.path ?? null;
   setDocumentFolder(documentPath);
+  const own = useOwnSettings();
   const ctx = useMemo<Ctx>(
-    () => ({ mirror, channel, folder: documentPath, target: id }),
-    [mirror, channel, documentPath, id],
+    () => ({ mirror, channel, folder: documentPath, target: id, own }),
+    [mirror, channel, documentPath, id, own],
   );
 
   const settings = useSettingNames(channel);

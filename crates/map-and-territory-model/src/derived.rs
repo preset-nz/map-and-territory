@@ -14,6 +14,7 @@ use super::coast::{self, Coast};
 use super::hatch::{self, HatchStyle};
 use super::noise::{self, HexNoise};
 use super::print::PaperSize;
+use super::setting::{self, SettingFacts};
 use super::{compass, locations, print, terrain};
 
 /// The campaign's derived values, by node id.
@@ -37,6 +38,8 @@ pub struct Derived {
     /// What a painted hex naming a terrain its setting lacks draws as: palette node id (`""`
     /// with none), then `terrainId|baseType`, to a terrain id (`terrain.rs`).
     pub stands: BTreeMap<String, BTreeMap<String, String>>,
+    /// Each setting's lock, linked colours and followers, by palette node id (`setting.rs`).
+    pub settings: BTreeMap<String, SettingFacts>,
 }
 
 impl Derived {
@@ -51,6 +54,7 @@ impl Derived {
         let mut out = Self {
             hatch: hatch::styles(tree),
             stands: terrain::stands(tree),
+            settings: setting::facts(tree),
             ..Self::default()
         };
         for map in tree.nodes().into_iter().filter(|n| n.type_name() == "map") {

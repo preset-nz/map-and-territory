@@ -3,7 +3,7 @@
 // and order lists by identity, and the mirror makes new ones for any edit to their node.
 import { type Mirror, useMirror } from '@preset.nz/pom';
 import { useRef, useSyncExternalStore } from 'react';
-import type { RowSource } from './scene/frame';
+import { type RowSource, settingFacts } from './scene/frame';
 import {
   type HatchingMode,
   type HatchingRow,
@@ -112,4 +112,25 @@ export function useHatchingRows(
   folded: ReadonlySet<string>,
 ): HatchingRow[] {
   return useSelected((m) => hatchingRows(layerIds, (id) => m.node(id), mode, folded));
+}
+
+/** A setting of one's own: one the campaign holds that isn't locked. */
+export interface OwnSetting {
+  id: string;
+  name: string;
+}
+
+/** The campaign's own settings, by name: what the Setting menu lists above the built-ins. */
+export function useOwnSettings(): OwnSetting[] {
+  return useSelected((m) => {
+    const all = (m.projection as { settings?: object } | null | undefined)?.settings;
+    return Object.keys(all ?? {})
+      .flatMap((id) => {
+        const name = m.node(id)?.values?.name;
+        return settingFacts(m, id)?.locked === false && typeof name === 'string'
+          ? [{ id, name }]
+          : [];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
 }
