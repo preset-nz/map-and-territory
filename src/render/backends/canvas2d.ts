@@ -21,7 +21,9 @@ export class Canvas2DBackend implements RenderBackend {
   requestRedraw: (() => void) | undefined;
   // decoded images layers refer to, the most recently set last
   private textures = new Map<string, ImageBitmap>();
-  // bumped when a texture or the faces arrive: the planner redraws from layer 0 on a change
+  // places' icon masks, apart from the textures: one path can be both; null is a missing file
+  private icons = new Map<string, ImageBitmap | null>();
+  // bumped when a texture, an icon or the faces arrive: the planner redraws from layer 0 on a change
   private resources = 0;
 
   // the bitmap's size is the worker's to set, never the backend's: setting it clears the canvas
@@ -53,6 +55,18 @@ export class Canvas2DBackend implements RenderBackend {
   dropTexture(id: string) {
     this.textures.get(id)?.close?.();
     this.textures.delete(id);
+  }
+
+  /** A place's icon mask, or null when its file can't be read. */
+  setIcon(path: string, bitmap: ImageBitmap | null) {
+    this.icons.get(path)?.close?.();
+    this.icons.set(path, bitmap);
+    this.resourcesChanged();
+  }
+
+  dropIcon(path: string) {
+    this.icons.get(path)?.close?.();
+    this.icons.delete(path);
   }
 
   /** Something layers draw from arrived (a texture, the faces): the next frame draws whole. */
@@ -106,6 +120,7 @@ export class Canvas2DBackend implements RenderBackend {
       camera: frame.camera,
       palette: frame.palette,
       textures: this.textures,
+      icons: this.icons,
       grid: gridEnv(frame),
       visible: visiblePaper(view.size, frame.camera),
       settled: this.settled,
@@ -180,6 +195,7 @@ export class Canvas2DBackend implements RenderBackend {
       camera,
       palette: frame.palette,
       textures: this.textures,
+      icons: this.icons,
       grid: gridEnv(frame),
       exporting: true,
       device: out,

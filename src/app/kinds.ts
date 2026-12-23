@@ -91,8 +91,6 @@ export interface FileRef {
   after?: string;
   /** The field's label, as a reference has no words of its own (triage 5); else the key in words. */
   label?: string;
-  /** Kept off the panel: nothing shows a change yet. */
-  waits?: boolean;
 }
 
 export const FILE_REFS: Record<string, FileRef> = {
@@ -117,8 +115,6 @@ export const FILE_REFS: Record<string, FileRef> = {
     filters: [{ name: 'Icons', extensions: ['svg', 'png'] }],
     title: 'Choose an Icon',
     after: 'category',
-    // until the map draws it (epic 39 story 2)
-    waits: true,
   },
   'paper.texture': {
     command: 'paper.set-texture',

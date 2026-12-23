@@ -2,7 +2,7 @@
 // selected freeform layer; the other tools arrive with their layers.
 import { useMirror } from '@preset.nz/pom';
 import { useCallback, useEffect, useRef } from 'react';
-import type { PlacedLocation } from '@/layers/adapters/locations';
+import { anchorOf, ICON_SIDE, markerUnit, type PlacedLocation } from '@/layers/adapters/locations';
 import { floodFill } from '@/lib/flood-fill';
 import type { SceneFrame } from '@/render/types';
 import type { OnPointer } from '../canvas-host';
@@ -110,8 +110,35 @@ export function locationsTarget(
   return null;
 }
 
-/** The place drawn on hex `(q, r)`, topmost first, from the frame the pointer hit. */
-export function locationAt(frame: SceneFrame, hex: { q: number; r: number }): string | null {
+/** The place whose icon covers `point` (paper px): an icon can be bigger than its hex. */
+function iconAt(frame: SceneFrame, point: { x: number; y: number }): string | null {
+  const grid = gridOf(frame);
+  if (!grid) return null;
+  const layout = layoutOf(frame, grid);
+  for (const layer of [...frame.layers].reverse()) {
+    if (layer.type !== 'locations' || !layer.visible) continue;
+    const state = layer.state as { locations?: PlacedLocation[]; size?: number };
+    for (const p of [...(state.locations ?? [])].reverse()) {
+      if (!p.icon || p.hexes.length === 0) continue;
+      const half = (markerUnit(grid.size, state.size ?? 1, p.size) * ICON_SIDE) / 2;
+      const c = anchorOf(p.hexes, layout);
+      if (Math.abs(point.x - c.x) <= half && Math.abs(point.y - c.y) <= half) return p.id;
+    }
+  }
+  return null;
+}
+
+/**
+ * The place under the pointer, from the frame it hit: the one whose icon covers `point`, else
+ * the one drawn on hex `(q, r)`, topmost first.
+ */
+export function locationAt(
+  frame: SceneFrame,
+  hex: { q: number; r: number },
+  point?: { x: number; y: number },
+): string | null {
+  const onIcon = point ? iconAt(frame, point) : null;
+  if (onIcon) return onIcon;
   for (const layer of [...frame.layers].reverse()) {
     if (layer.type !== 'locations' || !layer.visible) continue;
     const places = (layer.state as { locations?: PlacedLocation[] }).locations ?? [];
@@ -223,7 +250,7 @@ export function useToolPointer(): OnPointer {
         if (at) channel.run('locations.hex', { at, q, r }).catch(fail);
         return;
       }
-      const placed = locationAt(frame, hit.hex);
+      const placed = locationAt(frame, hit.hex, hit.point);
       const row = placed ? mirror.node(placed) : undefined;
       if (placed && row?.path) {
         if (tool === 'location-delete') {

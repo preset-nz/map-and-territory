@@ -24,6 +24,11 @@ export interface RenderEnv {
   /** Decoded images by the path a layer refers to; the host loads them (epic 18). */
   textures?: ReadonlyMap<string, ImageBitmap>;
   /**
+   * Places' icon masks by the path as written (epic 39); null for a file that can't be read, and
+   * no entry while it is loading.
+   */
+  icons?: ReadonlyMap<string, ImageBitmap | null>;
+  /**
    * The part of the paper on screen, in paper px (the camera's view clipped to the paper). The
    * host works it out; an adapter that draws more than the screen needs reads it here.
    */

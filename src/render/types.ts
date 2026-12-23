@@ -80,6 +80,9 @@ export type RenderMessage =
   | { type: 'render'; frame: WireFrame }
   | { type: 'texture'; id: string; bitmap: ImageBitmap }
   | { type: 'texture-drop'; id: string }
+  /** A place's icon mask (epic 39); a null bitmap says its file can't be read. */
+  | { type: 'icon'; path: string; bitmap: ImageBitmap | null }
+  | { type: 'icon-drop'; path: string }
   | ExportMessage
   | { type: 'exported'; id: number; png: ArrayBuffer }
   | { type: 'export-error'; id: number; message: string }
