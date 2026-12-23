@@ -10,6 +10,7 @@ import type { LayerAdapter, RenderEnv } from '@/layers/types';
 import { corners, fromPoint, toPoint } from '@/lib/hex/layout';
 import type { Axial, Layout, Point } from '@/lib/hex/types';
 import { faceCaps, faceFont } from '@/render/faces';
+import { textWidth } from '@/render/measure';
 
 export type LocationMarker = 'number' | 'dot' | 'none';
 /** How a name sits on the map: plain ink, outlined, a glow of paper behind it, or on a label. */
@@ -52,6 +53,24 @@ const GLOW = 0.35;
 const PAD = 0.12;
 /** The outline's width either side of a letter, as a fraction of the hex size. */
 const OUTLINE = 0.12;
+/** How many times the glow is laid down. */
+const GLOW_PASSES = 3;
+/** A label's height against its letters' size. */
+const LABEL_HEIGHT = 1.2;
+/** A ring's line, a lone dot's ring and an area's edge, as fractions of the size they mark. */
+const RING_LINE = 0.06;
+const DOT_RING_LINE = 0.05;
+const AREA_LINE = 0.06;
+/** Dash and gap, as fractions of the size: a hidden place's ring, and an area's edge. */
+const HIDDEN_DASH = [0.12, 0.08] as const;
+const AREA_DASH = [0.2, 0.14] as const;
+/** The gap from a marker to the name beside it, as a fraction of the size. */
+const NAME_GAP = 0.15;
+/** Where lines sit, in name sizes: an area's name under its marker, and a name and its note
+ * either side of where the name alone would be. */
+const UNDER_MARKER = 0.7;
+const NAME_RISE = 0.4;
+const NOTE_DROP = 0.55;
 /** An area's tint, as a strength of the ink. */
 export const AREA_TINT = 0.1;
 /** How faint a hidden place draws. */
@@ -83,18 +102,19 @@ function styledText(
     ctx.lineJoin = 'round';
     ctx.strokeText(text, x, y);
   } else if (style === 'label') {
-    const w = ctx.measureText(text).width;
+    const w = textWidth(ctx, text);
     // the letters' size, not the font string's leading weight, sets the label's height
     const h = px;
     const left = ctx.textAlign === 'center' ? x - w / 2 : x;
     ctx.fillStyle = paper;
-    ctx.fillRect(left - s * PAD, y - h * 0.6, w + s * PAD * 2, h * 1.2);
+    const box = h * LABEL_HEIGHT;
+    ctx.fillRect(left - s * PAD, y - box / 2, w + s * PAD * 2, box);
   } else if (style === 'glow') {
     ctx.save();
     ctx.shadowColor = paper;
     ctx.shadowBlur = s * GLOW;
     ctx.fillStyle = paper;
-    for (let i = 0; i < 3; i++) ctx.fillText(text, x, y);
+    for (let i = 0; i < GLOW_PASSES; i++) ctx.fillText(text, x, y);
     ctx.restore();
   }
   ctx.fillStyle = ink;
@@ -148,9 +168,9 @@ function drawArea(
     ctx.lineTo(b.x, b.y);
   }
   ctx.strokeStyle = ink;
-  ctx.lineWidth = Math.max(1, s * 0.06);
+  ctx.lineWidth = Math.max(1, s * AREA_LINE);
   ctx.lineCap = 'round';
-  ctx.setLineDash([s * 0.2, s * 0.14]);
+  ctx.setLineDash(AREA_DASH.map((d) => d * s));
   ctx.stroke();
   ctx.setLineDash([]);
 }
@@ -198,8 +218,8 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
         ctx.arc(c.x, c.y, s * RING, 0, 2 * Math.PI);
         ctx.fillStyle = paper;
         ctx.fill();
-        ctx.lineWidth = Math.max(1, s * 0.06);
-        if (loc.hidden) ctx.setLineDash([s * 0.12, s * 0.08]);
+        ctx.lineWidth = Math.max(1, s * RING_LINE);
+        if (loc.hidden) ctx.setLineDash(HIDDEN_DASH.map((d) => d * s));
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = ink;
@@ -215,8 +235,8 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
         if (loc.hidden) {
           ctx.beginPath();
           ctx.arc(c.x, c.y, s * RING, 0, 2 * Math.PI);
-          ctx.lineWidth = Math.max(1, s * 0.05);
-          ctx.setLineDash([s * 0.12, s * 0.08]);
+          ctx.lineWidth = Math.max(1, s * DOT_RING_LINE);
+          ctx.setLineDash(HIDDEN_DASH.map((d) => d * s));
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -225,14 +245,14 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
       if (state.showLabels && loc.name) {
         // a point's name sits beside its marker; an area's is centred, under the marker
         const beside = !area && loc.marker !== 'none';
-        const x = beside ? c.x + reach + s * 0.15 : c.x;
+        const x = beside ? c.x + reach + s * NAME_GAP : c.x;
         ctx.textAlign = beside ? 'left' : 'center';
         ctx.textBaseline = 'middle';
         const style = state.labelStyle;
         ctx.font = faceFont(face, s * NAME_SIZE);
         const note = loc.note?.trim();
-        const middle = area && reach > 0 ? c.y + reach + s * NAME_SIZE * 0.7 : c.y;
-        const y = note ? middle - s * NAME_SIZE * 0.4 : middle;
+        const middle = area && reach > 0 ? c.y + reach + s * NAME_SIZE * UNDER_MARKER : c.y;
+        const y = note ? middle - s * NAME_SIZE * NAME_RISE : middle;
         styledText(
           ctx,
           caps ? loc.name.toUpperCase() : loc.name,
@@ -250,7 +270,7 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
             ctx,
             note,
             x,
-            middle + s * NAME_SIZE * 0.55,
+            middle + s * NAME_SIZE * NOTE_DROP,
             s * NOTE_SIZE,
             style,
             s,

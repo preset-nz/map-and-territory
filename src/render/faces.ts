@@ -43,10 +43,8 @@ export const FACES: Record<FaceId, Face> = {
   },
 };
 
-/** The subtitle's italic serif: IM Fell's italic, the same family as `serif`. */
-export const ITALIC_SERIF = { family: FACES.serif.family, fallback: 'Georgia, serif' };
-/** The credit line's mono: the platform's, as the UI's (map furniture §5, body text). */
-export const MONO = 'Menlo, ui-monospace, monospace';
+/** The platform's mono, as the UI's (map furniture §5, body text). */
+const MONO = 'Menlo, ui-monospace, monospace';
 
 interface FaceFile {
   family: string;
@@ -67,6 +65,16 @@ const FILES: FaceFile[] = [
 export function faceFont(face: string, size: number): string {
   const f = FACES[face as FaceId] ?? FACES.condensed;
   return `normal ${f.weight} ${size}px "${f.family}", ${f.fallback}`;
+}
+
+/** A canvas `font` for the italic serif: IM Fell's italic, the same family as `serif`. */
+export function italicFont(size: number): string {
+  return `italic 400 ${size}px "${FACES.serif.family}", ${FACES.serif.fallback}`;
+}
+
+/** A canvas `font` for the mono. */
+export function monoFont(size: number): string {
+  return `normal 400 ${size}px ${MONO}`;
 }
 
 /** Whether a face id is set in capitals. */

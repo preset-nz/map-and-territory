@@ -3,7 +3,8 @@
 // in the map's `furniture`. It reads nothing but its state: the frame projection resolves the
 // title (override, else the map's name) and the inks.
 import type { LayerAdapter, RenderEnv } from '@/layers/types';
-import { faceCaps, faceFont, ITALIC_SERIF, MONO } from '@/render/faces';
+import { faceCaps, faceFont, italicFont, monoFont } from '@/render/faces';
+import { type Anchor, placeBox } from '@/render/furniture';
 import {
   fillByHand,
   type Hand,
@@ -13,6 +14,7 @@ import {
   rectCorners,
   strokeByHand,
 } from '@/render/hand';
+import { type Measure, textWidth, track } from '@/render/measure';
 
 // Every measurement is a fraction of `titleSize`, so the box scales with its type.
 /** The subtitle's size. */
@@ -40,14 +42,6 @@ export const DOUBLE_GAP = 0.15;
 export const MUTED_INK_ALPHA = 0.45;
 
 export type Frame = 'none' | 'rule' | 'double' | 'plate';
-
-export type Anchor =
-  | 'top-left'
-  | 'top-centre'
-  | 'top-right'
-  | 'bottom-left'
-  | 'bottom-centre'
-  | 'bottom-right';
 
 export interface TitleState {
   title: string;
@@ -94,8 +88,6 @@ export interface TitleBox {
   h: number;
 }
 
-type Measure = Pick<CanvasRenderingContext2D, 'font' | 'measureText'>;
-
 const sizeOf = (s: TitleState) => s.titleSize;
 
 const frameOf = (s: TitleState): Frame => s.frame;
@@ -126,7 +118,7 @@ export function linesOf(s: TitleState): Line[] {
     const z = size * SUBTITLE_SCALE;
     lines.push({
       text: sub,
-      font: `italic 400 ${z}px "${ITALIC_SERIF.family}", ${ITALIC_SERIF.fallback}`,
+      font: italicFont(z),
       size: z,
       ink,
       alpha: 1,
@@ -138,7 +130,7 @@ export function linesOf(s: TitleState): Line[] {
     const z = size * CREDIT_SCALE;
     lines.push({
       text: credit,
-      font: `normal 400 ${z}px ${MONO}`,
+      font: monoFont(z),
       size: z,
       ink,
       alpha: 1,
@@ -148,18 +140,9 @@ export function linesOf(s: TitleState): Line[] {
   return lines;
 }
 
-/** Sets letter spacing where the canvas has it; measuring and drawing then agree. */
-function track(ctx: object, px: number) {
-  if ('letterSpacing' in ctx) (ctx as { letterSpacing: string }).letterSpacing = `${px}px`;
-}
-
 /** Each line's width, measured in its own font. */
 function widths(ctx: Measure, lines: Line[]): number[] {
-  return lines.map((l) => {
-    ctx.font = l.font;
-    track(ctx, l.tracking);
-    return ctx.measureText(l.text).width;
-  });
+  return lines.map((l) => textWidth(ctx, l.text, l.font, l.tracking));
 }
 
 /** What a double frame's inner rule takes from each side, beyond the padding. */
@@ -181,11 +164,7 @@ export function boxOf(
     2 * PAD_Y * size +
     lines.reduce((sum, l) => sum + l.size * LINE_HEIGHT, 0) +
     Math.max(0, lines.length - 1) * LINE_GAP * size;
-  const inset = Math.max(0, s.inset);
-  const [v, hz] = s.anchor.split('-');
-  const x = hz === 'left' ? inset : hz === 'right' ? paper.w - inset - w : (paper.w - w) / 2;
-  const y = v === 'bottom' ? paper.h - inset - h : inset;
-  return { x, y, w, h };
+  return { ...placeBox(s.anchor, s.inset, { w, h }, paper), w, h };
 }
 
 type Ctx = CanvasRenderingContext2D;
