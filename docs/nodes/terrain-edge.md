@@ -1,0 +1,44 @@
+---
+title: Terrain Edge
+node: terrain-edge
+group: layer
+category: painting
+summary: A heavy wall round painted floor, on a pale band over whatever is painted outside.
+thumbnail: img/terrain-edge-thumb.webp
+---
+
+# Terrain Edge
+
+<!-- generated:begin — preset-docs rewrites this block; write outside it -->
+A heavy wall round painted floor, on a pale band over whatever is painted outside.
+
+| Control | Range | Default | What it does |
+|---|---|---|---|
+| Name | text | Terrain Edge | What the layer is called in the layer list. |
+| Visible | on or off | on | Whether the layer is drawn. |
+| Opacity | 0 to 1 | 1 | How much of the layer shows through; 0 hides it, 1 draws it in full. |
+| Blend | Normal (`normal`), Multiply (`multiply`), Screen (`screen`), Overlay (`overlay`), Darken (`darken`), Lighten (`lighten`) | Normal (`normal`) | How the layer mixes with the layers beneath it. |
+| Floor | structured | empty | The terrains inside the wall. The rest of the source layer lies outside it. |
+
+References: `source`.
+<!-- generated:end -->
+
+## Using it
+
+Paint the floor of a building or a cave on a Freeform layer, with water or anything else round it, select the layer and choose Layer ▸ Add Terrain Edge Layer. The new layer sits just above it and reads it: a heavy wall runs round the floor, on a band of the paper’s colour that keeps it clear of what is painted outside. The floor keeps its painted colours. The painted hexes stay as you left them, but the Freeform layer stops filling them itself while the Terrain Edge layer shows.
+
+Floor lists the terrains inside the wall. When the layer is added these are all the painted terrains that aren't water.
+
+A door is one hex painted out through the wall. A passage one hex wide stays open, and a hex's centre always stays on its own side of the wall.
+
+The wall follows the map's hand. A clean one is smooth; the drawn and scratched hands lay it in uneven stone. It is drawn in the grid's ink, and its weight and the band's width follow the hex size.
+
+A Freeform layer shows one Coast or Terrain Edge layer at a time: the topmost one reading it. A Hatch layer above a Terrain Edge marks what is outside and leaves the band clear.
+
+## Examples
+
+<!-- examples:begin — `just examples` rewrites this block; write outside it -->
+![On the left, two rooms painted on a Freeform layer, with a passage and a door one hex wide. On the right, the same hexes under a Terrain Edge layer: a heavy wall round the floor, on a pale band.](img/terrain-edge-before-after.webp)
+
+*On the left, two rooms painted on a Freeform layer, with a passage and a door one hex wide. On the right, the same hexes under a Terrain Edge layer: a heavy wall round the floor, on a pale band.*
+<!-- examples:end -->

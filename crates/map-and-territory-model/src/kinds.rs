@@ -89,8 +89,20 @@ pub const COAST: LayerKind = LayerKind {
     id: "coast",
     base: "Coast",
 };
-pub const LAYER_KINDS: [&LayerKind; 7] = [
-    &HEX_NOISE, &FREEFORM, &OUTLINE, &IMAGE, &LOCATIONS, &HATCH, &COAST,
+/// The wall round painted floor (epic 41).
+pub const TERRAIN_EDGE: LayerKind = LayerKind {
+    id: "terrain-edge",
+    base: "Terrain Edge",
+};
+pub const LAYER_KINDS: [&LayerKind; 8] = [
+    &HEX_NOISE,
+    &FREEFORM,
+    &OUTLINE,
+    &IMAGE,
+    &LOCATIONS,
+    &HATCH,
+    &COAST,
+    &TERRAIN_EDGE,
 ];
 
 /// How a location is marked on the map (epic 28); `symbol` waits for stickers (disco-08).
@@ -908,6 +920,20 @@ pub fn declare(k: &mut Kinds) {
             .choice(super::coast::WAVES, super::coast::WAVE_STYLES, "ripple")
             .described("Waves", "The lines out to sea, following the coast and fading as they go.")
             .choice_labels(&[("ripple", "Ripples"), ("none", "None")])
+            // the reference goes last: a `.described` after it would land on the value before
+            .reference(super::coast::SOURCE)
+            .check(super::coast::check),
+    );
+
+    // Terrain edge (epic 41): the wall round painted floor, on a pale band over what is outside.
+    // `coast.rs` derives it.
+    k.kind(
+        layer(TERRAIN_EDGE.id, TERRAIN_EDGE.base)
+            .label("Terrain Edge")
+            .summary("A heavy wall round painted floor, on a pale band over whatever is painted outside.")
+            .category("painting")
+            .shaped(super::coast::INSIDE, Shape::list(Shape::Text))
+            .described("Floor", "The terrains inside the wall. The rest of the source layer lies outside it.")
             // the reference goes last: a `.described` after it would land on the value before
             .reference(super::coast::SOURCE)
             .check(super::coast::check),

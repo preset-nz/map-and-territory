@@ -14,6 +14,7 @@ import {
   type KindSchema,
   kindTitle,
   NAMED_IN_MENU,
+  TERRAIN_EDGE_ADD,
 } from '../kinds';
 import { type DocRows, useDocumentVersion } from '../mirror';
 import { activeMapId, type Selected, selection } from '../selection';
@@ -130,6 +131,10 @@ export function useSceneBindings(): Record<string, Binding> {
   }, [selected, version, mirror]);
   const hatchEnabled = useCommandEnabled(HATCH_ADD.runs, layerPath ? { at: layerPath } : null);
   const coastEnabled = useCommandEnabled(COAST_ADD.runs, layerPath ? { at: layerPath } : null);
+  const edgeEnabled = useCommandEnabled(
+    TERRAIN_EDGE_ADD.runs,
+    layerPath ? { at: layerPath } : null,
+  );
   // enabled by Rust: the selected layer is a hatch layer whose source resolves
   const disconnectEnabled = useCommandEnabled(
     HATCH_DISCONNECT.runs,
@@ -178,6 +183,10 @@ export function useSceneBindings(): Record<string, Binding> {
         enabled: coastEnabled,
         run: () => s.layerPath && run(COAST_ADD.runs, { at: s.layerPath }),
       },
+      [TERRAIN_EDGE_ADD.command]: {
+        enabled: edgeEnabled,
+        run: () => s.layerPath && run(TERRAIN_EDGE_ADD.runs, { at: s.layerPath }),
+      },
       [HATCH_DISCONNECT.command]: {
         enabled: disconnectEnabled,
         run: () => s.layerPath && run(HATCH_DISCONNECT.runs, { at: s.layerPath }),
@@ -187,5 +196,15 @@ export function useSceneBindings(): Record<string, Binding> {
       'edit.move-to-front': move('edit.move-to-front', s.canMove.forward),
       'edit.move-to-back': move('edit.move-to-back', s.canMove.backward),
     };
-  }, [selected, version, mirror, run, remove, hatchEnabled, coastEnabled, disconnectEnabled]);
+  }, [
+    selected,
+    version,
+    mirror,
+    run,
+    remove,
+    hatchEnabled,
+    coastEnabled,
+    edgeEnabled,
+    disconnectEnabled,
+  ]);
 }

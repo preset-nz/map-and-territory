@@ -43,7 +43,15 @@ export interface AddLayer {
   command: string;
   kind: string;
   /** The Phosphor icon the menu and toolbar show, by name. */
-  icon?: 'Waveform' | 'PaintBrushBroad' | 'Polygon' | 'Image' | 'MapPinArea' | 'Hash' | 'Waves';
+  icon?:
+    | 'Waveform'
+    | 'PaintBrushBroad'
+    | 'Polygon'
+    | 'Image'
+    | 'MapPinArea'
+    | 'Hash'
+    | 'Waves'
+    | 'Wall';
   toolbar?: boolean;
 }
 
@@ -74,6 +82,13 @@ export const COAST_ADD = {
   kind: 'coast',
   runs: 'coast.add',
   icon: 'Waves',
+} as const;
+/** The terrain edge's menu item (epic 41): Rust's `terrain-edge.add`, as the coast's. */
+export const TERRAIN_EDGE_ADD = {
+  command: 'layer.add-terrain-edge',
+  kind: 'terrain-edge',
+  runs: 'terrain-edge.add',
+  icon: 'Wall',
 } as const;
 export const HATCH_DISCONNECT = {
   command: 'layer.disconnect-hatch',
@@ -162,6 +177,12 @@ export const LAYER_REFS: Record<
     command: 'coast.link',
     label: 'Source',
     help: 'The Freeform layer whose painted land and sea this coast is drawn from. The layer’s own hex fill is replaced while the coast shows.',
+    of: ['freeform'],
+  },
+  'terrain-edge.source': {
+    command: 'coast.link',
+    label: 'Source',
+    help: 'The Freeform layer whose painted floor the wall goes round. The layer’s own hex fill is replaced while the terrain edge shows.',
     of: ['freeform'],
   },
   'hatch.source': {

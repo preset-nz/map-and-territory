@@ -8,8 +8,8 @@ use rhizome_pom::{Document, MemoryStore};
 use serde_json::{json, Value as Json};
 
 use super::cliffs::{apart, CLOSEST, STRIDE};
-use super::coast::{Coast, Curve, Region};
-use super::field::{Grid, Hand};
+use super::coast::{Coast, Curve, Region, BAND};
+use super::field::{Grid, Hand, STEP};
 use super::terrain::Terrains;
 use super::{Derived, MapAndTerritory};
 
@@ -958,4 +958,187 @@ fn a_hatch_added_to_a_coasted_layer_goes_over_the_coast() {
         .collect();
     let at = |kind: &str| order.iter().position(|k| k == kind).unwrap();
     assert!(at("hatch") > at("coast"), "{order:?}");
+}
+
+// --- the terrain edge (epic 41 story 1) ---------------------------------------------------
+
+const EDGE: &str = "/maps/map/terrain-edge";
+
+/// The hexes within `radius` of `c`.
+fn disc((q, r): (i64, i64), radius: i64) -> impl Iterator<Item = (i64, i64)> {
+    (-radius..=radius).flat_map(move |a| {
+        ((-radius).max(-a - radius)..=radius.min(radius - a)).map(move |b| (q + a, r + b))
+    })
+}
+
+/// Four round floors one above the other in sand, the top one with a door hex out of its east
+/// side and the lowest two joined by a passage one hex wide, all in a sea.
+fn floors() -> (Doc, Grid, BTreeSet<(i64, i64)>) {
+    let mut d = map();
+    run(
+        &mut d,
+        "value.set",
+        json!({ "at": "/maps/map/hexgrid", "key": "size", "value": 20.0 }),
+    );
+    let [sand, _, sea, _] = four(&d);
+    let g = Grid {
+        size: 20.0,
+        flat: false,
+        paper: (1200.0, 750.0),
+    };
+    let at = |x, y| g.hex_at(x, y);
+    let mut floor = BTreeSet::new();
+    for (x, y) in [
+        (200.0, 150.0),
+        (600.0, 150.0),
+        (300.0, 500.0),
+        (600.0, 500.0),
+    ] {
+        floor.extend(disc(at(x, y), 3));
+    }
+    let top = at(200.0, 150.0);
+    floor.insert((top.0 + 4, top.1));
+    let (from, to) = (at(300.0, 500.0), at(600.0, 500.0));
+    assert_eq!(from.1, to.1, "one row, so the passage is straight");
+    floor.extend((from.0..to.0).map(|q| (q, from.1)));
+    let mut cells = Vec::new();
+    for q in -40..=60 {
+        for r in -5..=30 {
+            let (x, y) = g.centre((q, r));
+            if (0.0..1200.0).contains(&x) && (0.0..750.0).contains(&y) {
+                let id = if floor.contains(&(q, r)) { &sand } else { &sea };
+                cells.push(json!({ "q": q, "r": r, "terrainId": id }));
+            }
+        }
+    }
+    run(
+        &mut d,
+        "freeform.paint",
+        json!({ "at": SOURCE, "cells": cells }),
+    );
+    run(&mut d, "terrain-edge.add", json!({ "at": SOURCE }));
+    (d, g, floor)
+}
+
+#[test]
+fn a_terrain_edge_lands_above_its_source_with_the_dry_terrains_as_floor() {
+    let (d, ..) = floors();
+    let order: Vec<_> = d
+        .tree()
+        .at(MAP)
+        .unwrap()
+        .order("layers")
+        .iter()
+        .map(|n| n.type_name().to_string())
+        .collect();
+    assert_eq!(order, ["paper", "freeform", "terrain-edge", "hexgrid"]);
+    let [sand, ..] = four(&d);
+    assert_eq!(
+        value(&d, EDGE, "inside"),
+        Some(Value::Shaped(json!([sand])))
+    );
+    let source = d.tree().at(EDGE).unwrap().resolve("source").unwrap();
+    assert_eq!(source.path().to_string(), SOURCE);
+    assert_eq!(d.tree().undo_label(), Some("Add Terrain Edge Layer"));
+}
+
+#[test]
+fn every_floor_has_its_wall_and_every_hex_centre_keeps_its_side() {
+    for hand in ["clean", "drawn", "scratched"] {
+        let (mut d, g, floor) = floors();
+        run(
+            &mut d,
+            "value.set",
+            json!({ "at": MAP, "key": "hand", "value": hand }),
+        );
+        let derived = Derived::of(d.tree());
+        let edge = shape(&derived);
+        // three loops: the lowest two floors are one, through their passage
+        assert_eq!(edge.line.len(), 3, "{hand}");
+        let wall = flatten(&edge.line);
+        let band = flatten(&edge.band);
+        for q in -40..=60 {
+            for r in -5..=30 {
+                let c = g.centre((q, r));
+                if !(0.0..1200.0).contains(&c.0) || !(0.0..750.0).contains(&c.1) {
+                    continue;
+                }
+                let inside = floor.contains(&(q, r));
+                assert_eq!(against(&wall, c).0, inside, "({q}, {r}) {hand}");
+                if inside {
+                    assert!(against(&band, c).0, "the band lies under the floor");
+                }
+            }
+        }
+        // the band reaches its distance out from the wall, and no further
+        for &p in &along(&edge.band) {
+            if on_paper(&p) {
+                let off = against(&wall, p).1;
+                assert!((off - BAND * g.size).abs() < STEP * 1.5, "{off}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_topmost_of_a_coast_and_a_terrain_edge_is_drawn() {
+    let (mut d, ..) = floors();
+    run(&mut d, "coast.add", json!({ "at": SOURCE }));
+    // the coast went straight above the source, so under the terrain edge
+    let derived = Derived::of(d.tree());
+    assert_eq!(derived.coast.len(), 1);
+    assert!(!shape(&derived).band.is_empty());
+    set_coast_at(&mut d, EDGE, "visible", json!(false));
+    let derived = Derived::of(d.tree());
+    assert_eq!(derived.coast.len(), 1);
+    assert!(shape(&derived).band.is_empty(), "the coast, with no band");
+}
+
+#[test]
+fn a_hatch_added_to_a_walled_layer_goes_over_the_terrain_edge() {
+    let (mut d, ..) = floors();
+    run(&mut d, "hatch.add", json!({ "at": SOURCE }));
+    let order: Vec<_> = d
+        .tree()
+        .at(MAP)
+        .unwrap()
+        .order("layers")
+        .iter()
+        .map(|n| n.type_name().to_string())
+        .collect();
+    assert_eq!(order[2..4], ["terrain-edge", "hatch"]);
+}
+
+fn set_coast_at(d: &mut Doc, at: &str, key: &str, to: Json) {
+    run(d, "value.set", json!({ "at": at, "key": key, "value": to }));
+}
+
+/// The terrain edge on the whole of `floors`, timed.
+#[test]
+#[ignore = "a measurement: cargo test --release terrain_edge_timing -- --ignored --nocapture"]
+fn terrain_edge_timing() {
+    let (mut d, ..) = floors();
+    for hand in ["clean", "drawn", "scratched"] {
+        run(
+            &mut d,
+            "value.set",
+            json!({ "at": MAP, "key": "hand", "value": hand }),
+        );
+        let mut times = Vec::new();
+        let mut bytes = 0;
+        for _ in 0..30 {
+            let start = Instant::now();
+            let derived = Derived::of(d.tree());
+            let json = serde_json::to_string(&derived.coast).unwrap();
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            bytes = json.len();
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "{hand}: p50 {:.1} ms, p90 {:.1} ms, {:.0} KB",
+            times[15],
+            times[26],
+            bytes as f64 / 1000.0
+        );
+    }
 }

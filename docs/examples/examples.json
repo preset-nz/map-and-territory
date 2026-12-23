@@ -166,6 +166,17 @@
     }
   },
   {
+    "caption": "On the left, two rooms painted on a Freeform layer, with a passage and a door one hex wide. On the right, the same hexes under a Terrain Edge layer: a heavy wall round the floor, on a pale band.",
+    "image": "terrain-edge-before-after",
+    "maps": ["Painted hexes", "Terrain edge"],
+    "page": "terrain-edge",
+    "thumb": {
+      "w": 0.6,
+      "x": 0.2,
+      "y": 0.2
+    }
+  },
+  {
     "caption": "Three layers with Stroke pattern Solid, Dashed and Dotted, Stroke width 3; the Dotted one also at Roughness 1.",
     "image": "outline-patterns",
     "map": "Patterns",

@@ -3,6 +3,10 @@
 //! the kind's rule: the `source` check, `coast.add` and `coast.link`, and what a coast draws,
 //! worked out from `field.rs` and put in the projection. It draws nothing; the adapter does.
 //!
+//! The terrain edge (epic 41) is the same derivation read another way: floor inside a heavy
+//! wall, on a pale band over whatever is painted outside. It shares the source, the regions,
+//! the field and the line.
+//!
 //! Three regions, painted in this order so no paper shows where they meet: the sea's hexes
 //! whole, the flats' clipped to the low-water line, the land's clipped to the high-water line.
 //! Each region has its own hexes and *spill* hexes, lent the terrain of the nearest own hex, so
@@ -20,7 +24,7 @@ use super::commands::add_layer;
 use super::field::{joined, Classes, Field, Grid, Hand, Hexes, Path, LOOSENESS, NEIGHBOURS, STEP};
 use super::freeform::{CHUNK, CHUNKS};
 use super::hatch::fnv1a64;
-use super::kinds::COAST;
+use super::kinds::{COAST, TERRAIN_EDGE};
 use super::noise::Perlin;
 use super::terrain::Terrains;
 use super::{print, voxels, MapAndTerritory};
@@ -46,6 +50,12 @@ pub const WAVE_STYLES: &[&str] = &["ripple", "none"];
 
 /// The coast line's width, in hex radii.
 const LINE: f64 = 0.09;
+/// The terrain edge's wall, its width in hex radii.
+const WALL: f64 = 0.3;
+/// How far out from the wall's middle the terrain edge's pale band reaches, in hex radii.
+pub(crate) const BAND: f64 = 1.15;
+/// The terrain edge's looseness: fixed, as close to the hexes as still shows no corner.
+const WALL_LOOSE: f64 = 0.15;
 /// How far out to sea each ripple runs, in hex radii from the low-water line.
 pub(crate) const RIPPLES: [f64; 4] = [0.35, 0.8, 1.3, 1.9];
 /// A ripple loop shorter round than this, or thinner across on average, is a speck and is
@@ -70,6 +80,11 @@ const REACH: f64 = 2.0;
 /// How many rings a spill hex looks through for its terrain.
 const RINGS: i64 = 4;
 
+/// The layer types drawn from here.
+pub(crate) fn draws_an_edge(type_name: &str) -> bool {
+    type_name == "coast" || type_name == TERRAIN_EDGE.id
+}
+
 /// A coast's source is a freeform layer on the same map. Unresolved (deleted, or not set) is
 /// fine: the layer stays and draws nothing.
 pub fn check(n: &Node<'_>) -> Result<(), String> {
@@ -81,11 +96,18 @@ pub fn check(n: &Node<'_>) -> Result<(), String> {
 
 fn can_read(coast: &Node<'_>, source: &Node<'_>) -> Result<(), String> {
     if source.type_name() != "freeform" {
-        return Err("a coast reads a freeform layer".into());
+        return Err(match coast.type_name() {
+            "coast" => "a coast reads a freeform layer",
+            _ => "a terrain edge reads a freeform layer",
+        }
+        .into());
     }
     match (source.parent(), coast.parent()) {
         (Some(a), Some(b)) if a.id() == b.id() => Ok(()),
-        _ => Err("a coast and its source are on the same map".into()),
+        _ if coast.type_name() == "coast" => {
+            Err("a coast and its source are on the same map".into())
+        }
+        _ => Err("a terrain edge and its source are on the same map".into()),
     }
 }
 
@@ -198,8 +220,8 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
         let coast = d
             .tree()
             .at(a.at.as_str())
-            .filter(|n| n.type_name() == "coast")
-            .ok_or_else(|| format!("{} isn't a coast layer", a.at))?;
+            .filter(|n| draws_an_edge(n.type_name()))
+            .ok_or_else(|| format!("{} isn't a coast layer or a terrain edge", a.at))?;
         let source = d
             .tree()
             .at(a.source.as_str())
@@ -234,6 +256,7 @@ fn declare_link(c: &mut Commands<MapAndTerritory>) {
 /// one edit.
 pub fn declare(c: &mut Commands<MapAndTerritory>) {
     declare_link(c);
+    declare_terrain_edge(c);
     c.add(
         "coast.add",
         |_| "Add Coast Layer".into(),
@@ -263,15 +286,46 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
     );
 }
 
+/// `terrain-edge.add { at }`: a terrain edge straight above the freeform layer at `at`,
+/// reading it, its floor every painted terrain that isn't water.
+fn declare_terrain_edge(c: &mut Commands<MapAndTerritory>) {
+    c.add(
+        "terrain-edge.add",
+        |_| "Add Terrain Edge Layer".into(),
+        |d: &Doc, p: &Json| payload::<AtArgs>(p).is_ok_and(|a| is_freeform(d, &a.at)),
+        |d: &mut Doc, p: &Json| {
+            let a: AtArgs = payload(p)?;
+            let source = d
+                .tree()
+                .at(a.at.as_str())
+                .filter(|n| n.type_name() == "freeform")
+                .ok_or_else(|| Error::Payload(format!("{} isn't a freeform layer", a.at)))?;
+            let map = source
+                .parent()
+                .ok_or_else(|| Error::Payload("a layer has a map".into()))?;
+            let (inside, _) = starting(d.tree(), &source, &map);
+            let (map, source_id) = (map.path().to_string(), source.id());
+            Ok(Outcome::from(
+                d.edit("Add Terrain Edge Layer", |tx| {
+                    let layer = add_layer(tx, &map, &TERRAIN_EDGE, None, Some(a.at.clone()))?;
+                    tx.set_ref(layer, SOURCE, Ref::here(source_id))?;
+                    tx.set_value(layer, INSIDE, Value::Shaped(json!(inside)))
+                })?
+                .1,
+            ))
+        },
+    );
+}
+
 // --- what is drawn -----------------------------------------------------------------------
 
-/// The coasts of `map` that are drawn, each with its source: of the visible coasts reading a
-/// layer, only the topmost.
+/// The coasts and terrain edges of `map` that are drawn, each with its source: of the visible
+/// ones reading a layer, only the topmost.
 pub(crate) fn drawn<'a>(map: &Node<'a>) -> Vec<(Node<'a>, Node<'a>)> {
     let mut taken = BTreeSet::new();
     let mut out = Vec::new();
     for layer in map.order("layers").into_iter().rev() {
-        if layer.type_name() != "coast" || layer.value("visible") == Some(Value::Bool(false)) {
+        if !draws_an_edge(layer.type_name()) || layer.value("visible") == Some(Value::Bool(false)) {
             continue;
         }
         let Some(source) = layer.resolve(SOURCE) else {
@@ -292,6 +346,8 @@ pub(crate) struct Inputs {
     pub(crate) seed: String,
     looseness: f64,
     ripple: bool,
+    /// A terrain edge's wall and band, in place of a coast's line.
+    wall: bool,
     inside: BTreeSet<String>,
     flats: BTreeSet<String>,
     sea: Option<String>,
@@ -312,6 +368,7 @@ impl Default for Inputs {
             seed: String::new(),
             looseness: LOOSENESS,
             ripple: true,
+            wall: false,
             inside: BTreeSet::new(),
             flats: BTreeSet::new(),
             sea: None,
@@ -362,7 +419,10 @@ pub(crate) fn inputs_of(
     if sea.is_some() {
         painted.retain(|_, p| p.listed(&inside) || p.listed(&flats) || p.listed(&cliffs));
     }
+    // a terrain edge has none of the coast's other values, so sea, flats and cliffs are blank
+    let wall = layer.type_name() == TERRAIN_EDGE.id;
     Inputs {
+        wall,
         grid: Grid {
             size: size.max(4.0),
             flat: grid.as_ref().is_some_and(
@@ -377,12 +437,13 @@ pub(crate) fn inputs_of(
         },
         seed: source.id().to_string(),
         looseness: match layer.value(LOOSE) {
+            _ if wall => WALL_LOOSE,
             Some(Value::Float(f)) => f,
             Some(Value::Int(i)) => i as f64,
             _ => LOOSENESS,
         },
         // a coast saved before there were waves takes the default, as looseness does
-        ripple: !matches!(layer.value(WAVES), Some(Value::Choice(c)) if c == "none"),
+        ripple: !wall && !matches!(layer.value(WAVES), Some(Value::Choice(c)) if c == "none"),
         inside,
         flats,
         sea,
@@ -447,6 +508,9 @@ pub struct Coast {
     /// The cliff hachures, `cliffs::STRIDE` numbers to a stroke.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hachures: Vec<f32>,
+    /// A terrain edge's band: what is inside it, even-odd, is paper under the floor.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub band: Vec<Curve>,
     #[serde(skip)]
     inputs: Inputs,
 }
@@ -465,7 +529,7 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     let mut out = Coast {
         key: format!("{:016x}", fnv1a64(&format!("{inputs:?}"))),
         source,
-        width: (LINE * inputs.grid.size * 100.0).round() / 100.0,
+        width: (if inputs.wall { WALL } else { LINE } * inputs.grid.size * 100.0).round() / 100.0,
         ..Coast::default()
     };
     let grid = inputs.grid;
@@ -483,21 +547,32 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     let fringe: Hexes = listed(&inputs.flats).difference(&core).copied().collect();
     let union: Hexes = core.union(&fringe).copied().collect();
     // the scratched hand's second line is a field of its own, measured beside the others
+    // a wall has no flats, and its stone is lumpy
+    let of = if inputs.wall {
+        Field::walled
+    } else {
+        Field::of
+    };
     let ((high, low), again) = std::thread::scope(|s| {
         let again = (inputs.hand == Hand::Scratched).then(|| {
             s.spawn(|| {
                 let seed = format!("{}:again", inputs.seed);
-                Field::of(grid, &union, inputs.hand, &seed, inputs.looseness)
+                of(grid, &union, inputs.hand, &seed, inputs.looseness)
             })
         });
-        let both = Field::nested(
-            grid,
-            &core,
-            &fringe,
-            inputs.hand,
-            &inputs.seed,
-            inputs.looseness,
-        );
+        let both = if inputs.wall {
+            let wall = of(grid, &core, inputs.hand, &inputs.seed, inputs.looseness);
+            (wall.clone(), wall)
+        } else {
+            Field::nested(
+                grid,
+                &core,
+                &fringe,
+                inputs.hand,
+                &inputs.seed,
+                inputs.looseness,
+            )
+        };
         (both, again.map(joined))
     });
 
@@ -614,6 +689,11 @@ pub(crate) fn derive(source: String, inputs: Inputs) -> Coast {
     }
     if let Some(again) = again {
         out.again = curves(&again.contours(0.0));
+    }
+    if inputs.wall {
+        // signed, so this is the outer side alone
+        let open = low.halved().from_line(&edge);
+        out.band = curves(&open.contours(BAND * grid.size));
     }
     if inputs.ripple {
         out.ripples = ripples(&low, &edge, grid.size);

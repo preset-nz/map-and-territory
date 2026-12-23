@@ -14,6 +14,7 @@ use rhizome_pom::{payload, Commands, Document, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
+use super::coast;
 use super::commands::add_layer;
 use super::freeform::{chunk_name, locate, CHUNKS};
 use super::kinds::{BASE_TYPES, HATCH};
@@ -319,7 +320,7 @@ pub fn declare(c: &mut Commands<MapAndTerritory>) {
                 .into_iter()
                 .flat_map(|m| m.order("layers"))
                 .rfind(|l| {
-                    l.type_name() == "coast"
+                    coast::draws_an_edge(l.type_name())
                         && l.resolve(SOURCE).is_some_and(|s| s.id() == source_id)
                 })
                 .map_or_else(|| a.at.clone(), |l| l.path().to_string());

@@ -216,6 +216,17 @@ const CASES: Record<string, Case> = {
       { lineOnly: true },
     ],
   },
+  'terrain-edge': {
+    base: {
+      shape: { key: 'a' },
+      colours: ['#000000'],
+      ink: '#111111',
+      paper: '#fafafa',
+      lineOnly: false,
+      opacity: 1,
+    },
+    changes: [{ shape: { key: 'b' } }, { paper: '#ffffff' }, { ink: '#222222' }],
+  },
   locations: {
     base: {
       locations: [place],
