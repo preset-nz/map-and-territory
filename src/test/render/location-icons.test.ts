@@ -203,6 +203,14 @@ describe('a location with an icon', () => {
     expect(log.moves).toEqual([400 + (log.arcs[0] ?? 0)]);
   });
 
+  it.each(['number', 'dot'] as const)(
+    'starts a hidden %s’s ring with a move, so it is dashed',
+    (marker) => {
+      const log = draw(state(place({ hidden: true, marker, icon: undefined })), env([]));
+      expect(log.moves).toEqual([400 + (log.arcs.at(-1) ?? 0)]);
+    },
+  );
+
   it('centres on the middle of an area, the name under it', () => {
     const log = draw(
       state(

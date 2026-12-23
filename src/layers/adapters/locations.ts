@@ -189,10 +189,19 @@ function drawArea(
   ctx.setLineDash([]);
 }
 
+/**
+ * A circle's path. The `moveTo` matters: WKWebView strokes a path that is one arc alone without
+ * its dashes.
+ */
+function circle(ctx: CanvasRenderingContext2D, c: Point, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(c.x + r, c.y);
+  ctx.arc(c.x, c.y, r, 0, 2 * Math.PI);
+}
+
 /** A hidden place's ring round what marks it. */
 function hiddenRing(ctx: CanvasRenderingContext2D, c: Point, r: number, s: number) {
-  ctx.beginPath();
-  ctx.arc(c.x, c.y, r, 0, 2 * Math.PI);
+  circle(ctx, c, r);
   ctx.lineWidth = Math.max(1, s * DOT_RING_LINE);
   ctx.setLineDash(HIDDEN_DASH.map((d) => d * s));
   ctx.stroke();
@@ -236,16 +245,7 @@ function drawPlaceIcon(
     styledText(ctx, file, c.x, y, s * NOTE_SIZE, state.labelStyle, s, paper, ink);
     reach.y += s * MISSING_DROP;
   }
-  if (hidden) {
-    ctx.beginPath();
-    // the `moveTo` matters: WKWebView strokes a path that is one arc alone without its dashes
-    ctx.moveTo(c.x + ring, c.y);
-    ctx.arc(c.x, c.y, ring, 0, 2 * Math.PI);
-    ctx.lineWidth = Math.max(1, s * DOT_RING_LINE);
-    ctx.setLineDash(HIDDEN_DASH.map((d) => d * s));
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  if (hidden) hiddenRing(ctx, c, ring, s);
   return reach;
 }
 
@@ -295,8 +295,7 @@ export const LocationsAdapter: LayerAdapter<LocationsState> = {
         reach = r.x;
         below = r.y;
       } else if (loc.marker === 'number' && loc.number !== null) {
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, s * RING, 0, 2 * Math.PI);
+        circle(ctx, c, s * RING);
         ctx.fillStyle = paper;
         ctx.fill();
         ctx.lineWidth = Math.max(1, s * RING_LINE);
