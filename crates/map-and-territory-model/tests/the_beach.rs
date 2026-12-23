@@ -5,15 +5,15 @@
 //! `tests/window/fixtures/the-beach.campaign`, its placeholder icons beside it
 //! (`the-beach-placeholder-*.svg`). `just fixtures the-beach` writes it again.
 //!
-//! Low tide is the painted map. High tide is a view of it, which draws the same coast until a
-//! view can have its own (`high_tide_coast`).
+//! Low tide is the painted map. High tide is a view of it with a coast of its own over the same
+//! painting, one with no flats, so its shore is low tide's high-water line (`high_tide_coast`).
 
 mod common;
 
 use std::path::{Path, PathBuf};
 
 use map_and_territory_model::print::{self, Icons};
-use map_and_territory_model::{icon, MapAndTerritory};
+use map_and_territory_model::{icon, Derived, MapAndTerritory};
 use rhizome_core::IdSource;
 use rhizome_pom::{Document, FileStore};
 use serde_json::{json, Value as Json};
@@ -60,6 +60,9 @@ const TIDES: [(i64, i64); 20] = [
     (2, 4),
     (2, 5),
 ];
+
+/// The rows where the cliff gives way by a hex.
+const CLIFF_BITES: [i64; 3] = [4, 12, 16];
 
 struct Place {
     name: &'static str,
@@ -253,18 +256,24 @@ fn coast(d: &mut Doc, m: &str) {
 
     run(d, "hatch.add", json!({ "at": tides }));
     let stipple = newest(d, m, "hatch");
-    // faint dots in the blue-black: on the sea they are the sea's own colour and don't show
+    // a fine, faint grain in the blue-black: on the sea it is the sea's own colour (with no
+    // variation) and doesn't show. The layer offers no dot
+    // size of its own, so closer dots are how they get smaller
     set(d, &stipple, "ink", json!("grid"));
-    set(d, &stipple, "density", json!(0.3));
-    set(d, &stipple, "opacity", json!(0.4));
+    set(d, &stipple, "density", json!(1.5));
+    set(d, &stipple, "opacity", json!(0.45));
     set(d, &stipple, "variation", json!(0.0));
 
     let cliff = layer(d, m, "freeform", "Cliff");
-    let painted = cells(|column, _| match column {
+    let mut painted = cells(|column, _| match column {
         -1 => Some(CLIFF),
         ..-1 => Some(TOP),
         _ => None,
     });
+    // a straight column of hexes draws a straight edge, so it is bitten into here and there:
+    // the edge gives way to the left, off the strip, and column A stays whole
+    let bites: Vec<(i64, i64)> = CLIFF_BITES.iter().map(|&row| hex(-1, row)).collect();
+    painted.retain(|c| !bites.iter().any(|&(q, r)| c["q"] == q && c["r"] == r));
     run(
         d,
         "freeform.paint",
@@ -277,7 +286,7 @@ fn coast(d: &mut Doc, m: &str) {
     set(d, &edge, "cliffs", json!(CLIFF));
     set(d, &edge, "sea", json!(""));
     set(d, &edge, "waves", json!("none"));
-    set(d, &edge, "looseness", json!(0.3));
+    set(d, &edge, "looseness", json!(1.0));
 }
 
 /// The first stretch's places, with their words from the sample.
@@ -305,9 +314,22 @@ fn places(d: &mut Doc, m: &str) {
     }
 }
 
-/// High tide's own coast over low tide's painting. It waits for a view to have one; until then
-/// the view draws low tide's coast.
-fn high_tide_coast(_d: &mut Doc, _view: &str) {}
+/// High tide's own coast over low tide's painting, in the view: `coast.add` copies the base's
+/// coast there without its flats, so the tide covers them and the stipple stops at the new shore.
+fn high_tide_coast(d: &mut Doc, view: &str) {
+    let base = map_at(d, 0);
+    let tides = d
+        .tree()
+        .at(&base)
+        .unwrap()
+        .order("layers")
+        .iter()
+        .find(|l| l.value("name") == Some(rhizome_core::Value::Text("Tides".into())))
+        .unwrap()
+        .path()
+        .to_string();
+    run(d, "coast.add", json!({ "at": tides, "view": view }));
+}
 
 /// Builds The Beach in `d`, which is saved where its icons are.
 fn build(d: &mut Doc) {
@@ -339,6 +361,8 @@ fn build(d: &mut Doc) {
     set(d, &grid, "coordinates", json!("cells"));
     set(d, &grid, "rowsFrom", json!("bottom"));
 
+    // scratched by hand, so the cliff's edge is ragged and no line is quite true
+    set(d, &m, "hand", json!("scratched"));
     coast(d, &m);
     places(d, &m);
 
@@ -444,6 +468,59 @@ fn each_tide_is_one_page_with_its_key_beside_the_strip() {
             }
         }
     }
+}
+
+/// High tide's coast is the view's own: no flats, and its shore is where low tide's high water
+/// runs. Low tide keeps its flats.
+#[test]
+fn the_high_tide_coast_is_low_tides_high_water() {
+    let d = open();
+    let derived = Derived::of(d.tree());
+    let view = d.tree().at(map_at(&d, 1)).unwrap().id().to_string();
+    let high = &derived.view_coast[&view];
+
+    // the tides' coast is the one with water waves; the cliff's has none
+    let low: Vec<_> = derived
+        .coast
+        .values()
+        .filter(|c| !c.ripples.is_empty())
+        .collect();
+    assert_eq!(low.len(), 1);
+    assert!(!low[0].flats.q.is_empty() && !low[0].flats.path.is_empty());
+
+    let own: Vec<_> = high
+        .iter()
+        .filter(|(layer, _)| !derived.coast.contains_key(*layer))
+        .map(|(_, c)| c)
+        .collect();
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0].source, low[0].source);
+    assert!(own[0].flats.q.is_empty() && own[0].flats.path.is_empty());
+    assert_eq!(own[0].line, low[0].land.path);
+    assert_eq!(own[0].land.path, own[0].line);
+    assert_ne!(own[0].line, low[0].line);
+    // the cliff is drawn on both, and nothing else
+    assert_eq!(derived.coast.len(), 2);
+    assert_eq!(high.len(), 2);
+}
+
+/// Both tides' keys list the same places by the same coordinates, in the same order.
+#[test]
+fn both_tides_key_the_same_places() {
+    let d = open();
+    let [low, high] = [0, 1].map(|index| {
+        let s = print::sheet_with(&d, &map_at(&d, index), &Icons::new(), 1).unwrap();
+        s.key[0]
+            .runs
+            .iter()
+            .map(|r| r.text.clone())
+            .filter(|t| !t.starts_with("Key to"))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(low, high);
+    let at = |name: &str| low.iter().position(|t| t == name).expect(name);
+    let order: Vec<usize> = PLACES.iter().rev().map(|p| at(p.name)).collect();
+    assert!(order.is_sorted(), "{low:?}");
 }
 
 /// The campaign names its icons relative to itself, so the two travel together.
