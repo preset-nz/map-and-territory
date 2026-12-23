@@ -45,14 +45,14 @@ export class Canvas2DBackend implements RenderBackend {
   /** A decoded image for layers that refer to `id`. Keeps the newest eight. */
   setTexture(id: string, bitmap: ImageBitmap) {
     this.textures.get(id)?.close?.();
-    this.textures.delete(id);
     this.textures.set(id, bitmap);
-    while (this.textures.size > 8) {
-      const oldest = this.textures.keys().next().value as string;
-      this.textures.get(oldest)?.close?.();
-      this.textures.delete(oldest);
-    }
     this.resourcesChanged(); // a layer's pixels changed, its key did not
+  }
+
+  /** Lets an image go. The page decides which (`src/app/scene/textures.ts`): never one in use. */
+  dropTexture(id: string) {
+    this.textures.get(id)?.close?.();
+    this.textures.delete(id);
   }
 
   /** Something layers draw from arrived (a texture, the faces): the next frame draws whole. */

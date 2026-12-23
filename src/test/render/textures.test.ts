@@ -28,6 +28,7 @@ describe('texture loader', () => {
       load: vi.fn(async () => new ArrayBuffer(1)),
       decode: vi.fn(async () => bmp),
       send: vi.fn(),
+      drop: vi.fn(),
     };
     const loader = createTextureLoader(deps);
     loader.want(frame('a.png'));
@@ -50,7 +51,12 @@ describe('texture loader', () => {
         : Promise.reject(new Error('gone')),
     );
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const loader = createTextureLoader({ load, decode: async () => ({}) as ImageBitmap, send });
+    const loader = createTextureLoader({
+      load,
+      decode: async () => ({}) as ImageBitmap,
+      send,
+      drop: vi.fn(),
+    });
     let settled = false;
     const ready = loader.ready(frame('slow.png', 'gone.png')).then(() => {
       settled = true;
@@ -71,7 +77,12 @@ describe('texture loader', () => {
       .mockRejectedValueOnce(new Error('gone'))
       .mockResolvedValue(new ArrayBuffer(1));
     const send = vi.fn();
-    const loader = createTextureLoader({ load, decode: async () => ({}) as ImageBitmap, send });
+    const loader = createTextureLoader({
+      load,
+      decode: async () => ({}) as ImageBitmap,
+      send,
+      drop: vi.fn(),
+    });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     loader.want(frame('a.png'));
     await tick();
@@ -90,7 +101,12 @@ describe('texture loader', () => {
       .mockRejectedValueOnce(new Error('gone'))
       .mockResolvedValue(new ArrayBuffer(1));
     const send = vi.fn();
-    const loader = createTextureLoader({ load, decode: async () => ({}) as ImageBitmap, send });
+    const loader = createTextureLoader({
+      load,
+      decode: async () => ({}) as ImageBitmap,
+      send,
+      drop: vi.fn(),
+    });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     loader.want(frame('a.png'));
     await tick();
@@ -99,5 +115,46 @@ describe('texture loader', () => {
     await tick();
     expect(send).toHaveBeenCalledTimes(1);
     expect(loader.retryMissing()).toBe(false);
+  });
+
+  const nine = Array.from({ length: 9 }, (_, i) => `${i}.png`);
+  const counting = () => ({
+    load: vi.fn(async () => new ArrayBuffer(1)),
+    decode: async () => ({}) as ImageBitmap,
+    send: vi.fn(),
+    drop: vi.fn(),
+  });
+
+  it('keeps every image a map names, however many', async () => {
+    const deps = counting();
+    const loader = createTextureLoader(deps);
+    loader.want(frame(...nine));
+    await tick();
+    expect(deps.send).toHaveBeenCalledTimes(9);
+    expect(deps.drop).not.toHaveBeenCalled();
+  });
+
+  it('lets the image named longest ago go, and loads it again when a map names it', async () => {
+    const deps = counting();
+    const loader = createTextureLoader(deps);
+    loader.want(frame(...nine.slice(0, 8)));
+    await tick();
+    loader.want(frame('0.png'));
+    loader.want(frame('8.png'));
+    await tick();
+    expect(deps.drop.mock.calls).toEqual([['1.png']]);
+    loader.want(frame('1.png'));
+    await tick();
+    expect(deps.load).toHaveBeenCalledTimes(10);
+    expect(deps.send).toHaveBeenLastCalledWith('1.png', expect.anything());
+  });
+
+  it("keeps the screen's images while a map that isn't on screen is exported", async () => {
+    const deps = counting();
+    const loader = createTextureLoader(deps);
+    loader.want(frame('screen.png'));
+    await tick();
+    await loader.ready(frame(...nine));
+    expect(deps.drop).not.toHaveBeenCalled();
   });
 });
