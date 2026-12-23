@@ -2284,6 +2284,79 @@
       "categories": [
         "maps"
       ],
+      "category": "painting",
+      "group": "layer",
+      "label": "Terrain Edge",
+      "name": "terrain-edge",
+      "refs": [
+        "source"
+      ],
+      "summary": "A heavy wall round painted floor, on a pale band over whatever is painted outside.",
+      "values": [
+        {
+          "default": "Terrain Edge",
+          "description": "What the layer is called in the layer list.",
+          "key": "name",
+          "kind": "text",
+          "label": "Name"
+        },
+        {
+          "default": true,
+          "description": "Whether the layer is drawn.",
+          "key": "visible",
+          "kind": "bool",
+          "label": "Visible"
+        },
+        {
+          "default": 1.0,
+          "description": "How much of the layer shows through; 0 hides it, 1 draws it in full.",
+          "key": "opacity",
+          "kind": "float",
+          "label": "Opacity",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "choice_labels": {
+            "darken": "Darken",
+            "lighten": "Lighten",
+            "multiply": "Multiply",
+            "normal": "Normal",
+            "overlay": "Overlay",
+            "screen": "Screen"
+          },
+          "choices": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "darken",
+            "lighten"
+          ],
+          "default": "normal",
+          "description": "How the layer mixes with the layers beneath it.",
+          "key": "blend",
+          "kind": "choice",
+          "label": "Blend"
+        },
+        {
+          "default": [],
+          "description": "The terrains inside the wall. The rest of the source layer lies outside it.",
+          "key": "inside",
+          "kind": "shaped",
+          "label": "Floor",
+          "shape": {
+            "list": "text"
+          }
+        }
+      ]
+    },
+    {
+      "categories": [
+        "maps"
+      ],
       "category": "furniture",
       "group": "furniture",
       "label": "Title",

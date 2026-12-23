@@ -575,6 +575,56 @@ fn coast_page(d: &mut Doc, _: &Path) -> Vec<Example> {
     }]
 }
 
+/// The terrain edge page: two floors with a door and a passage in a sea, as painted hexes and
+/// under a Terrain Edge layer.
+fn terrain_edge_page(d: &mut Doc, _: &Path) -> Vec<Example> {
+    let floors = |d: &mut Doc, m: &str| {
+        let t = layer(d, m, "freeform", "Terrain");
+        set(d, &format!("{m}/hexgrid"), "size", json!(40.0));
+        let cells: Vec<Json> = common::terrain_cells()
+            .into_iter()
+            .map(|mut c| {
+                let (q, r) = (c["q"].as_f64().unwrap(), c["r"].as_f64().unwrap());
+                // paper px of this pointy hex, size 40, from the paper's middle
+                let (x, y) = (40.0 * 3f64.sqrt() * (q + r / 2.0), 60.0 * r);
+                let room = |cx: f64, cy: f64, a: f64, b: f64| {
+                    ((x - cx) / a).powi(2) + ((y - cy) / b).powi(2) < 1.0
+                };
+                let left = room(-290.0, -30.0, 220.0, 250.0);
+                let right = room(240.0, 40.0, 200.0, 220.0);
+                // one hex wide, from room to room, and a door out of the right one
+                let passage = r == 0.0 && (-290.0..240.0).contains(&x);
+                let door = r == 0.0 && (420.0..500.0).contains(&x);
+                c["terrainId"] = json!(if left || right || passage || door {
+                    "bone-fields"
+                } else {
+                    "blood-mires"
+                });
+                c
+            })
+            .collect();
+        run(d, "freeform.paint", json!({ "at": t, "cells": cells }));
+        t
+    };
+    let painted = map(d, "Painted hexes");
+    floors(d, &painted);
+    let edge = map(d, "Terrain edge");
+    set(d, &edge, "hand", json!("drawn"));
+    let t = floors(d, &edge);
+    run(d, "terrain-edge.add", json!({ "at": t }));
+
+    vec![Example {
+        maps: &["Painted hexes", "Terrain edge"],
+        thumb: Some([0.2, 0.2, 0.6]),
+        ..ex(
+            "terrain-edge",
+            "",
+            "terrain-edge-before-after",
+            "On the left, two rooms painted on a Freeform layer, with a passage and a door one hex wide. On the right, the same hexes under a Terrain Edge layer: a heavy wall round the floor, on a pale band.",
+        )
+    }]
+}
+
 /// A horizontal run of hex edges along the top of row `r`, `hexes` hexes long, centred on the
 /// paper: the corners from the upper left of its first hex to the upper right of its last.
 fn row_path(r: i64, hexes: i64) -> Json {
@@ -783,6 +833,7 @@ const PAGES: &[Page] = &[
     ("freeform", freeform_page),
     ("hatch", hatch_page),
     ("coast", coast_page),
+    ("terrain-edge", terrain_edge_page),
     ("outline", outline_page),
     ("image", image_page),
     ("locations", locations_page),

@@ -33,6 +33,9 @@ pub const STEP: f64 = 3.0;
 const MARGIN: f64 = 2.0;
 /// Loops are traced this many radii past the raster, so where they close is never seen.
 const BEYOND: f64 = 6.0;
+/// A wall's lumps and the knots on them, as (wavelength, amplitude) in hex radii.
+const LUMP: (f64, f64) = (1.7, 0.22);
+const KNOT: (f64, f64) = (0.7, 0.07);
 /// The looseness of a line nobody has set: the middle of the slider.
 pub const LOOSENESS: f64 = 0.5;
 /// The low pass's `cut` at looseness 0, the default and 1: the wavelength at which a loop's
@@ -203,6 +206,23 @@ impl Field {
     pub fn of(grid: Grid, set: &Hexes, hand: Hand, seed: &str, looseness: f64) -> Self {
         let (mut field, hexes) = Self::smooth(grid, set, looseness);
         field.add(&wobble(&field, hand, seed));
+        field.keep_centres(grid, &hexes, looseness);
+        field
+    }
+
+    /// As [`Field::of`], lumped like a wall of laid stone: the drawn and scratched hands also
+    /// push the line in and out by parts of a hex. A clean one stays as smooth as `of`.
+    pub fn walled(grid: Grid, set: &Hexes, hand: Hand, seed: &str, looseness: f64) -> Self {
+        let (mut field, hexes) = Self::smooth(grid, set, looseness);
+        field.add(&wobble(&field, hand, seed));
+        let s = grid.size;
+        let lumps = match hand {
+            Hand::Clean => vec![],
+            Hand::Drawn | Hand::Scratched => {
+                vec![(LUMP.0 * s, LUMP.1 * s), (KNOT.0 * s, KNOT.1 * s)]
+            }
+        };
+        field.add(&noise_of(&field, &lumps, &format!("{seed}:stone")));
         field.keep_centres(grid, &hexes, looseness);
         field
     }
@@ -647,8 +667,13 @@ type Point = (f64, f64);
 /// The wobble at every sample of `field`'s raster: seeded noise in paper space, so a line
 /// wanders the same wherever and whenever it is drawn.
 fn wobble(field: &Field, hand: Hand, seed: &str) -> Vec<f32> {
+    noise_of(field, hand.octaves(), seed)
+}
+
+/// Noise at every sample, of octaves as (wavelength, amplitude) in paper px.
+fn noise_of(field: &Field, octaves: &[(f64, f64)], seed: &str) -> Vec<f32> {
     let mut out = vec![0.0; field.values.len()];
-    for (octave, &(wavelength, amplitude)) in hand.octaves().iter().enumerate() {
+    for (octave, &(wavelength, amplitude)) in octaves.iter().enumerate() {
         let noise = Perlin::new(&format!("{seed}:{octave}"));
         for (i, v) in out.iter_mut().enumerate() {
             let (x, y) = field.position(i % field.cols, i / field.cols);

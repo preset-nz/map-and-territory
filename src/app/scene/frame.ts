@@ -2,7 +2,12 @@
 // Pure, so it is tested without a window. Object model: guidance
 // projects/map-and-territory/design/object-model.md, "The mirror and the SceneFrame".
 
-import type { CoastRegion, CoastShape, CoastState } from '@/layers/adapters/coast';
+import {
+  type CoastRegion,
+  type CoastShape,
+  type CoastState,
+  EDGE_KINDS,
+} from '@/layers/adapters/coast';
 import type { HatchStyle, HatchStyles } from '@/layers/adapters/hatch';
 import type { NoiseCells } from '@/layers/adapters/hex-noise';
 import type { HexNames } from '@/layers/adapters/hexgrid';
@@ -337,7 +342,9 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     const regions = [shape.sea, shape.flats, shape.land].map((region) =>
       resolvedCells(withoutExcluded(regionCells(shape, region), excluded), palette),
     ) as HatchCoast['regions'];
-    const low = shape.flats.path.length > 0 ? shape.flats.path : shape.land.path;
+    // outside `low` is the sea's marks; a terrain edge's band holds the flats', of which it has
+    // none, so no mark falls on it
+    const low = shape.band ?? (shape.flats.path.length > 0 ? shape.flats.path : shape.land.path);
     const coast: HatchCoast = { key, regions, land: shape.land.path, low };
     hatchCoasts.set(row, { key, palette, coast });
     return coast;
@@ -658,6 +665,7 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     shape: CoastShape | undefined,
     palette: MapPalette,
     ink: string,
+    paper: string,
   ): Record<string, unknown> => {
     if (!shape) return stateOf(row);
     const colours = shape.fills.map(
@@ -669,10 +677,10 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
     // a source filled with an image keeps its own fill, and the coast draws the line alone
     const source = rows.node(shape.source);
     const lineOnly = source?.values?.renderMode === 'texture-fill';
-    const key = [shape.key, ink, colours.join(), lineOnly].join('|');
+    const key = [shape.key, ink, paper, colours.join(), lineOnly].join('|');
     const known = coasts.get(row);
     if (known?.key === key) return known.state;
-    const coast: CoastState = { ...stateOf(row), shape, colours, ink, lineOnly };
+    const coast: CoastState = { ...stateOf(row), shape, colours, ink, paper, lineOnly };
     const state = coast as unknown as Record<string, unknown>;
     coasts.set(row, { key, state });
     return state;
@@ -744,8 +752,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
                           derived.noise,
                           derived.coast,
                         )
-                      : row.type === 'coast'
-                        ? coastState(rows, row, derived.coast?.[row.id], palette, ink)
+                      : EDGE_KINDS.has(row.type)
+                        ? coastState(rows, row, derived.coast?.[row.id], palette, ink, paperColour)
                         : stateOf(row);
         if (row.type === 'outline' && preview?.layerId === id) {
           // tool state rides on a copy, so the row's memoised state stays clean
@@ -785,7 +793,7 @@ const greyCss = (g: number): string => {
 /** A hatch stops at the middle of its coast's line, so a coast with marks above it draws its
  * fills at its place and its line over the topmost of them: whole, and once. */
 function lineOverHatch(rows: RowSource, layers: SceneLayer[]): void {
-  for (const coast of layers.filter((l) => l.type === 'coast' && l.visible)) {
+  for (const coast of layers.filter((l) => EDGE_KINDS.has(l.type) && l.visible)) {
     const source = (coast.state as unknown as CoastState).shape?.source;
     if (!source) continue;
     let top = -1;

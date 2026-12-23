@@ -11,6 +11,7 @@ import {
 } from '@preset.nz/facets';
 import { type Channel, type Mirror, useMirror, useNode } from '@preset.nz/pom';
 import { useEffect, useMemo, useState } from 'react';
+import { EDGE_KINDS } from '@/layers/adapters/coast';
 import { useChannel } from '../document';
 import { setDocumentFolder } from '../files';
 import { type OwnSetting, useOwnSettings } from '../mirror';
@@ -124,7 +125,7 @@ export function scopeOf(
     },
     (ctx) => (ctx as Ctx | undefined)?.own ?? [],
   );
-  if (type === 'coast') schema.groups[0]!.rows.push(...coastFields(terrains));
+  if (EDGE_KINDS.has(type)) schema.groups[0]!.rows.push(...coastFields(terrains, type));
   return {
     schema,
     read: (t, ctx: Ctx) => {
@@ -132,7 +133,7 @@ export function scopeOf(
       return {
         ...readValues(node?.values, info),
         ...readRefs(node?.refs, refs, type, ctx.mirror),
-        ...(type === 'coast' ? readCoast(node?.values, terrains) : {}),
+        ...(EDGE_KINDS.has(type) ? readCoast(node?.values, terrains) : {}),
       };
     },
     write: (key, value, t, ctx: Ctx) => {
@@ -172,8 +173,9 @@ export function scopeOf(
           (e) => ({ error: messageOf(e) }),
         );
       }
-      const listed =
-        type === 'coast' ? coastWrite(key, value, ctx.mirror.node(t.id)?.values) : null;
+      const listed = EDGE_KINDS.has(type)
+        ? coastWrite(key, value, ctx.mirror.node(t.id)?.values)
+        : null;
       if (listed) {
         ctx.channel
           .run('value.set', { at, ...listed })
@@ -229,7 +231,7 @@ export function Inspector() {
   const type = row?.type;
   // a coast's fields name the terrains of its map's setting
   const terrains =
-    type === 'coast'
+    type && EDGE_KINDS.has(type)
       ? mapTerrains(mirror, row?.parent ?? null).map(({ id, name }) => ({ id, name }))
       : [];
   const terrainKey = JSON.stringify(terrains);

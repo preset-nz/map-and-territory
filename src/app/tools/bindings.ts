@@ -5,7 +5,7 @@ import { type Binding, useTextFocus } from '@preset.nz/app-kit/core';
 import { Icons } from '@preset.nz/ux-kit';
 import { createElement, useMemo } from 'react';
 import { useRun } from '../document';
-import { ADD_LAYERS, COAST_ADD, HATCH_ADD, HATCH_DISCONNECT } from '../kinds';
+import { ADD_LAYERS, COAST_ADD, HATCH_ADD, HATCH_DISCONNECT, TERRAIN_EDGE_ADD } from '../kinds';
 import { MAPS_PATH } from '../scene/frame';
 import { LOCATION_TOOLS, TOOL_COMMANDS, type ToolId, tools } from './tools';
 
@@ -48,7 +48,7 @@ export function useToolBindings(): Record<string, Binding> {
 
 /** Icons for the Layer menu's adds, merged over their scene bindings. */
 export const LAYER_ICONS: Record<string, React.ReactNode> = Object.fromEntries(
-  [...ADD_LAYERS, HATCH_ADD, COAST_ADD, HATCH_DISCONNECT].flatMap((a) =>
+  [...ADD_LAYERS, HATCH_ADD, COAST_ADD, TERRAIN_EDGE_ADD, HATCH_DISCONNECT].flatMap((a) =>
     a.icon ? [[a.command, icon(a.icon)]] : [],
   ),
 );

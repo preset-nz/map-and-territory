@@ -36,7 +36,12 @@ export interface CoastShape {
   broken?: CoastCurve[];
   /** The cliff strokes, five numbers each: the thick end's middle, the thin end, the width. */
   hachures?: number[];
+  /** A terrain edge's band: what is inside it, even-odd, is paper under the floor. */
+  band?: CoastCurve[];
 }
+
+/** The layer kinds drawn from a `CoastShape`. */
+export const EDGE_KINDS: ReadonlySet<string> = new Set(['coast', 'terrain-edge']);
 
 export interface CoastState {
   /** Absent for a coast that draws nothing: its source is gone, or one above it is drawn. */
@@ -44,6 +49,8 @@ export interface CoastState {
   /** A CSS colour for each of the shape's fills. */
   colours?: string[];
   ink?: string;
+  /** The paper's colour, which a terrain edge's band is. */
+  paper?: string;
   /** The source is filled with an image, which stays: only the line is drawn. */
   lineOnly?: boolean;
   opacity?: number;
@@ -156,6 +163,11 @@ function drawFills(ctx: CanvasRenderingContext2D, state: CoastState, env: Render
     ctx.restore();
   };
   fill(shape.sea);
+  if (shape.band) {
+    trace(ctx, shape.band);
+    ctx.fillStyle = state.paper ?? '#ffffff';
+    ctx.fill('evenodd');
+  }
   within(shape.flats);
   within(shape.land);
 }
@@ -172,7 +184,7 @@ export const CoastAdapter: LayerAdapter<CoastState> = {
   },
   getInvalidationKey(state) {
     const colours = state.colours?.join() ?? '';
-    return `coast:${state.shape?.key ?? '-'}:${colours}:${state.ink}:${state.lineOnly ? 1 : 0}:${state.opacity}`;
+    return `coast:${state.shape?.key ?? '-'}:${colours}:${state.ink}:${state.paper}:${state.lineOnly ? 1 : 0}:${state.opacity}`;
   },
 };
 
@@ -180,5 +192,13 @@ export const CoastType = {
   id: 'coast',
   title: 'Coast',
   adapter: CoastAdapter,
+  policy: { canDelete: true, canDuplicate: true },
+} as const;
+
+/** The terrain edge (epic 41): the same shape and drawing, with a band and a heavier line. */
+export const TerrainEdgeType = {
+  id: 'terrain-edge',
+  title: 'Terrain Edge',
+  adapter: { ...CoastAdapter, title: 'Terrain Edge' },
   policy: { canDelete: true, canDuplicate: true },
 } as const;

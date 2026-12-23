@@ -225,8 +225,10 @@ export interface TerrainName {
  * A coast's fields that list the map's terrains (epic 36): a box per terrain for Land and for
  * Flats, Sea as a select whose blank keeps each hex's own, and Cliffs as one whose blank is none.
  */
-export function coastFields(terrains: readonly TerrainName[]): FieldDef[] {
-  const boxes = Object.entries(TERRAIN_LISTS).flatMap(([key, title]) =>
+export function coastFields(terrains: readonly TerrainName[], type = 'coast'): FieldDef[] {
+  // a terrain edge has the one list, its floor
+  const lists = type === 'coast' ? TERRAIN_LISTS : { inside: 'Floor' };
+  const boxes = Object.entries(lists).flatMap(([key, title]) =>
     terrains.map(
       (t): FieldDef => ({
         kind: 'checkbox',
@@ -258,7 +260,7 @@ export function coastFields(terrains: readonly TerrainName[]): FieldDef[] {
       ...terrains.map((t) => ({ value: t.id, label: t.name })),
     ],
   };
-  return [...boxes, sea, cliffs];
+  return type === 'coast' ? [...boxes, sea, cliffs] : boxes;
 }
 
 /** The panel's values for those fields, from the coast's stored ones. */
