@@ -1,4 +1,4 @@
-//! A minimal PDF for the export (epic 07 story 5): white pages of the given size in points,
+//! A minimal PDF for the export (epic 07 story 5): pages of the given size in points,
 //! each map's image placed at a rectangle. Hand-written, no PDF crate: a catalogue, a page
 //! tree, two standard fonts, the images, and each page with its content stream.
 //!
@@ -6,14 +6,15 @@
 //! each line of its key is set (epic 33 story 3), and this only writes it as PDF. The key's
 //! lines are Helvetica, a standard PDF font, so nothing is embedded. A place's icon (epic 39)
 //! is its mask as the soft mask of an image filled in the key's ink, written once however
-//! often it is drawn.
+//! often it is drawn in that ink. The page's ground and the key's inks are the sheet's
+//! (epic 40).
 //!
 //! The image is the exported PNG decoded and composited onto white, then stored as
 //! `/FlateDecode` RGB at its own pixel size, so the page shows it at the 300 dpi it was drawn at.
 
 use flate2::{write::ZlibEncoder, Compression};
 use map_and_territory_model::icon::Mask;
-use map_and_territory_model::print::{IconAt, KeyPage, Run, Sheet};
+use map_and_territory_model::print::{IconAt, Inks, KeyPage, Rgb, Run, Sheet};
 use std::io::{Cursor, Write};
 
 /// A PDF number: up to three decimals, no trailing zeros.
@@ -72,8 +73,10 @@ fn deflate(bytes: &[u8]) -> Result<Vec<u8>, String> {
 /// map's rectangle, as the screen's paper edge is, so the margins measure the same.
 const BORDER_PT: f64 = 0.3 * 72.0 / 25.4;
 
-/// The colour of the key's text, as RGB: the icons are filled with it, as the text is (`0 g`).
-const KEY_INK: [u8; 3] = [0, 0, 0];
+/// A colour's three numbers, as a fill operator takes them.
+fn rgb_of(c: Rgb) -> String {
+    format!("{} {} {}", num(c[0]), num(c[1]), num(c[2]))
+}
 
 /// A string as a PDF literal in WinAnsi: Latin-1 as itself, curly quotes and dashes as their
 /// WinAnsi codes, anything else as `?`; `(`, `)` and `\` escaped, high bytes in octal.
@@ -105,32 +108,52 @@ fn pdf_string(text: &str) -> String {
     out
 }
 
-/// A map's page: white, the image at its rectangle with a thin black border.
+/// The whole page filled with its ground, leaving the key's ink as the fill.
+fn ground_content(sheet: &Sheet) -> String {
+    let (page_w, page_h) = sheet.page;
+    format!(
+        "{} rg\n0 0 {} {} re f\n{} rg\n",
+        rgb_of(sheet.inks.ground),
+        num(page_w),
+        num(page_h),
+        rgb_of(sheet.inks.ink),
+    )
+}
+
+/// A map's page: its ground, the image at its rectangle, and a thin black border round a map
+/// that doesn't run off the page.
 fn map_content(sheet: &Sheet) -> String {
     let (page_w, page_h) = sheet.page;
     let r = sheet.map;
     // PDF's y axis is bottom-up: the rectangle's bottom edge is page height minus its lower edge.
     let bottom = page_h - (r.y + r.h);
     let half = BORDER_PT / 2.0;
-    format!(
-        "1 1 1 rg\n0 0 {pw} {ph} re f\nq\n{w} 0 0 {h} {x} {y} cm\n/Im0 Do\nQ\n\
-         0 0 0 RG\n{lw} w\n{bx} {by} {bw} {bh} re S\n0 g\n",
+    let mut out = format!(
+        "{ground} rg\n0 0 {pw} {ph} re f\nq\n{w} 0 0 {h} {x} {y} cm\n/Im0 Do\nQ\n",
+        ground = rgb_of(sheet.inks.ground),
         pw = num(page_w),
         ph = num(page_h),
         w = num(r.w),
         h = num(r.h),
         x = num(r.x),
         y = num(bottom),
-        lw = num(BORDER_PT),
-        bx = num(r.x + half),
-        by = num(bottom + half),
-        bw = num((r.w - BORDER_PT).max(0.0)),
-        bh = num((r.h - BORDER_PT).max(0.0)),
-    )
+    );
+    if !sheet.bled {
+        out.push_str(&format!(
+            "0 0 0 RG\n{lw} w\n{bx} {by} {bw} {bh} re S\n",
+            lw = num(BORDER_PT),
+            bx = num(r.x + half),
+            by = num(bottom + half),
+            bw = num((r.w - BORDER_PT).max(0.0)),
+            bh = num((r.h - BORDER_PT).max(0.0)),
+        ));
+    }
+    out.push_str(&format!("{} rg\n", rgb_of(sheet.inks.ink)));
+    out
 }
 
 /// The key's lines as text operators, on a page `page_h` points high.
-fn runs_content(runs: &[Run], page_h: f64) -> String {
+fn runs_content(runs: &[Run], page_h: f64, inks: Inks) -> String {
     let mut out = String::new();
     for r in runs {
         // the sheet's y is top-down, PDF's bottom-up
@@ -143,9 +166,9 @@ fn runs_content(runs: &[Run], page_h: f64) -> String {
             pdf_string(&r.text)
         );
         if r.grey {
-            out.push_str("0.4 g\n");
+            out.push_str(&format!("{} rg\n", rgb_of(inks.grey)));
             out.push_str(&line);
-            out.push_str("0 g\n");
+            out.push_str(&format!("{} rg\n", rgb_of(inks.ink)));
         } else {
             out.push_str(&line);
         }
@@ -166,8 +189,9 @@ struct Page {
 
 /// A key page's lines and icons. `numbers` gives each of the sheet's icons its image in the
 /// file; the ones drawn here are added to `used`.
-fn key_content(page: &KeyPage, page_h: f64, numbers: &[usize], used: &mut Vec<usize>) -> String {
-    let mut out = runs_content(&page.runs, page_h);
+fn key_content(page: &KeyPage, sheet: &Sheet, numbers: &[usize], used: &mut Vec<usize>) -> String {
+    let page_h = sheet.page.1;
+    let mut out = runs_content(&page.runs, page_h, sheet.inks);
     for &IconAt { icon, rect: r } in &page.icons {
         let n = numbers[icon];
         if !used.contains(&n) {
@@ -184,7 +208,7 @@ fn key_content(page: &KeyPage, page_h: f64, numbers: &[usize], used: &mut Vec<us
     out
 }
 
-/// The PDF: each sheet's map on its page, placed at its rectangle with a thin black border, and
+/// The PDF: each sheet's map on its page, placed at its rectangle, and
 /// its key on the same page or on pages after it, as the sheet lays them out. Each sheet comes
 /// with its map's PNG.
 ///
@@ -193,17 +217,19 @@ fn key_content(page: &KeyPage, page_h: f64, numbers: &[usize], used: &mut Vec<us
 pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
     let mut pages: Vec<Page> = Vec::new();
     let mut images = Vec::new();
-    // each icon once, whichever sheets and places draw it
-    let mut icons: Vec<&Mask> = Vec::new();
+    // each icon once in each ink, whichever sheets and places draw it
+    let mut icons: Vec<(&Mask, [u8; 3])> = Vec::new();
     for (i, (png, sheet)) in sheets.iter().enumerate() {
         let (iw, ih, rgb) = decode_rgb(png)?;
         images.push((iw, ih, deflate(&rgb)?));
+        let ink = sheet.inks.ink.map(|v| (v * 255.0).round() as u8);
         let numbers: Vec<usize> = sheet
             .icons
             .iter()
             .map(|mask| {
-                icons.iter().position(|m| *m == mask).unwrap_or_else(|| {
-                    icons.push(mask);
+                let same = |(m, i): &(&Mask, [u8; 3])| *m == mask && *i == ink;
+                icons.iter().position(same).unwrap_or_else(|| {
+                    icons.push((mask, ink));
                     icons.len() - 1
                 })
             })
@@ -212,7 +238,7 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
         let mut used = Vec::new();
         let mut rest = sheet.key.iter().peekable();
         if let Some(on_map) = rest.next_if(|p| p.on_map_page) {
-            content.push_str(&key_content(on_map, sheet.page.1, &numbers, &mut used));
+            content.push_str(&key_content(on_map, sheet, &numbers, &mut used));
         }
         pages.push(Page {
             size: sheet.page,
@@ -222,7 +248,8 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
         });
         for p in rest {
             let mut used = Vec::new();
-            let content = key_content(p, sheet.page.1, &numbers, &mut used);
+            let mut content = ground_content(sheet);
+            content.push_str(&key_content(p, sheet, &numbers, &mut used));
             pages.push(Page {
                 size: sheet.page,
                 content,
@@ -284,9 +311,9 @@ pub fn build_pdf(sheets: &[(&[u8], &Sheet)]) -> Result<Vec<u8>, String> {
             Some(image),
         );
     }
-    for (n, mask) in icons.iter().enumerate() {
+    for (n, (mask, colour)) in icons.iter().enumerate() {
         let size = format!("/Width {} /Height {}", mask.width, mask.height);
-        let ink = deflate(&KEY_INK.repeat(mask.alpha.len()))?;
+        let ink = deflate(&colour.repeat(mask.alpha.len()))?;
         object(
             &mut out,
             format!(
@@ -645,6 +672,27 @@ mod tests {
     }
 
     #[test]
+    fn every_page_takes_the_sheets_ground_and_ink_and_a_bled_map_has_no_rule() {
+        let key = the_key();
+        let mut sheet = sheet_of(Some(&key), MapLayout::Alone);
+        sheet.inks = Inks {
+            ground: [0.5, 0.25, 1.0],
+            ink: [0.0, 0.0, 0.25],
+            grey: [0.25, 0.25, 0.5],
+        };
+        let s = text(&build_pdf(&[(&tiny_png(), &sheet)]).unwrap());
+        assert_eq!(page_count(&s), 2);
+        // the ground is filled on the map's page and on the key's own
+        assert_eq!(s.matches("0.5 0.25 1 rg\n0 0 ").count(), 2);
+        assert!(s.contains("0.25 0.25 0.5 rg\nBT /F1 9.5 Tf"));
+        assert!(s.contains("0 0 0.25 rg"));
+        assert!(s.contains("re S"));
+        sheet.bled = true;
+        let s = text(&build_pdf(&[(&tiny_png(), &sheet)]).unwrap());
+        assert!(!s.contains("re S"));
+    }
+
+    #[test]
     fn map_top_sets_the_key_under_the_map_on_the_maps_page_flipped_to_pdf_y() {
         let key = the_key();
         let sheet = sheet_of(Some(&key), MapLayout::Top(1));
@@ -658,7 +706,7 @@ mod tests {
         assert!((y - (sheet.page.1 - sheet.key[0].runs[0].y)).abs() < 0.001);
         assert!(s.find("/Im0 Do").unwrap() < s.find("(Key to Sallow Fen) Tj").unwrap());
         // grey is set around the category and put back
-        assert!(s.contains("0.4 g\nBT /F1 9.5 Tf"));
+        assert!(s.contains("0.4 0.4 0.4 rg\nBT /F1 9.5 Tf"));
         // a map that fills the page leaves no room: the key starts on a page of its own
         let page = PageSpec {
             size: PageSize::A5,

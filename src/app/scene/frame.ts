@@ -45,6 +45,8 @@ interface FrameProjection {
   numbers?: Record<string, number>;
   /** Each map's paper in paper px. */
   papers?: Record<string, { w: number; h: number }>;
+  /** Each map's grid ink as a CSS colour, by map id (Rust's `print::grid_ink`). */
+  inks?: Record<string, string>;
   /** How each terrain hatches: palette node id, then terrain id (Rust's `hatch::styles`). */
   hatch?: HatchStyles;
   /** The hexes each Hex Noise layer covers, by layer id (Rust's `noise.rs`). */
@@ -87,15 +89,6 @@ export function withAlpha(css: string, alpha: number): string {
     .toString(16)
     .padStart(2, '0');
   return `#${m[1]}${aa}`;
-}
-
-/**
- * The grid's ink as the hexgrid adapter draws it: the palette's grid line while the grid
- * follows the palette, else its own colour. Furniture prints in it until palette roles exist
- * (epic 23, "Ink").
- */
-export function gridInk(grid: Record<string, unknown>, palette: MapPalette): string {
-  return grid.usePaletteColor ? palette.grid.line : (grid.color as string);
 }
 
 /**
@@ -602,7 +595,8 @@ export function createFrameBuilder(schema: FrameSchema | null | undefined): Fram
       const derived = projectionOf(rows);
       const paperSize = derived.papers?.[map.id];
       if (!gridRow || !paperRow || !paperSize) return null;
-      const ink = gridInk(stateOf(gridRow), palette);
+      // Rust's `print::grid_ink`: the printed key is set in the same colour
+      const ink = derived.inks?.[map.id] ?? DefaultPalette.grid.line;
       const paper: PaperSpec = { size: paperSize, color: stateOf(paperRow).color as string };
       const paperColour = paper.color;
       // the second entry of each layer whose kind declares `drawOverGrid` (epic 28)

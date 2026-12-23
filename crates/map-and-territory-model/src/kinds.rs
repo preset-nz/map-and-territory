@@ -102,6 +102,9 @@ pub const MAP_LAYOUTS: &[&str] = &[
     "map-top-3col",
     "map-bottom",
     "map-full",
+    "map-outer",
+    "map-inner",
+    "map-band",
 ];
 /// What kind of place a location is: for filtering, and for the legend later.
 pub const LOCATION_CATEGORIES: &[&str] = &[
@@ -343,13 +346,16 @@ pub fn declare(k: &mut Kinds) {
                 "Notes about this map, such as the region it covers.",
             )
             .choice("layout", MAP_LAYOUTS, "map-top")
-            .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages.")
+            .described("Layout", "Where the map sits on its page and where its key goes. The map keeps its shape; a long key runs on to more pages. A Long map turned to suit a side or band layout, and a Page map alone on a page turned the same way, run off the edge of the page.")
             .choice_labels(&[
                 ("map-top", "Map on top, key below"),
                 ("map-top-2col", "Map on top, key in two columns"),
                 ("map-top-3col", "Map on top, key in three columns"),
                 ("map-bottom", "Key on top, map below"),
                 ("map-full", "Map alone, key on its own pages"),
+                ("map-outer", "Map on the outer side, key beside it"),
+                ("map-inner", "Map on the inner side, key beside it"),
+                ("map-band", "Map in a band, key below"),
             ])
             .bool("visible", true)
             .described("Visible", "Whether the map is shown.")

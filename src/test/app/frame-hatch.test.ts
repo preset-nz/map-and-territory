@@ -136,14 +136,15 @@ describe('a hatch layer in the frame', () => {
       values: { usePaletteColor: false, color: [0, 0, 1, 1] },
     };
     const b = createFrameBuilder(schema);
-    const a = hatchOf(b.build(source(rows), 'm', SIZE, 1));
-    expect(a.gridInk).toMatch(/^#0000ff/i);
-    expect(hatchOf(b.build(source(rows), 'm', SIZE, 1))).toBe(a);
-    const recoloured = {
-      ...rows,
-      g: { ...rows.g, values: { usePaletteColor: false, color: [1, 0, 0, 1] } },
+    // Rust resolves the ink (`print::grid_ink`); the frame reads it from the projection
+    const inked = (ink: string): RowSource => {
+      const s = source(rows);
+      return { ...s, projection: { ...(s.projection as object), inks: { m: ink } } };
     };
-    const c = hatchOf(b.build(source(recoloured), 'm', SIZE, 1));
+    const a = hatchOf(b.build(inked('#0000ff'), 'm', SIZE, 1));
+    expect(a.gridInk).toMatch(/^#0000ff/i);
+    expect(hatchOf(b.build(inked('#0000ff'), 'm', SIZE, 1))).toBe(a);
+    const c = hatchOf(b.build(inked('#ff0000'), 'm', SIZE, 1));
     expect(c).not.toBe(a);
     expect(c.gridInk).toMatch(/^#ff0000/i);
   });

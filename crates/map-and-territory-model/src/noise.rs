@@ -115,7 +115,7 @@ pub fn is_paint(layer: &Node<'_>) -> bool {
 
 /// The setting a map draws with, by the cascade: the map's own `palette` reference, else the
 /// campaign's.
-fn palette_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {
+pub(super) fn palette_of<'a>(tree: &'a Tree, map: &Node<'a>) -> Option<Node<'a>> {
     map.resolve(super::palette::REF)
         .or_else(|| tree.at(super::CAMPAIGN)?.resolve(super::palette::REF))
 }

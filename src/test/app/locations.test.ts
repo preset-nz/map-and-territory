@@ -28,7 +28,11 @@ function source(
   return {
     node: (id) => rows[id],
     nodeAt: (p) => byPath.get(p),
-    projection: { papers: { m: { w: 1200, h: 750 } }, ...(projection as object) },
+    projection: {
+      papers: { m: { w: 1200, h: 750 } },
+      inks: { m: '#000000' },
+      ...(projection as object),
+    },
   };
 }
 

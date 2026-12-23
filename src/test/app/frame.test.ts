@@ -164,6 +164,7 @@ describe('the hexes’ names on the grid’s state', () => {
   const projected = (key: string) => ({
     papers: { m1: { w: 1200, h: 900 } },
     coordinates: { m1: names(key) },
+    inks: { m1: '#000000' },
   });
   const rows = (coordinates: string) =>
     doc({

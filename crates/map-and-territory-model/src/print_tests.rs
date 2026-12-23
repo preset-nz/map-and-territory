@@ -8,8 +8,8 @@ use super::icon::Mask;
 use super::kinds::{ASPECTS, MAP_LAYOUTS};
 use super::locations::{Key, KeyEntry};
 use super::print::{
-    lay_out, lay_out_with, mm_to_pt, paper_of, paper_size, paper_trim, sheet, sheet_with,
-    text_width, wrap, IconAt, Icons, MapLayout, PageSize, PageSpec, Rect, Sheet,
+    contrast, lay_out, lay_out_with, mm_to_pt, paper_of, paper_size, paper_trim, sheet, sheet_with,
+    text_width, wrap, Cut, IconAt, Icons, Inks, MapLayout, PageSize, PageSpec, Rect, Shape, Sheet,
 };
 use super::{MapAndTerritory, CAMPAIGN};
 
@@ -353,10 +353,13 @@ fn the_layout_name_list_and_the_enum_agree() {
         MapLayout::Top(3),
         MapLayout::Bottom,
         MapLayout::Alone,
+        MapLayout::Outer,
+        MapLayout::Inner,
+        MapLayout::Band,
     ] {
         assert!(MAP_LAYOUTS.contains(&layout.name()), "{}", layout.name());
     }
-    assert_eq!(MAP_LAYOUTS.len(), 5);
+    assert_eq!(MAP_LAYOUTS.len(), 8);
 }
 
 // ---- icons (epic 39) ----
@@ -727,10 +730,268 @@ fn a_new_shape_on_a_very_long_side_lays_out_on_the_page() {
             let s = sheet(&d, MAP).unwrap();
             let [x, y, w, h] = map_mm(&s);
             near(w / h, ratio);
+            if s.bled {
+                continue;
+            }
             assert!(x >= 10.0 - 1e-6 && y >= 10.0 - 1e-6);
             assert!(x + w <= 138.0 + 1e-6 && y + h <= 200.0 + 1e-6);
         }
     }
+}
+
+// ---- side and band layouts (epic 40) ----
+
+const STRIP: Shape = Shape {
+    ratio: 5.0 / 18.0,
+    cut: Some(Cut::Long),
+};
+const BAND: Shape = Shape {
+    ratio: 18.0 / 5.0,
+    cut: Some(Cut::Long),
+};
+const WHOLE: Shape = Shape {
+    ratio: 77.0 / 108.0,
+    cut: Some(Cut::Page),
+};
+
+fn a5(landscape: bool) -> PageSpec {
+    page(PageSize::A5, landscape, 10.0)
+}
+
+fn rect_mm(s: &Sheet, want: [f64; 4]) {
+    for (got, want) in map_mm(s).into_iter().zip(want) {
+        assert!(
+            (got - want).abs() < 0.001,
+            "{:?} at {got} vs {want}",
+            map_mm(s)
+        );
+    }
+}
+
+/// Every line and icon of the key is inside the margins, and off the map on its page.
+fn key_is_clear(s: &Sheet, margin_mm: f64) {
+    let margin = mm_to_pt(margin_mm);
+    for p in &s.key {
+        let boxes = p
+            .runs
+            .iter()
+            .map(|r| {
+                let wide = text_width(&r.text, r.size) * if r.bold { 1.1 } else { 1.0 };
+                (r.x, r.y - r.size, r.x + wide, r.y)
+            })
+            .chain(p.icons.iter().map(|i| {
+                let r = i.rect;
+                (r.x, r.y, r.x + r.w, r.y + r.h)
+            }));
+        for (l, t, r, b) in boxes {
+            assert!(
+                l >= margin - 1e-6 && r <= s.page.0 - margin + 1e-6,
+                "{l} {r}"
+            );
+            assert!(
+                t >= margin - 1e-6 && b <= s.page.1 - margin + 1e-6,
+                "{t} {b}"
+            );
+            if p.on_map_page {
+                let m = s.map;
+                assert!(
+                    r <= m.x || l >= m.x + m.w || b <= m.y || t >= m.y + m.h,
+                    "({l} {t} {r} {b}) on the map {m:?}"
+                );
+            }
+        }
+    }
+}
+
+/// How many columns a page of the key is set in, by the places its names start at.
+fn columns_of(p: &super::print::KeyPage) -> usize {
+    let mut xs: Vec<i64> = p
+        .runs
+        .iter()
+        .filter(|r| r.bold && r.text.starts_with("Place "))
+        .map(|r| r.x.round() as i64)
+        .collect();
+    xs.sort_unstable();
+    xs.dedup();
+    xs.len()
+}
+
+/// The trim of a bled map lands on the page's edge: 3 mm past it on A5, 4.2 on A4.
+#[test]
+fn a_long_map_at_the_side_runs_past_the_page_by_its_trim() {
+    let s = lay_out(a5(false), STRIP, MapLayout::Outer, None);
+    assert!(s.bled);
+    // 216 x 60 mm, centred down the page, 3 mm past the right
+    rect_mm(&s, [148.0 + 3.0 - 60.0, -3.0, 60.0, 216.0]);
+    let s = lay_out(a5(false), STRIP, MapLayout::Inner, None);
+    rect_mm(&s, [-3.0, -3.0, 60.0, 216.0]);
+
+    let s = lay_out(a4(10.0), STRIP, MapLayout::Outer, None);
+    let long = 297.0 * 36.0 / 35.0;
+    let trim = long / 72.0;
+    rect_mm(
+        &s,
+        [
+            210.0 + trim - long * 5.0 / 18.0,
+            -trim,
+            long * 5.0 / 18.0,
+            long,
+        ],
+    );
+    assert!((trim - 4.243).abs() < 0.001, "{trim}");
+}
+
+#[test]
+fn a_long_map_in_a_band_runs_past_the_top_and_both_sides() {
+    let s = lay_out(a5(true), BAND, MapLayout::Band, None);
+    assert!(s.bled);
+    rect_mm(&s, [-3.0, -3.0, 216.0, 60.0]);
+    let s = lay_out(page(PageSize::A4, true, 10.0), BAND, MapLayout::Band, None);
+    let long = 297.0 * 36.0 / 35.0;
+    rect_mm(&s, [-long / 72.0, -long / 72.0, long, long * 5.0 / 18.0]);
+}
+
+/// Page fills a page turned the same way, map alone; its long side runs past by the trim.
+#[test]
+fn a_page_map_alone_fills_a_page_turned_the_same_way() {
+    let s = lay_out(a5(false), WHOLE, MapLayout::Alone, None);
+    assert!(s.bled);
+    rect_mm(&s, [-3.0, -3.0, 154.0, 216.0]);
+    for (spec, layout) in [
+        (a5(true), MapLayout::Alone),
+        (a5(false), MapLayout::Top(1)),
+        (a5(false), MapLayout::Outer),
+    ] {
+        let s = lay_out(spec, WHOLE, layout, None);
+        assert!(!s.bled, "{layout:?}");
+    }
+}
+
+#[test]
+fn anything_else_in_a_side_or_band_layout_stays_inside_the_margins() {
+    let share = 0.385;
+    // not a Long map
+    let square = lay_out(a5(false), 1.0, MapLayout::Outer, None);
+    assert!(!square.bled);
+    rect_mm(
+        &square,
+        [138.0 - share * 148.0, 10.0, share * 148.0, share * 148.0],
+    );
+    let inner = lay_out(a5(false), 1.0, MapLayout::Inner, None);
+    near(map_mm(&inner)[0], 10.0);
+    let banded = lay_out(a5(true), 1.6, MapLayout::Band, None);
+    let h = share * 148.0;
+    rect_mm(&banded, [(210.0 - h * 1.6) / 2.0, 10.0, h * 1.6, h]);
+    // a Long map turned the wrong way
+    let lying = lay_out(a5(false), BAND, MapLayout::Outer, None);
+    assert!(!lying.bled);
+    rect_mm(
+        &lying,
+        [
+            138.0 - share * 148.0,
+            10.0,
+            share * 148.0,
+            share * 148.0 / 3.6,
+        ],
+    );
+    let standing = lay_out(a5(true), STRIP, MapLayout::Band, None);
+    assert!(!standing.bled);
+    rect_mm(&standing, [(210.0 - h / 3.6) / 2.0, 10.0, h / 3.6, h]);
+}
+
+#[test]
+fn the_key_stands_14_pt_from_the_map_and_never_on_it() {
+    let mut key = key_of(60);
+    key.map = "The Drowned Marches of Eastern Vellmark and the Sallow Fen".into();
+    key.entries[0].name = "The Lighthouse at the End of the Long Spit of Gravel".into();
+    let cases = [
+        (STRIP, MapLayout::Outer, false, 1, 1),
+        (STRIP, MapLayout::Inner, false, 1, 1),
+        (BAND, MapLayout::Band, true, 3, 3),
+    ];
+    for (shape, layout, landscape, a5_cols, full_cols) in cases {
+        for size in [PageSize::A5, PageSize::A4] {
+            let s = lay_out(page(size, landscape, 10.0), shape, layout, Some(&key));
+            key_is_clear(&s, 10.0);
+            assert!(s.key.len() > 1);
+            assert!(s.key[0].on_map_page && !s.key[1].on_map_page);
+            if size == PageSize::A5 {
+                assert_eq!(columns_of(&s.key[0]), a5_cols, "{layout:?}");
+                if full_cols > 1 {
+                    assert_eq!(columns_of(&s.key[1]), full_cols, "{layout:?}");
+                }
+            }
+            let x0 = s.key[0].runs[0].x;
+            let top = s.key[0].runs[0].y - 16.0;
+            match layout {
+                MapLayout::Outer => near(x0, mm_to_pt(10.0)),
+                MapLayout::Inner => near(x0, s.map.x + s.map.w + 14.0),
+                _ => near(top, s.map.y + s.map.h + 14.0),
+            }
+        }
+    }
+    // the pages it runs on to are the whole width: two columns on A5 portrait
+    let s = lay_out(a5(false), STRIP, MapLayout::Outer, Some(&key));
+    assert_eq!(columns_of(&s.key[1]), 2);
+}
+
+/// The layouts from before are where they were (e5ae314), for every shape.
+#[test]
+fn the_older_layouts_are_unmoved_by_a_shapes_cut() {
+    for layout in [MapLayout::Top(1), MapLayout::Top(3), MapLayout::Bottom] {
+        for shape in [STRIP, BAND, WHOLE] {
+            let s = lay_out(a5(false), shape, layout, None);
+            assert!(!s.bled);
+            assert_eq!(s.map, lay_out(a5(false), shape.ratio, layout, None).map);
+        }
+    }
+    let s = lay_out(a5(false), 1.6, MapLayout::Top(1), None);
+    rect_mm(&s, [10.0, 10.0, 128.0, 80.0]);
+    let s = lay_out(a5(false), 1.6, MapLayout::Bottom, None);
+    rect_mm(&s, [10.0, 120.0, 128.0, 80.0]);
+    let s = lay_out(a5(false), 1.6, MapLayout::Alone, None);
+    rect_mm(&s, [10.0, 65.0, 128.0, 80.0]);
+}
+
+#[test]
+fn a_dark_paper_gets_an_ink_that_reads() {
+    let c = |v: f64| [v, v, v, 1.0];
+    // a readable ink is kept, and its grey is fainter
+    let day = Inks::of(c(1.0), [0.06, 0.15, 0.18, 1.0]);
+    assert_eq!(day.ink, [0.06, 0.15, 0.18]);
+    assert!(contrast(day.grey, day.ground) >= 3.0);
+    assert!(contrast(day.grey, day.ground) < contrast(day.ink, day.ground));
+    // dark on dark turns white, light on light turns black
+    assert_eq!(Inks::of(c(0.1), c(0.2)).ink, [1.0; 3]);
+    assert_eq!(Inks::of(c(0.95), c(0.9)).ink, [0.0; 3]);
+    // where fading would lose it, the grey parts take the full ink
+    let mid = Inks::of(c(0.47), c(0.0));
+    assert_eq!(mid.grey, mid.ink);
+    for paper in 0..=20 {
+        let i = Inks::of(c(f64::from(paper) / 20.0), c(0.2));
+        assert!(contrast(i.ink, i.ground) >= 4.5, "{paper}");
+        assert!(contrast(i.grey, i.ground) >= 3.0, "{paper}");
+    }
+}
+
+#[test]
+fn the_pages_take_the_papers_colour_and_the_grids_ink() {
+    let mut d = doc();
+    set(
+        &mut d,
+        &format!("{MAP}/paper"),
+        "color",
+        json!([0.9, 0.9, 0.8, 1.0]),
+    );
+    let grid = format!("{MAP}/hexgrid");
+    set(&mut d, &grid, "usePaletteColor", json!(false));
+    set(&mut d, &grid, "color", json!([0.0, 0.0, 0.4, 1.0]));
+    let s = sheet(&d, MAP).unwrap();
+    assert_eq!(s.inks.ground, [0.9, 0.9, 0.8]);
+    assert_eq!(s.inks.ink, [0.0, 0.0, 0.4]);
+    // following the setting, its grid line
+    set(&mut d, &grid, "usePaletteColor", json!(true));
+    assert_eq!(sheet(&d, MAP).unwrap().inks.ink, [0.2; 3]);
 }
 
 /// A changed aspect leaves the paint where it is: hexes are kept by q and r from the middle.

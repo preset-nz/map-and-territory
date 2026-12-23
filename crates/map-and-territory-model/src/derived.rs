@@ -24,6 +24,8 @@ pub struct Derived {
     pub numbers: BTreeMap<String, u32>,
     /// Each map's paper in paper px: its drawn shape on a fixed long side (`print::paper_size`).
     pub papers: BTreeMap<String, PaperSize>,
+    /// Each map's grid ink as a CSS hex colour, by map node id (`print::grid_ink`).
+    pub inks: BTreeMap<String, String>,
     /// How each terrain hatches: palette node id, then terrain id (and the five base types).
     pub hatch: BTreeMap<String, BTreeMap<String, HatchStyle>>,
     /// The hexes each Hex Noise layer covers and their values, by layer node id, whatever its
@@ -73,6 +75,8 @@ impl Derived {
             let kept = before.coordinates.remove(&id).filter(|n| n.grid == grid);
             out.coordinates
                 .insert(id, kept.unwrap_or_else(|| coords::names(grid)));
+            out.inks
+                .insert(map.id().to_string(), css(print::grid_ink(tree, &map)));
             out.papers.insert(
                 map.id().to_string(),
                 print::paper_size(print::paper_of(&map).as_ref()),
@@ -84,5 +88,16 @@ impl Derived {
             }
         }
         out
+    }
+}
+
+/// A colour as the webview writes one: `#rrggbb`, with alpha after when it isn't opaque.
+fn css(c: [f64; 4]) -> String {
+    let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let [r, g, b, a] = c.map(byte);
+    if c[3] >= 1.0 {
+        format!("#{r:02x}{g:02x}{b:02x}")
+    } else {
+        format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
     }
 }
