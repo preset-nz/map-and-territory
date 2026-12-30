@@ -80,6 +80,7 @@ smoke *args: wasm
 
 [group('quality')]
 check: wasm
+    just leaks
     ./node_modules/.bin/tsc --noEmit
     ./node_modules/.bin/biome check .
     ./node_modules/.bin/depcruise src
@@ -91,6 +92,12 @@ check: wasm
     cargo test --workspace
     just docs-check
     just licences
+
+# A capability is named only in its own file or folder; the leaks from before
+# are listed in capability-leaks.toml, and that list only shrinks.
+[group('quality')]
+leaks *args:
+    python3 scripts/capability-leaks.py {{args}}
 
 # Fix lint/format issues in place (hooks only ever check; this writes).
 [group('quality')]
