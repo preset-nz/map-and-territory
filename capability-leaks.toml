@@ -1,0 +1,186 @@
+# What `just leaks` checks: a capability (a node type, an effect, a layer kind)
+# is named only in its own file or folder and in the app's interface (`wiring`).
+# How it works: the top of scripts/capability-leaks.py.
+#
+# `quoted` is for everyday words, which count only as a string or a Rust variant.
+# [exempt] holds the leaks there were when the check came. It only shrinks.
+
+# A new kind of anything starts here, and is checked from its first file.
+[[kind]]
+name = "capabilities"
+home = ["capabilities/{id}.rs", "capabilities/{id}/**"]
+from_files = true
+
+[[kind]]
+name = "layers and furniture"
+declared = { file = "crates/map-and-territory-model/src/kinds.rs", pattern = '(?:layer\(|furniture\(|NodeType::new\(")([A-Z_]+|[a-z]+)(?:\.id|"\))' }
+not = ["campaign", "map", "page", "chunk", "palette"]
+home = ["src/layers/adapters/{id}*.ts"]
+wiring = ["src/layers/builtin.ts"]
+quoted = ["image", "location", "locations", "outline", "paper", "title"]
+
+[exempt]
+"coast" = [
+    "crates/map-and-territory-model/src/coast.rs",
+    "crates/map-and-territory-model/src/derived.rs",
+    "crates/map-and-territory-model/src/hatch.rs",
+    "crates/map-and-territory-model/src/lib.rs",
+    "src-tauri/src/menu.rs",
+    "src/app/inspector/inspector.tsx",
+    "src/app/inspector/schema.ts",
+    "src/app/kinds.ts",
+    "src/app/scene/commands.ts",
+    "src/app/scene/frame.ts",
+    "src/app/tools/bindings.ts",
+    "src/layers/adapters/hatch.ts",
+    "src/layers/adapters/hexgrid.ts",
+    "src/layers/hatch-raster.ts",
+    "src/render/ground.ts",
+]
+"compass" = [
+    "crates/map-and-territory-model/src/compass.rs",
+    "crates/map-and-territory-model/src/derived.rs",
+    "crates/map-and-territory-model/src/lib.rs",
+    "scripts/demo/mt_demo.py",
+    "src-tauri/src/menu.rs",
+    "src/app/inspector/schema.ts",
+    "src/app/kinds.ts",
+    "src/app/scene/frame.ts",
+]
+"freeform" = [
+    "crates/map-and-territory-model/src/coast.rs",
+    "crates/map-and-territory-model/src/commands.rs",
+    "crates/map-and-territory-model/src/freeform.rs",
+    "crates/map-and-territory-model/src/hatch.rs",
+    "crates/map-and-territory-model/src/lib.rs",
+    "crates/map-and-territory-model/src/terrain.rs",
+    "crates/map-and-territory-model/src/texture.rs",
+    "crates/map-and-territory-model/src/voxels.rs",
+    "scripts/demo/mt_demo.py",
+    "src-tauri/src/menu.rs",
+    "src/app/inspector/schema.ts",
+    "src/app/kinds.ts",
+    "src/app/scene/frame.ts",
+    "src/app/scene/textures.ts",
+    "src/app/tools/pointer-tools.ts",
+    "src/app/tools/stroke.ts",
+    "src/layers/adapters/coast.ts",
+    "src/layers/adapters/hatch.ts",
+    "src/render/ground.ts",
+]
+"hatch" = [
+    "crates/map-and-territory-hatch/src/lib.rs",
+    "crates/map-and-territory-model/src/cliffs.rs",
+    "crates/map-and-territory-model/src/coast.rs",
+    "crates/map-and-territory-model/src/derived.rs",
+    "crates/map-and-territory-model/src/freeform.rs",
+    "crates/map-and-territory-model/src/hatch.rs",
+    "crates/map-and-territory-model/src/lib.rs",
+    "crates/map-and-territory-model/src/marks.rs",
+    "crates/map-and-territory-model/src/noise.rs",
+    "src-tauri/src/menu.rs",
+    "src/app/kinds.ts",
+    "src/app/scene/commands.ts",
+    "src/app/scene/frame.ts",
+    "src/app/scene/scene-panel.tsx",
+    "src/app/scene/tree.ts",
+    "src/app/tools/bindings.ts",
+    "src/app/tools/pointer-tools.ts",
+    "src/app/tools/stroke.ts",
+    "src/layers/hatch-raster.ts",
+    "src/lib/hatch-kernel.ts",
+    "src/render/ground.ts",
+    "src/render/worker.ts",
+]
+"hex-noise" = [
+    "crates/map-and-territory-model/src/derived.rs",
+    "crates/map-and-territory-model/src/hatch.rs",
+    "crates/map-and-territory-model/src/noise.rs",
+    "src-tauri/src/menu.rs",
+    "src/app/inspector/palette-strip.tsx",
+    "src/app/kinds.ts",
+    "src/app/scene/frame.ts",
+    "src/render/ground.ts",
+]
+"hexgrid" = [
+    "crates/map-and-territory-model/src/coast.rs",
+    "crates/map-and-territory-model/src/commands.rs",
+    "crates/map-and-territory-model/src/coords.rs",
+    "crates/map-and-territory-model/src/print.rs",
+    "crates/map-and-territory-model/src/views.rs",
+    "scripts/demo/mt_demo.py",
+    "src/app/inspector/schema.ts",
+    "src/app/kinds.ts",
+    "src/app/scene/commands.ts",
+    "src/app/scene/frame.ts",
+    "src/render/grid-env.ts",
+    "src/render/ground.ts",
+]
+"image" = [
+    "crates/map-and-territory-model/src/texture.rs",
+    "scripts/demo/mt_demo.py",
+    "src/app/inspector/schema.ts",
+    "src/app/kinds.ts",
+    "src/app/scene/frame.ts",
+    "src/app/scene/textures.ts",
+    "src/render/ground.ts",
+]
+"location" = [
+    "crates/map-and-territory-model/src/commands.rs",
+    "crates/map-and-territory-model/src/locations.rs",
+    "scripts/demo/mt_demo.py",
+    "src/app/kinds.ts",
+    "src/app/tools/pointer-tools.ts",
+    "src/app/tools/tools.ts",
+]
+"locations" = [
+    "crates/map-and-territory-model/src/locations.rs",
+    "src/app/kinds.ts",
+    "src/app/scene/frame.ts",
+    "src/app/scene/scene-panel.tsx",
+    "src/app/scene/textures.ts",
+    "src/app/tools/pointer-tools.ts",
+    "src/render/ground.ts",
+]
+"outline" = [
+    "crates/map-and-territory-model/src/outline.rs",
+    "scripts/demo/mt_demo.py",
+    "src-tauri/src/menu.rs",
+    "src/app/inspector/inspector.tsx",
+    "src/app/inspector/setting-editor.tsx",
+    "src/app/kinds.ts",
+    "src/app/mirror.ts",
+    "src/app/scene/frame.ts",
+    "src/app/status.tsx",
+    "src/app/tools/pointer-tools.ts",
+    "src/app/tools/tools.ts",
+    "src/layers/adapters/locations.ts",
+]
+"paper" = [
+    "crates/map-and-territory-model/src/commands.rs",
+    "crates/map-and-territory-model/src/print.rs",
+    "crates/map-and-territory-model/src/texture.rs",
+    "crates/map-and-territory-model/src/views.rs",
+    "scripts/demo/mt_demo.py",
+    "src/app/inspector/schema.ts",
+    "src/app/kinds.ts",
+    "src/app/scene/frame.ts",
+    "src/app/scene/textures.ts",
+    "src/render/prefixCache.ts",
+]
+"terrain-edge" = [
+    "crates/map-and-territory-model/src/coast.rs",
+    "src-tauri/src/menu.rs",
+    "src/app/kinds.ts",
+    "src/app/scene/commands.ts",
+    "src/app/tools/bindings.ts",
+    "src/layers/adapters/coast.ts",
+    "src/render/ground.ts",
+]
+"title" = [
+    "scripts/demo/mt_demo.py",
+    "src/app/kinds.ts",
+    "src/app/scene/frame.ts",
+    "src/render/backends/canvas2d.ts",
+    "src/render/prefixCache.ts",
+]
