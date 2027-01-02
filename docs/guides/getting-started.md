@@ -8,6 +8,13 @@ order: 1
 
 This guide goes from an empty window to one printed page: a hex map on A5, with a title, a compass and a key of numbered places. Every step uses the menu bar, and the menus show the shortcuts.
 
+<figure class="app-video">
+<video controls preload="none" playsinline poster="https://proforma.preset.nz/map-territory/video/demo-20261104-poster.jpg" width="1920" height="1200">
+<source src="https://proforma.preset.nz/map-territory/video/demo-20261104.mp4" type="video/mp4" />
+</video>
+<figcaption>The Sallow Fen from an empty campaign to the printed page and its key. The painting plays at 6×.</figcaption>
+</figure>
+
 ## A campaign and a map
 
 Map & Territory opens on Untitled: one empty campaign. A campaign is the file you save, and it holds every map for a game. Choose **Map ▸ New Map** (Option-Cmd-N). The map arrives with two layers, a paper at the bottom and a hex grid on top, and its settings show in the inspector on the right.
